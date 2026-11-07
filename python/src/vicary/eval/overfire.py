@@ -145,10 +145,10 @@ def measure(groups: Sequence[Sequence[str]], level: str,
             one leg further out.
     """
     redactor = build_redactor_if_enabled(True, identity=identity, names=level)
-    if redactor is None:  # pragma: no cover - local mode always builds one
+    if redactor is None:  # pragma: no cover - guard-native mode always builds one
         raise RuntimeError("redaction resolved to off with an explicit True")
     classifier = redactor._classifier  # noqa: SLF001
-    if classifier is None:  # pragma: no cover - local mode always has one
+    if classifier is None:  # pragma: no cover - guard-native mode always has one
         raise RuntimeError(f"level {level!r} built no local classifier")
     if sources is not None and len(sources) != len(groups):
         raise ValueError(

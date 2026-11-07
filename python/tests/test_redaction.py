@@ -14,6 +14,8 @@ from vicary.config import DEPLOY_ENV_VAR
 from vicary.redaction import (
     GUARDRAIL_ID_ENV_VAR,
     GUARDRAIL_VERSION_ENV_VAR,
+    MODE_GUARD_BEDROCK,
+    MODE_GUARD_NATIVE,
     MODE_GUARDRAIL,
     MODE_LOCAL,
     MODE_OFF,
@@ -128,12 +130,15 @@ def test_redaction_kwarg_overrides_env(monkeypatch: pytest.MonkeyPatch) -> None:
         ("simulate", MODE_STUB),
         # The generic "on" spellings now mean the free local classifier —
         # the production default since 2026-08-04. Bedrock is opt-in by name.
-        ("1", MODE_LOCAL),
-        ("on", MODE_LOCAL),
-        ("local", MODE_LOCAL),
-        ("classifier", MODE_LOCAL),
-        ("guardrail", MODE_GUARDRAIL),
-        ("bedrock", MODE_GUARDRAIL),
+        ("1", MODE_GUARD_NATIVE),
+        ("on", MODE_GUARD_NATIVE),
+        ("guard-native", MODE_GUARD_NATIVE),
+        ("local", MODE_GUARD_NATIVE),
+        ("classifier", MODE_GUARD_NATIVE),
+        ("guard-bedrock", MODE_GUARD_BEDROCK),
+        ("guardrail", MODE_GUARD_BEDROCK),
+        ("bedrock", MODE_GUARD_BEDROCK),
+        ("aws", MODE_GUARD_BEDROCK),
     ],
 )
 def test_redaction_mode_from_env(
@@ -146,14 +151,58 @@ def test_redaction_mode_from_env(
     assert redaction_mode() == expected
 
 
+def test_canonical_mode_names_and_old_constants() -> None:
+    assert MODE_GUARD_NATIVE == "guard-native"
+    assert MODE_GUARD_BEDROCK == "guard-bedrock"
+    assert MODE_LOCAL == MODE_GUARD_NATIVE
+    assert MODE_GUARDRAIL == MODE_GUARD_BEDROCK
+
+
+@pytest.mark.parametrize(
+    "old_name", ["1", "true", "yes", "on", "local", "classifier", "LOCAL", " Local "]
+)
+def test_every_old_native_name_still_resolves(
+    monkeypatch: pytest.MonkeyPatch, old_name: str
+) -> None:
+    monkeypatch.setenv(REDACTION_ENV_VAR, old_name)
+    assert redaction_mode() == "guard-native"
+    assert redaction_mode(old_name) == "guard-native"
+
+
+@pytest.mark.parametrize("old_name", ["guardrail", "bedrock", "aws", "Guardrail"])
+def test_every_old_bedrock_name_still_resolves(
+    monkeypatch: pytest.MonkeyPatch, old_name: str
+) -> None:
+    monkeypatch.setenv(REDACTION_ENV_VAR, old_name)
+    assert redaction_mode() == "guard-bedrock"
+    assert redaction_mode(old_name) == "guard-bedrock"
+
+
+def test_old_and_new_mode_names_build_the_same_redactor() -> None:
+    from vicary.redaction import build_redactor_if_enabled
+
+    text = "My name is Jane Quill and my email is jane@example.com."
+    new = build_redactor_if_enabled("guard-native", identity=None)
+    old = build_redactor_if_enabled("local", identity=None)
+    assert new is not None and old is not None
+    assert new.redact_inbound(text) == old.redact_inbound(text)
+
+
+def test_adlib_error_names_the_new_mode() -> None:
+    from vicary.redaction import build_redactor_if_enabled
+
+    with pytest.raises(ValueError, match="guard-native"):
+        build_redactor_if_enabled("stub", render="adlib")
+
+
 def test_redaction_mode_kwarg_overrides_env(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv(REDACTION_ENV_VAR, "guardrail")
+    monkeypatch.setenv(REDACTION_ENV_VAR, "guard-bedrock")
     assert redaction_mode(False) == MODE_OFF
     assert redaction_mode("stub") == MODE_STUB
-    assert redaction_mode(True) == MODE_LOCAL
-    assert redaction_mode("guardrail") == MODE_GUARDRAIL
+    assert redaction_mode(True) == MODE_GUARD_NATIVE
+    assert redaction_mode("guard-bedrock") == MODE_GUARD_BEDROCK
 
 
 def test_guardrail_version_default(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -182,7 +231,7 @@ def test_builder_fails_closed_without_guardrail_id(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Only GUARDRAIL mode needs a Guardrail; it still fails closed."""
-    monkeypatch.setenv(REDACTION_ENV_VAR, "guardrail")
+    monkeypatch.setenv(REDACTION_ENV_VAR, "guard-bedrock")
     monkeypatch.delenv(GUARDRAIL_ID_ENV_VAR, raising=False)
     with pytest.raises(ValueError, match="no Bedrock Guardrail"):
         build_redactor_if_enabled()
@@ -191,7 +240,7 @@ def test_builder_fails_closed_without_guardrail_id(
 def test_builder_returns_redactor_when_enabled(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv(REDACTION_ENV_VAR, "guardrail")
+    monkeypatch.setenv(REDACTION_ENV_VAR, "guard-bedrock")
     monkeypatch.setenv(GUARDRAIL_ID_ENV_VAR, "gr-test-123")
     redactor = build_redactor_if_enabled(client=FakeGuardrailsClient())
     assert isinstance(redactor, Redactor)
@@ -202,7 +251,7 @@ def test_local_mode_needs_no_guardrail_and_bills_nothing(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The point of the default: no resource, no AWS call, no spend."""
-    monkeypatch.setenv(REDACTION_ENV_VAR, "local")
+    monkeypatch.setenv(REDACTION_ENV_VAR, "guard-native")
     monkeypatch.delenv(GUARDRAIL_ID_ENV_VAR, raising=False)
 
     redactor = build_redactor_if_enabled()
@@ -223,7 +272,7 @@ def test_local_mode_masks_the_supplied_identity(
 ) -> None:
     from vicary.local_classifier import StudentIdentity
 
-    monkeypatch.setenv(REDACTION_ENV_VAR, "local")
+    monkeypatch.setenv(REDACTION_ENV_VAR, "guard-native")
     redactor = build_redactor_if_enabled(
         identity=StudentIdentity(first_name="Marguerite",
                                  last_name="Delacroix-Whitfield")
@@ -456,13 +505,13 @@ def test_the_batch_runs_as_OUTPUT_not_INPUT() -> None:
 def test_production_turns_redaction_on_with_no_flag(
     monkeypatch: pytest.MonkeyPatch, value: str
 ) -> None:
-    from vicary.redaction import MODE_LOCAL, redaction_mode
+    from vicary.redaction import MODE_GUARD_NATIVE, redaction_mode
 
     monkeypatch.delenv(REDACTION_ENV_VAR, raising=False)
     monkeypatch.delenv(DEPLOY_ENV_VAR, raising=False)
     monkeypatch.delenv("GRADER_ENV", raising=False)
     monkeypatch.setenv("ENVIRONMENT", value)
-    assert redaction_mode() == MODE_LOCAL
+    assert redaction_mode() == MODE_GUARD_NATIVE
 
 
 @pytest.mark.parametrize("value", ["dev", "staging", "preview", "test", ""])
@@ -514,12 +563,12 @@ def test_stub_mode_still_wins_in_production(
 def test_the_librarys_own_deploy_var_beats_the_host_convention(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from vicary.redaction import MODE_LOCAL, redaction_mode
+    from vicary.redaction import MODE_GUARD_NATIVE, redaction_mode
 
     monkeypatch.delenv(REDACTION_ENV_VAR, raising=False)
     monkeypatch.setenv("ENVIRONMENT", "dev")
     monkeypatch.setenv(DEPLOY_ENV_VAR, "production")
-    assert redaction_mode() == MODE_LOCAL
+    assert redaction_mode() == MODE_GUARD_NATIVE
 
 
 def test_an_inscrutable_flag_is_still_off_even_in_production(
@@ -655,3 +704,16 @@ def test_only_the_lowercase_level_passes_the_given_name_oracle() -> None:
     assert {k: v for k, v in bare.items() if k not in paired} == {
         k: v for k, v in full.items() if k not in paired
     }
+
+
+def test_recall_arm_names_old_resolve_to_new() -> None:
+    from vicary.eval.recall import canonical_arm
+
+    assert canonical_arm("local") == "guard-native"
+    assert canonical_arm("guardrail") == "guard-bedrock"
+    assert canonical_arm("local-candidates") == "guard-native-candidates"
+    assert canonical_arm("local-gazetteer") == "guard-native-gazetteer"
+    assert canonical_arm("local-gazetteer-lowercase") == (
+        "guard-native-gazetteer-lowercase")
+    for name in ("guard-native", "guard-bedrock", "stub", "path-gazetteer"):
+        assert canonical_arm(name) == name

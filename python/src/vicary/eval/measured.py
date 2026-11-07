@@ -92,7 +92,7 @@ def measure(corpus_id: str | None = None
     # pay that.
     from vicary.eval.fixture import FIXTURE_VERSION
     from vicary.eval.fixture import frames as select_frames
-    from vicary.eval.recall import build_cases_from_plan, run
+    from vicary.eval.recall import build_cases_from_plan, canonical_arm, run
 
     corpus_id, essays = corpus_mod.load_essays(corpus_id)
     plan = carrier.load_plan(corpus_id)
@@ -112,7 +112,8 @@ def measure(corpus_id: str | None = None
         records = run(cases, REFERENCE_ARM,
                       str(Path(directory) / "recall.jsonl"), guardrail_id=None)
 
-    mode = f"{REFERENCE_ARM}:INPUT:{FIXTURE_VERSION}"
+    # run() records under the canonical arm name, so look it up by that.
+    mode = f"{canonical_arm(REFERENCE_ARM)}:INPUT:{FIXTURE_VERSION}"
     rows = [r for r in records if r["mode"] == mode]
     if not rows:
         raise RuntimeError(

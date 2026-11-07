@@ -165,7 +165,7 @@ def entity_drift(client: Any, guardrail_id: str, version: str) -> dict[str, list
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Create or verify the Guardrail used by vicary's "
-                    "guardrail mode.")
+                    "guard-bedrock mode.")
     # No default region. A Guardrail is regional and a wrong guess presents as
     # "the guardrail identifier or version provided does not exist", which reads
     # like a missing resource rather than a cross-region lookup.
@@ -193,7 +193,7 @@ def main(argv: list[str] | None = None) -> int:
     if existing is None:
         print(f"guardrail {args.name!r}: ABSENT in {args.region}")
         if not args.apply:
-            print("\nGuardrail mode raises without a resource, so a deployment "
+            print("\nguard-bedrock mode raises without a resource, so a deployment "
                   "configured for it would fail on every request.\n"
                   "Re-run with --apply to create it.")
             return 1

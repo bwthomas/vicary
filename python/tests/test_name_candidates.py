@@ -1926,7 +1926,7 @@ PHONETIC_CLOTHES = (
 
 @pytest.fixture(scope="module")
 def redact_local():
-    redactor = build_redactor_if_enabled("local", identity=None)
+    redactor = build_redactor_if_enabled("guard-native", identity=None)
     return lambda text: redactor.redact_inbound(text).text
 
 
@@ -2048,7 +2048,7 @@ def test_an_initial_or_a_handle_stays_a_candidate(text, word):
 
 
 def test_question_words_after_a_colon_are_not_masked_outbound():
-    red = build_redactor_if_enabled("local")
+    red = build_redactor_if_enabled("guard-native")
     text = "You could answer: How did he beat you? Why is it better? Where do they stay?"
     assert red.redact_outbound_batch([text]).texts == [text]
 
@@ -2073,6 +2073,6 @@ def test_a_title_makes_the_lowercase_word_after_it_a_name(text, spans):
 
 
 def test_a_lowercase_titled_surname_is_masked_end_to_end():
-    redactor = build_redactor_if_enabled("local")
+    redactor = build_redactor_if_enabled("guard-native")
     out = redactor.redact_inbound("I talked to mr. kowalski after class.")
     assert "kowalski" not in getattr(out, "text", out)

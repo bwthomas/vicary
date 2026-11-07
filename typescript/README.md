@@ -36,6 +36,12 @@ strings, so omitting them measures a different system and misses the easiest
 spans in any composition. `redactWithReport` returns the same bytes plus the
 `restoreMap` that `restore` reads to put the originals back.
 
+Pass `render: "adlib"` (and `adlibSeed`) to write each redacted span as an invented
+value of its kind instead of a `{KIND_n}` placeholder, so the result reads as prose;
+`restoreAdlib(text, restoreMap, tokenMap)` puts originals back into a model reply.
+It renders byte for byte what the Python implementation does, checked by
+`conformance/adlib.json`. Adlib renders one inbound text, never a batch.
+
 For a host that draws on the essay, reversing the text is not enough: a
 placeholder is not the width of the name it replaced, so an offset measured
 against the masked copy is displaced against the composition the student holds.

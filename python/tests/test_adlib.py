@@ -47,7 +47,7 @@ ESSAY = (
 
 
 def _redact(text: str, **kwargs) -> RedactionResult:
-    redactor = build_redactor_if_enabled("local", **kwargs)
+    redactor = build_redactor_if_enabled("guard-native", **kwargs)
     assert redactor is not None
     return redactor.redact_inbound(text)
 
@@ -133,7 +133,7 @@ def test_deterministic_and_seeded():
 def test_seed_from_environment(monkeypatch):
     monkeypatch.setenv("VICARY_ADLIB_SEED", "7")
     monkeypatch.setenv("VICARY_RENDER", "adlib")
-    redactor = build_redactor_if_enabled("local")
+    redactor = build_redactor_if_enabled("guard-native")
     assert redactor is not None and redactor.render == RENDER_ADLIB
     assert redactor.redact_inbound(ESSAY).text == \
         _redact(ESSAY, render="adlib", adlib_seed=7).text

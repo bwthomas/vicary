@@ -24,7 +24,7 @@ mentions is not in the identity we were handed, and no regex finds it. In the
 ASAP corpus that is a real population — 2,108 ``@PERSON`` tokens, ~4 name
 mentions per essay. Closing it needs a NER pass (the co-located encoder is the
 intended home, since it is already on the box and already paid for). Until that
-lands, :data:`MODE_GUARDRAIL` remains available and the Bedrock Guardrail is
+lands, :data:`MODE_GUARD_BEDROCK` remains available and the Bedrock Guardrail is
 still the more complete detector for names it has never been told about.
 
 So: this is the default because it is free, fast, and exact on the spans we can

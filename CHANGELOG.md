@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Redaction modes are named for who redacts
+
+The Python modes `local` and `guardrail` are now `guard-native` (in-process, no Bedrock call) and `guard-bedrock` (AWS Bedrock Guardrails), a `guard-<provider>` pattern that leaves room for more providers. `off` and `stub` keep their names.
+
+- Every old name still resolves to the same mode, so an environment set today redacts identically: `local`, `classifier`, `1/true/yes/on` mean `guard-native`; `guardrail`, `bedrock`, `aws` mean `guard-bedrock`. `VICARY_REDACTION` and the call-site argument both take either spelling.
+- The new names are what the docs, the error messages and `redaction_mode()` emit. `MODE_GUARD_NATIVE` and `MODE_GUARD_BEDROCK` are exported; `MODE_LOCAL` and `MODE_GUARDRAIL` stay as aliases of them.
+- The eval harness `--modes` arms take the new names (`guard-native`, `guard-native-candidates`, `guard-native-gazetteer[-lowercase]`, `guard-bedrock`) and still accept the old ones; records written from now on carry the new arm names, so a sidecar from an earlier run does not resume across the rename.
+
 ## 0.3.0 — 2026-11-04
 
 ### Adlib: a redacted essay can read as prose, every kind invented

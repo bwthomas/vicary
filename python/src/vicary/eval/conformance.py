@@ -1353,7 +1353,7 @@ SPANS_FILENAME = "spans.json"
 #: exercise: a frame always has a complete map, so a frame can never say what
 #: happens without one.
 SPAN_EDGE_CASES: dict[str, tuple[str, dict[str, str]]] = {
-    # No map at all — the Guardrail mode's state. The honest answer is no spans
+    # No map at all — the guard-bedrock mode's state. The honest answer is no spans
     # and identity translation, NOT "nothing was masked": the text plainly
     # contains a placeholder and we cannot say how wide the name behind it was.
     "no_map": ("I sat next to {NAME_1} in class.", {}),

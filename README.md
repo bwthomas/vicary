@@ -9,7 +9,8 @@ Offline redaction of personal names in student compositions — one detector, th
 front doors.
 
 vicary finds the names a student writes about (classmates, teachers, relatives,
-neighbours), replaces them with numbered placeholders a later pass can restore,
+neighbours), replaces them with numbered placeholders a later pass can restore
+(or, with `render="adlib"`, with invented stand-ins so the text reads as prose),
 and leaves the public figures they are writing *about* alone. No model, no
 network, no per-request cost: it is a folded gazetteer plus a candidate generator,
 and it answers in single-digit milliseconds.
@@ -159,7 +160,7 @@ highlight(essay_text[start:end])                       # their own words
 ```
 
 An offset landing inside a placeholder resolves to the start of the span it
-replaced. A mode that produces no map — `guardrail` returns masked bytes and
+replaced. A mode that produces no map — `guard-bedrock` returns masked bytes and
 nothing else — yields no spans and translates as the identity, which is the
 honest answer rather than a plausible wrong one; a partial map is refused for the
 same reason, since a caller can handle "no spans" and cannot detect a wrong
@@ -239,15 +240,21 @@ negative cases each port reproduces, offsets in code points included.
 | mode | what it does | cost |
 |---|---|---|
 | `off` | nothing. The default. | — |
-| `local` | offline regex + name candidates + the gazetteer. **Recommended.** | free |
+| `guard-native` | offline regex + name candidates + the gazetteer. **Recommended.** | free |
 | `stub` | regex-only, structured identifiers, cannot mask names | free |
-| `guardrail` | AWS Bedrock `ApplyGuardrail`, managed entity detection | billed per call |
+| `guard-bedrock` | AWS Bedrock `ApplyGuardrail`, managed entity detection | billed per call |
 
 `stub` exists to exercise a host's whole redaction code path without spend; it is
-a wiring test, never a privacy control. `guardrail` is mostly here as the external
-baseline the eval scores `local` against — a library whose only benchmark is
-itself has no benchmark. `guardrail` is Python-only; the ports implement `local`
-and `stub`, which are the two that need no network.
+a wiring test, never a privacy control. `guard-bedrock` is mostly here as the external
+baseline the eval scores `guard-native` against — a library whose only benchmark is
+itself has no benchmark. `guard-bedrock` is Python-only; the ports implement the
+guard-native detector and `stub`, which are the two that need no network.
+
+The names say who does the redaction: `guard-native` is vicary in-process,
+`guard-bedrock` is AWS, and a future provider would be another `guard-<provider>`.
+The earlier names still resolve to the same modes — `local`, `classifier` and
+`1/true/yes/on` mean `guard-native`; `guardrail`, `bedrock` and `aws` mean
+`guard-bedrock` — so an environment set before the rename redacts identically.
 
 ### Adlib: invented values instead of placeholders
 
@@ -256,7 +263,7 @@ invented value of its kind instead of `{KIND_n}`, so the result reads as prose �
 a human grader, or for an arm that compares scoring with and without placeholders.
 
 ```python
-redactor = build_redactor_if_enabled("local", render="adlib", adlib_seed=7)
+redactor = build_redactor_if_enabled("guard-native", render="adlib", adlib_seed=7)
 result = redactor.redact_inbound(
     "Maria Lopez helped me. Later Ms. Lopez said Maria's notes were the best.")
 result.text          # "Aven Xiao helped me. Later Ms. Xiao said Aven's notes were the best."
@@ -286,8 +293,8 @@ restore_adlib("Aven wrote it.", result.restore_map, result.adlib_tokens)  # "Mar
   token; `result.original()` is exact. `restore_adlib(text, restore_map, token_map)`
   puts originals back into a model reply, a lone token included.
 
-Adlib needs `local` mode and applies to the inbound pass only. `render_adlib(result,
-original, seed=…, identity=…)` renders any numbered `local` result after the fact.
+Adlib needs `guard-native` mode and applies to the inbound pass only. `render_adlib(result,
+original, seed=…, identity=…)` renders any numbered `guard-native` result after the fact.
 
 #### The algorithm, byte for byte
 
@@ -496,14 +503,14 @@ equivalent:
 
 | variable | meaning |
 |---|---|
-| `VICARY_REDACTION` | mode: `off` / `local` / `stub` / `guardrail` |
-| `VICARY_NAME_DETECTION` | how hard `local` looks for names it was not handed: `identity` / `gazetteer` / `gazetteer-lowercase` |
+| `VICARY_REDACTION` | mode: `off` / `guard-native` / `stub` / `guard-bedrock` (the old `local` and `guardrail` still work) |
+| `VICARY_NAME_DETECTION` | how hard `guard-native` looks for names it was not handed: `identity` / `gazetteer` / `gazetteer-lowercase` |
 | `VICARY_NAME_DETECTION_OUTBOUND` | the same dial for the outbound pass. Unset, it inherits the inbound one |
 | `VICARY_RENDER` | how the inbound pass writes a redacted span: `placeholder` (default) / `adlib` |
 | `VICARY_ADLIB_SEED` | seed for `adlib` stand-ins; default `0` |
-| `VICARY_DEPLOY_ENV` | environment name; a production one defaults the mode to `local` |
+| `VICARY_DEPLOY_ENV` | environment name; a production one defaults the mode to `guard-native` |
 | `VICARY_ASSET_PATH` | load a different gazetteer asset (file or directory) |
-| `VICARY_BEDROCK_GUARDRAIL_ID` | Guardrail identifier, `guardrail` mode only |
+| `VICARY_BEDROCK_GUARDRAIL_ID` | Guardrail identifier, `guard-bedrock` mode only |
 | `VICARY_BEDROCK_GUARDRAIL_VERSION` | Guardrail version, default `DRAFT` |
 | `VICARY_BEDROCK_GUARDRAIL_REGION` | Guardrail region; no default, on purpose |
 | `VICARY_EVAL_CORPUS_TSV` | eval corpus path (see *Measurement*) |
@@ -1009,7 +1016,7 @@ just gates                    # all three ports; an operator copy overrides
   pre-existing over-fire that should not have been masked at all, so the tier
   relabels a defect rather than creating one.
 * It makes no network call and creates no cloud resource unless you choose
-  `guardrail` mode.
+  `guard-bedrock` mode.
 
 ## Why one repository
 

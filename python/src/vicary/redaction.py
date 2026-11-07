@@ -9,7 +9,7 @@ out — so a name a model echoes never reaches a caller.
 Four modes
 ----------
   * ``off``       — inert. The default with nothing configured.
-  * ``local``     — the offline detector in :mod:`vicary.local_classifier`:
+  * ``guard-native`` — the offline detector in :mod:`vicary.local_classifier`:
                     regex for structured identifiers, plus name candidates
                     (:mod:`vicary.name_candidates`) filtered against the offline
                     notability gazetteer (:mod:`vicary.gazetteer`). Free, no
@@ -22,12 +22,12 @@ Four modes
                     scrub → cost folding — without spend or a cloud dependency.
                     It cannot mask names, so it is a wiring test, never a
                     privacy control.
-  * ``guardrail`` — an **AWS Bedrock Guardrail** ``ApplyGuardrail`` pass, via
+  * ``guard-bedrock`` — an **AWS Bedrock Guardrail** ``ApplyGuardrail`` pass, via
                     managed entity detection with the ``ANONYMIZE`` action.
                     Requires ``vicary[bedrock]``, a provisioned Guardrail
                     (:mod:`vicary.bedrock.guardrail`), and it is billed. It ships
                     mainly as the external comparison arm the eval scores
-                    ``local`` against — a library whose only benchmark is itself
+                    ``guard-native`` against — a library whose only benchmark is itself
                     has no benchmark.
 
 Resolution order (the configurable-default principle)
@@ -35,16 +35,17 @@ Resolution order (the configurable-default principle)
 Four layers, most-specific wins:
 
   1. **Call-site argument** — whatever the host passes down to
-     :func:`build_redactor_if_enabled`: ``True`` → ``local``, ``False`` → ``off``,
-     or the mode string directly. Overrides the environment.
+     :func:`build_redactor_if_enabled`: ``True`` →
+     ``guard-native``, ``False`` → ``off``, or the mode string directly. Overrides the environment.
   2. **Environment** — ``VICARY_REDACTION``: ``stub``/``simulate`` → stub;
-     ``1/true/yes/on/local/classifier`` → local; ``guardrail``/``bedrock``/``aws``
-     → guardrail; ``0/false/no/off`` → off. An explicit ``off`` here beats the
+     ``1/true/yes/on/guard-native/local/classifier`` → guard-native;
+     ``guard-bedrock``/``guardrail``/``bedrock``/``aws`` → guard-bedrock;
+     ``0/false/no/off`` → off. An explicit ``off`` here beats the
      per-environment default below, on purpose: a default that could override
      what an operator typed is undebuggable.
   3. **Deployment environment** — with the var unset, a
      ``VICARY_DEPLOY_ENV``/``ENVIRONMENT`` naming production resolves to
-     ``local``. Everything else, unset included, stays ``off``. See
+     ``guard-native``. Everything else, unset included, stays ``off``. See
      :func:`vicary.config.deployment_is_production` for why that direction is
      the safe one.
   4. **Code default** — ``off``. A no-config install changes nothing.
@@ -58,7 +59,7 @@ Redaction **changes downstream token counts**: masking ``Jane Quincy-Adams`` to
 a placeholder shrinks (or, for verbose placeholders, grows) the prompt the
 downstream model sees, so a host billing provider-reported tokens is already
 correct. What a host must add is the redactor's *own* cost, which is zero in
-``local`` and ``stub`` mode and non-zero in ``guardrail`` mode.
+``guard-native`` and ``stub`` mode and non-zero in ``guard-bedrock`` mode.
 
 ``ApplyGuardrail`` bills per "text unit" of 1000 characters **rounded up, per
 call**, which makes the call *count* the cost driver rather than the character
@@ -115,26 +116,32 @@ _DEFAULT_GUARDRAIL_VERSION: str = "DRAFT"
 # Redaction modes.
 MODE_OFF: str = "off"
 MODE_STUB: str = "stub"
-MODE_GUARDRAIL: str = "guardrail"
+MODE_GUARD_BEDROCK: str = "guard-bedrock"
+#: Old name of :data:`MODE_GUARD_BEDROCK`, kept for importers.
+MODE_GUARDRAIL: str = MODE_GUARD_BEDROCK
 #: Local regex + interpolated-identity classifier. Free, offline, and the
 #: production default since 2026-08-04 (see src/vicary/local_classifier.py).
-MODE_LOCAL: str = "local"
+MODE_GUARD_NATIVE: str = "guard-native"
+#: Old name of :data:`MODE_GUARD_NATIVE`, kept for importers.
+MODE_LOCAL: str = MODE_GUARD_NATIVE
 
 _STUB_ALIASES = {"stub", "simulate", "sim"}
-_GUARDRAIL_ALIASES = {"guardrail", "bedrock", "aws"}
-_LOCAL_ALIASES = {"1", "true", "yes", "on", "local", "classifier"}
+# Old names stay in the alias sets so any env set today redacts identically.
+_GUARDRAIL_ALIASES = {"guard-bedrock", "guardrail", "bedrock", "aws"}
+_LOCAL_ALIASES = {"1", "true", "yes", "on", "guard-native", "local", "classifier"}
 _OFF_ALIASES = {"", "0", "false", "no", "off"}
 
 
 def redaction_mode(kwarg_value: bool | str | None = None) -> str:
     """Resolve the redaction mode. See the module docstring for the full ladder.
 
-    Returns ``MODE_OFF`` / ``MODE_STUB`` / ``MODE_LOCAL`` / ``MODE_GUARDRAIL``.
+    Returns ``MODE_OFF`` / ``MODE_STUB`` / ``MODE_GUARD_NATIVE`` /
+    ``MODE_GUARD_BEDROCK``.
 
       1. Explicit ``kwarg_value`` — the host's call-site override: ``True`` →
-         local, ``False`` → off, or a mode string.
+         guard-native, ``False`` → off, or a mode string.
       2. ``VICARY_REDACTION`` (legacy ``GRADER_PII_REDACTION``).
-      3. A production deployment environment → local.
+      3. A production deployment environment → guard-native.
       4. Code default: **off**.
 
     An unrecognized non-empty value resolves to ``off``. That is fail-*safe*
@@ -145,23 +152,23 @@ def redaction_mode(kwarg_value: bool | str | None = None) -> str:
     """
     if kwarg_value is not None:
         if isinstance(kwarg_value, bool):
-            return MODE_LOCAL if kwarg_value else MODE_OFF
+            return MODE_GUARD_NATIVE if kwarg_value else MODE_OFF
         raw = kwarg_value.strip().lower()
     else:
         raw = config.get(REDACTION_ENV_VAR).lower()
     if raw in _STUB_ALIASES:
         return MODE_STUB
     if raw in _GUARDRAIL_ALIASES:
-        return MODE_GUARDRAIL
+        return MODE_GUARD_BEDROCK
     if raw in _LOCAL_ALIASES:
-        return MODE_LOCAL
+        return MODE_GUARD_NATIVE
     if raw in _OFF_ALIASES and raw != "":
         # An EXPLICIT off wins over the environment default. Someone who typed
         # `VICARY_REDACTION=0` in production means it, and a per-env default that
         # overrode an explicit setting would be undebuggable.
         return MODE_OFF
     if raw == "" and deployment_is_production():
-        return MODE_LOCAL
+        return MODE_GUARD_NATIVE
     return MODE_OFF
 
 
@@ -180,7 +187,7 @@ def redaction_enabled(kwarg_value: bool | str | None = None) -> bool:
     return redaction_mode(kwarg_value) != MODE_OFF
 
 
-# How hard ``local`` mode looks for names nobody told it about.
+# How hard ``guard-native`` mode looks for names nobody told it about.
 #
 #: Structured entities plus the student's own interpolated name and school, and
 #: nothing else. **This finds 0% of third-party names** — a classmate, a
@@ -251,7 +258,7 @@ DEFAULT_NAME_DETECTION: str = NAMES_LOWERCASE
 
 
 def name_detection(kwarg_value: str | None = None) -> str:
-    """Resolve how hard ``local`` mode looks for names. Three levels.
+    """Resolve how hard ``guard-native`` mode looks for names. Three levels.
 
     Returns :data:`NAMES_IDENTITY`, :data:`NAMES_GAZETTEER` or
     :data:`NAMES_LOWERCASE`.
@@ -314,7 +321,7 @@ def name_detection_outbound(
 #: ``{NAME_1}`` — the default, and the only rendering before adlib existed.
 RENDER_PLACEHOLDER: str = "placeholder"
 #: An invented name, consistent per person within the document, so the text
-#: reads as prose. See :mod:`vicary.adlib`. Inbound only, ``local`` mode only.
+#: reads as prose. See :mod:`vicary.adlib`. Inbound only, ``guard-native`` mode only.
 RENDER_ADLIB: str = "adlib"
 #: Code default for :func:`render_mode`: placeholders, as every release shipped.
 DEFAULT_RENDER: str = RENDER_PLACEHOLDER
@@ -390,7 +397,7 @@ class GuardrailsClient(Protocol):
 def _default_client() -> GuardrailsClient:
     """Build the real Bedrock runtime client lazily.
 
-    Imported inside the function so boto3 is only needed when ``guardrail`` mode
+    Imported inside the function so boto3 is only needed when ``guard-bedrock`` mode
     is actually used — keeps the default path free of an AWS dependency at import
     time and keeps unit tests fully offline. Install ``vicary[bedrock]`` to get
     it.
@@ -398,7 +405,7 @@ def _default_client() -> GuardrailsClient:
     import boto3
 
     # Region comes from configuration, NOT a literal, and there is deliberately
-    # no fallback region here. A hardcoded one made every guardrail-mode call
+    # no fallback region here. A hardcoded one made every guard-bedrock call
     # raise ``ValidationException: The guardrail identifier or version provided
     # in the request does not exist`` against a Guardrail that lived in another
     # region — a cross-region lookup, reported as if the resource were missing.
@@ -599,7 +606,7 @@ class RedactionResult:
     intervened: bool
     char_units: int
     #: ``{placeholder: original}`` for this document, when the pass can produce
-    #: one (local mode with numbering on). Empty otherwise, and an empty map is
+    #: one (guard-native mode with numbering on). Empty otherwise, and an empty map is
     #: not a claim that nothing was masked — see :meth:`spans`.
     restore_map: Mapping[str, str] = field(default_factory=dict)
     #: :data:`RENDER_PLACEHOLDER` or :data:`RENDER_ADLIB` — how names were written.
@@ -736,7 +743,8 @@ class Redactor:
             # which placeholder was which person — fail at construction rather
             # than ship placeholders under a setting that promised prose.
             raise ValueError(
-                "adlib rendering needs local mode with numbered placeholders"
+                "adlib rendering needs guard-native mode (formerly local) "
+                "with numbered placeholders"
             )
         #: Inbound only. Outbound text is a model's reply, already written over
         #: whatever stood in the inbound text; inventing a second set of names
@@ -815,12 +823,12 @@ class Redactor:
         else:
             resolved_id = guardrail_id or guardrail_identifier()
             if not resolved_id:
-                # Fail closed: enabling guardrail-mode redaction with no Guardrail
+                # Fail closed: enabling guard-bedrock redaction with no Guardrail
                 # configured would otherwise either crash mid-flight or (worse)
                 # silently no-op and ship student PII unredacted. Raise at
                 # construction so the misconfiguration surfaces before any call.
                 raise ValueError(
-                    "guardrail-mode redaction is enabled but no Bedrock "
+                    "guard-bedrock redaction is enabled but no Bedrock "
                     f"Guardrail is configured. Set {GUARDRAIL_ID_ENV_VAR} (and "
                     f"optionally {GUARDRAIL_VERSION_ENV_VAR}) or pass "
                     "guardrail_id=. This code creates no Guardrail resource; see "
@@ -847,7 +855,7 @@ class Redactor:
                       and self._outbound_classifier is not None
                       else self._classifier)
         if classifier is not None:
-            # Local mode: in-process, no network hop, zero billed units.
+            # guard-native mode: in-process, no network hop, zero billed units.
             result = classifier.mask(
                 text, self._carried_keeps if outbound else frozenset()
             )
@@ -880,7 +888,7 @@ class Redactor:
         intervened = action == "GUARDRAIL_INTERVENED"
         # Stub mode does the masking locally and pays nothing, so it bills zero
         # text-units — the cost fold-in (orchestrator) skips the line item and
-        # dev ``cost_total_usd`` stays truthful (MUST #6). Guardrail mode bills
+        # dev ``cost_total_usd`` stays truthful (MUST #6). guard-bedrock mode bills
         # ceil(len/1000) units, matching what ``ApplyGuardrail`` charges.
         char_units = 0 if self.simulate else (len(text) + 999) // 1000
         if intervened:
@@ -1210,7 +1218,7 @@ def _extract_masked_text(response: dict[str, Any], *, fallback: str) -> str:
 
 
 def _gazetteer_oracles(level: str) -> dict:
-    """Keyword arguments that wire the bundled gazetteer into ``local`` mode.
+    """Keyword arguments that wire the bundled gazetteer into ``guard-native`` mode.
 
     Imported lazily: a host running at :data:`NAMES_IDENTITY` never touches the
     2.1 MB asset, and a host that is not redacting at all never imports the
@@ -1274,15 +1282,15 @@ def build_redactor_if_enabled(
     The single entry point a host calls. ``None`` means the seam is inert and
     the caller proceeds unchanged.
 
-    * ``local`` (the production default) — the in-process offline classifier.
+    * ``guard-native`` (the production default) — the in-process offline classifier.
       Free, no network hop. ``identity`` supplies the writer's own name and
       school; without it the classifier still masks every structured entity,
       just not the names.
     * ``stub`` — the older offline masker, kept for the dev seam.
-    * ``guardrail`` — the real billed Bedrock pass. Raises when enabled without
+    * ``guard-bedrock`` — the real billed Bedrock pass. Raises when enabled without
       a configured Guardrail ID: fail closed rather than ship PII.
 
-    ``names`` selects how hard ``local`` mode looks for names it was not handed
+    ``names`` selects how hard ``guard-native`` mode looks for names it was not handed
     — see :func:`name_detection`. It is a second dial rather than a fourth mode
     because it is orthogonal to *where* redaction runs, and because the two
     questions had been silently answered together: this function used to build
@@ -1293,16 +1301,17 @@ def build_redactor_if_enabled(
     ``render`` (``VICARY_RENDER``) picks how the inbound pass writes a redacted
     name — ``placeholder`` (default) or ``adlib`` — and ``adlib_seed``
     (``VICARY_ADLIB_SEED``) seeds the invented names. See :func:`render_mode`.
-    Adlib applies to ``local`` mode only; any other mode raises when asked for it.
+    Adlib applies to ``guard-native`` mode only; any other mode raises when asked for it.
     """
     mode = redaction_mode(kwarg_value)
     rendering = render_mode(render)
     seed = resolve_adlib_seed(adlib_seed)
-    if rendering == RENDER_ADLIB and mode not in (MODE_LOCAL, MODE_OFF):
-        raise ValueError(f"adlib rendering needs local mode, not {mode!r}")
+    if rendering == RENDER_ADLIB and mode not in (MODE_GUARD_NATIVE, MODE_OFF):
+        raise ValueError(
+            f"adlib rendering needs guard-native mode (formerly local), not {mode!r}")
     if mode == MODE_OFF:
         return None
-    if mode == MODE_LOCAL:
+    if mode == MODE_GUARD_NATIVE:
         level = name_detection(names)
         outbound = name_detection_outbound(names_outbound, inbound=level)
         return Redactor(

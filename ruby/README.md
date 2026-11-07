@@ -40,6 +40,12 @@ masked, n, maps, batched = Vicary.redact_batch_with_report(fields, identity)
 # passed separately, so cross-field placeholder identity does NOT hold.
 ```
 
+Pass `render: "adlib"` (and `adlib_seed:`, or set `VICARY_RENDER` / `VICARY_ADLIB_SEED`)
+to write each redacted span as an invented value of its kind instead of a `{KIND_n}`
+placeholder, so the result reads as prose; `Vicary.restore_adlib(text, restore_map,
+token_map)` puts originals back into a model reply. It renders byte for byte what the
+Python implementation does, checked by `conformance/adlib.json`.
+
 An offset landing inside a placeholder resolves to the start of the span it
 replaced. A map that is absent, or that covers only some of the placeholders in
 the text, yields **no** spans and translates as the identity — a caller can

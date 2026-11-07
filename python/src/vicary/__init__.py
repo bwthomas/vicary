@@ -73,6 +73,8 @@ from vicary.placeholders import (
 from vicary.redaction import (
     DEFAULT_NAME_DETECTION,
     DEFAULT_RENDER,
+    MODE_GUARD_BEDROCK,
+    MODE_GUARD_NATIVE,
     MODE_GUARDRAIL,
     MODE_LOCAL,
     MODE_OFF,
@@ -111,6 +113,8 @@ __all__ = [
     "GENERIC_STAND_INS",
     "LocalNameClassifier",
     "LocalRedactionResult",
+    "MODE_GUARD_BEDROCK",
+    "MODE_GUARD_NATIVE",
     "MODE_GUARDRAIL",
     "MODE_LOCAL",
     "MODE_OFF",

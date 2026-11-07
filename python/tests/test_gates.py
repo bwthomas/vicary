@@ -39,6 +39,7 @@ from vicary.eval.fixture import FIXTURE_VERSION
 from vicary.eval.fixture import frames as select_frames
 from vicary.eval.recall import (
     build_cases_from_plan,
+    canonical_arm,
     run,
     run_frames,
     summarize,
@@ -207,7 +208,7 @@ ACCEPTED_VIOLATIONS = {
 #: case-insensitive route on every axis: held-out recall 100% vs 90.5%, KEEP
 #: precision 100% vs 93.5%, and over-firing **1.20 vs 3.36** spans/essay. The
 #: route was previously believed to cost over-firing; on this fixture it saves it.
-_GATE_ARM = "local-gazetteer-lowercase"
+_GATE_ARM = "guard-native-gazetteer-lowercase"
 
 #: The arm a host gets from :func:`vicary.build_redactor_if_enabled` with no
 #: oracles wired in: identity interpolation and structured identifiers only. It is
@@ -215,7 +216,7 @@ _GATE_ARM = "local-gazetteer-lowercase"
 #: *third-party name* leg — real, known, and closed by passing the oracles in. A
 #: bar on it would either be trivially met or would fail permanently for a reason
 #: no change to this library fixes.
-_DEFAULT_ARM = "local"
+_DEFAULT_ARM = "guard-native"
 
 
 # ---------------------------------------------------------------------------
@@ -230,7 +231,7 @@ def frame_metrics(record_gate) -> dict:
     records = run_frames(_GATE_ARM, None, "INPUT", pool)
     # The arm label carries the fixture version, so a record scored against
     # different ground truth cannot be summarised alongside this one.
-    arm = f"{_GATE_ARM}:INPUT:{FIXTURE_VERSION}:frames"
+    arm = f"{canonical_arm(_GATE_ARM)}:INPUT:{FIXTURE_VERSION}:frames"
     metrics = summarize(records, arm, show_frames=False)
     assert metrics, f"the frames arm {arm} produced no records"
     assert metrics["fixture_version"] == FIXTURE_VERSION
@@ -275,7 +276,7 @@ def corpus_metrics(record_gate, tmp_path_factory) -> dict:
     cases = build_cases_from_plan(essays, plan, pool=select_frames())
     sidecar = tmp_path_factory.mktemp("gates") / "recall.jsonl"
     records = run(cases, _GATE_ARM, str(sidecar), guardrail_id=None)
-    arm = f"{_GATE_ARM}:INPUT:{FIXTURE_VERSION}"
+    arm = f"{canonical_arm(_GATE_ARM)}:INPUT:{FIXTURE_VERSION}"
     metrics = summarize(records, arm, show_frames=False)
     assert metrics, f"the corpus arm {arm} produced no records"
     return metrics
@@ -633,7 +634,7 @@ def test_the_unaided_arm_is_reported_not_hidden(record_gate) -> None:
     """
     pool = select_frames()
     records = run_frames(_DEFAULT_ARM, None, "INPUT", pool)
-    arm = f"{_DEFAULT_ARM}:INPUT:{FIXTURE_VERSION}:frames"
+    arm = f"{canonical_arm(_DEFAULT_ARM)}:INPUT:{FIXTURE_VERSION}:frames"
     metrics = summarize(records, arm, show_frames=False)
     assert metrics, f"the unaided arm {arm} produced no records"
 

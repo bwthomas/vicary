@@ -40,15 +40,15 @@ def _clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_the_current_name_wins_over_the_legacy_one(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv(config.REDACTION_ENV_VAR, "local")
-    monkeypatch.setenv("GRADER_PII_REDACTION", "guardrail")
-    assert config.get(config.REDACTION_ENV_VAR) == "local"
+    monkeypatch.setenv(config.REDACTION_ENV_VAR, "guard-native")
+    monkeypatch.setenv("GRADER_PII_REDACTION", "guard-bedrock")
+    assert config.get(config.REDACTION_ENV_VAR) == "guard-native"
 
 
 def test_the_legacy_name_is_still_read(monkeypatch: pytest.MonkeyPatch) -> None:
     """The whole point of the rename having a fallback."""
-    monkeypatch.setenv("GRADER_PII_REDACTION", "guardrail")
-    assert config.get(config.REDACTION_ENV_VAR) == "guardrail"
+    monkeypatch.setenv("GRADER_PII_REDACTION", "guard-bedrock")
+    assert config.get(config.REDACTION_ENV_VAR) == "guard-bedrock"
 
 
 def test_the_legacy_name_beats_a_host_fallback(
@@ -364,7 +364,7 @@ def test_matching_levels_share_one_classifier(monkeypatch) -> None:
     """
     from vicary.redaction import build_redactor_if_enabled
 
-    monkeypatch.setenv(config.REDACTION_ENV_VAR, "local")
+    monkeypatch.setenv(config.REDACTION_ENV_VAR, "guard-native")
     monkeypatch.setenv(config.NAME_DETECTION_ENV_VAR, "gazetteer")
     monkeypatch.setenv(config.NAME_DETECTION_OUTBOUND_ENV_VAR, "gazetteer")
     r = build_redactor_if_enabled(True)
@@ -382,7 +382,7 @@ def test_a_stricter_outbound_level_actually_reaches_the_outbound_pass(
     """
     from vicary.redaction import build_redactor_if_enabled
 
-    monkeypatch.setenv(config.REDACTION_ENV_VAR, "local")
+    monkeypatch.setenv(config.REDACTION_ENV_VAR, "guard-native")
     monkeypatch.setenv(config.NAME_DETECTION_ENV_VAR, "gazetteer-lowercase")
     monkeypatch.setenv(config.NAME_DETECTION_OUTBOUND_ENV_VAR, "identity")
     r = build_redactor_if_enabled(True)

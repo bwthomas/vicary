@@ -77,9 +77,21 @@ The error names the kinds and the count, never the text. `find_placeholders` and
 `has_placeholders` answer without raising; `scrub_placeholders(quote=True)` elides
 instead, for a verbatim quote of the writer's words.
 
-`VICARY_REDACTION` selects the mode — `off` (the default), `local` (recommended),
-`stub` or `guardrail` — and `VICARY_NAME_DETECTION` decides how hard `local` looks
-for names it was not handed. The full variable table is in the
+`VICARY_REDACTION` selects the mode — `off` (the default), `guard-native`
+(recommended), `stub` or `guard-bedrock` — and `VICARY_NAME_DETECTION` decides how
+hard `guard-native` looks for names it was not handed. The earlier names `local` and
+`guardrail` (and `classifier`, `bedrock`, `aws`) still resolve to the same modes.
+
+`render="adlib"` (`VICARY_RENDER=adlib`, seed `adlib_seed` / `VICARY_ADLIB_SEED`)
+writes each redacted span as an invented value of its kind instead of a `{KIND_n}`
+placeholder, so the result reads as prose. It needs `guard-native` mode and applies
+to the inbound pass only; `restore_adlib` puts originals back into a model reply:
+
+```python
+redactor = build_redactor_if_enabled("guard-native", render="adlib", adlib_seed=7)
+result = redactor.redact_inbound(essay_text)
+reply = restore_adlib(model_reply, result.restore_map, result.adlib_tokens)
+``` The full variable table is in the
 [project README](https://github.com/bwthomas/vicary#configuration); all of them
 resolve in `vicary/config.py`.
 

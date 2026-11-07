@@ -508,6 +508,21 @@ def load_set8(tsv: str, ids_path: str | None, limit: int) -> list[tuple[str, str
 #: entry point took no oracle arguments, so "redaction is on in production" and
 #: "the measured arm" were different objects with no test between them. An arm
 #: that goes through the front door cannot drift from the front door.
+# Old arm names (BT-191) still resolve; the canonical names say who redacts.
+ARM_ALIASES: dict[str, str] = {
+    "local": "guard-native",
+    "local-candidates": "guard-native-candidates",
+    "local-gazetteer": "guard-native-gazetteer",
+    "local-gazetteer-lowercase": "guard-native-gazetteer-lowercase",
+    "guardrail": "guard-bedrock",
+}
+
+
+def canonical_arm(mode: str) -> str:
+    """Map an old arm name to its canonical one; anything else passes through."""
+    return ARM_ALIASES.get(mode, mode)
+
+
 PATH_ARMS: dict[str, str] = {
     "path-identity": "identity",
     "path-gazetteer": "gazetteer",
@@ -523,6 +538,7 @@ def build_redactor(mode: str, guardrail_id: str | None, *,
                    title_relation_refusal: bool = True):
     from vicary.redaction import Redactor
 
+    mode = canonical_arm(mode)
     if mode in PATH_ARMS:
         # Deliberately NOT Redactor(...) — the host entry point, with the level
         # passed as a host would pass it. The knobs this harness varies for the
@@ -534,9 +550,9 @@ def build_redactor(mode: str, guardrail_id: str | None, *,
         redactor = build_redactor_if_enabled(
             True, identity=fixture_identity(), names=PATH_ARMS[mode],
         )
-        assert redactor is not None, "local mode must build a redactor"
+        assert redactor is not None, "guard-native mode must build a redactor"
         return redactor
-    if mode in ("local-gazetteer", "local-gazetteer-lowercase"):
+    if mode in ("guard-native-gazetteer", "guard-native-gazetteer-lowercase"):
         # The shippable arm: generation plus the offline notability oracle. Both
         # halves must be on together — generation alone destroys every public
         # figure a student writes about, and the oracle alone has nothing to
@@ -567,7 +583,7 @@ def build_redactor(mode: str, guardrail_id: str | None, *,
             title_prefix=is_title_prefix,
             settlement=is_settlement,
             given_name=(is_common_given_name
-                        if mode == "local-gazetteer-lowercase" else None),
+                        if mode == "guard-native-gazetteer-lowercase" else None),
             # Wired HERE and not left to default, because the default is
             # "behave as before" — which would make every gate in this file
             # score an arm no host runs. A gate blind to the change it is
@@ -575,7 +591,7 @@ def build_redactor(mode: str, guardrail_id: str | None, *,
             # reads room temperature.
             given_name_corroboration=(
                 vouches_for_a_given_name_in_corroboration
-                if mode == "local-gazetteer-lowercase" else None),
+                if mode == "guard-native-gazetteer-lowercase" else None),
             corroborate=corroborate,
             notability_tier=notability,
             number_placeholders=number_placeholders,
@@ -583,7 +599,7 @@ def build_redactor(mode: str, guardrail_id: str | None, *,
             relation_refusal=relation_refusal,
             title_relation_refusal=title_relation_refusal,
         )
-    if mode == "local-candidates" or (mode == "local" and candidates):
+    if mode == "guard-native-candidates" or (mode == "guard-native" and candidates):
         # Candidate generation with NO notability oracle: recall-maximal,
         # precision-minimal. Measuring the two arms apart is the point — the
         # recall it buys is a property of generation, the precision it costs is
@@ -593,7 +609,7 @@ def build_redactor(mode: str, guardrail_id: str | None, *,
 
         return Redactor(local=True, identity=fixture_identity(),
                            local_candidates=True)
-    if mode == "local":
+    if mode == "guard-native":
         # The fixture's student, exactly as a caller would have supplied them.
         # The third-party names are deliberately absent from it: a mention of
         # someone else is the leg identity interpolation cannot reach, and it
@@ -612,7 +628,7 @@ def run(cases: list[Case], mode: str, sidecar: str, *,
     """Redact every case under ``mode``, appending one JSONL record per case.
 
     Resumable by ``(arm, essay_id)`` so a re-run picks up where a kill left off
-    (MUST #8c) — this spends money in guardrail mode. The arm carries the
+    (MUST #8c) — this spends money in guard-bedrock mode. The arm carries the
     fixture version as well as the mode and source, because a record scored
     against different ground truth is a foreign record, not a resumable one.
 
@@ -622,6 +638,7 @@ def run(cases: list[Case], mode: str, sidecar: str, *,
     the resume logic would have silently returned the control's records as the
     treatment's result.
     """
+    mode = canonical_arm(mode)
     arm = f"{mode}:{source}:{FIXTURE_VERSION}"
     if not corroborate:
         arm += ":no-corroborate"
@@ -727,6 +744,7 @@ def run_frames(mode: str, guardrail_id: str | None, source: str,
     )
     # Same envelope rule as run(): the arm label has to name every axis the run
     # varied, or the summary silently reports zero rows for the treatment.
+    mode = canonical_arm(mode)
     arm = f"{mode}:{source}:{FIXTURE_VERSION}:frames"
     if not corroborate:
         arm += ":no-corroborate"
@@ -952,14 +970,16 @@ def main(argv=None):
                          "order.")
     ap.add_argument("--n", type=int, default=25)
     ap.add_argument("--per-essay", type=int, default=DEFAULT_PER_ESSAY)
-    ap.add_argument("--modes", default="local",
-                    help="comma-separated: local,local-candidates,"
-                         "local-gazetteer,local-gazetteer-lowercase,stub,"
-                         "guardrail,path-identity,path-gazetteer,"
-                         "path-gazetteer-lowercase. `local-candidates` adds "
+    ap.add_argument("--modes", default="guard-native",
+                    help="comma-separated: guard-native,guard-native-candidates,"
+                         "guard-native-gazetteer,guard-native-gazetteer-lowercase,"
+                         "stub,guard-bedrock,path-identity,path-gazetteer,"
+                         "path-gazetteer-lowercase (old names local, "
+                         "local-candidates, local-gazetteer[-lowercase] and "
+                         "guardrail still work). `guard-native-candidates` adds "
                          "third-party name detection with no notability oracle "
                          "— recall-maximal, precision-minimal, and the two are "
-                         "reported apart. `local-gazetteer` adds the oracle; the "
+                         "reported apart. `guard-native-gazetteer` adds the oracle; the "
                          "`-lowercase` variant also adds the case-insensitive "
                          "route. The `path-*` arms build the redactor through "
                          "build_redactor_if_enabled, the way a host does, so "
@@ -979,7 +999,7 @@ def main(argv=None):
     # shape (per-span outcomes and violations replaced a flat recall list), and
     # two schemas in one JSONL is how a reader ends up averaging across them.
     ap.add_argument("--sidecar", default="vicary-recall-eval.jsonl",
-                    help="append-only per-case record file. Guardrail mode "
+                    help="append-only per-case record file. guard-bedrock mode "
                          "spends money per call, so a run that dies partway "
                          "must not lose what it already paid for.")
     ap.add_argument("--metrics-out", default="",
@@ -1015,11 +1035,11 @@ def main(argv=None):
 
     groups = tuple(g.strip() for g in args.groups.split(",") if g.strip())
     pool = select_frames(groups=groups or None)
-    modes = [m.strip() for m in args.modes.split(",") if m.strip()]
+    modes = [canonical_arm(m.strip()) for m in args.modes.split(",") if m.strip()]
     sources = [s.strip().upper() for s in args.sources.split(",") if s.strip()]
     for mode in modes:
-        if mode == "guardrail" and not args.guardrail_id:
-            print("guardrail mode needs --guardrail-id (or "
+        if mode == "guard-bedrock" and not args.guardrail_id:
+            print("guard-bedrock mode needs --guardrail-id (or "
                   f"{config.GUARDRAIL_ID_ENV_VAR})", file=sys.stderr)
             return 2
 
@@ -1031,7 +1051,7 @@ def main(argv=None):
               f"({sum(1 for f in pool if f.held_out)} frames held out)")
         for mode in modes:
             for source in sources:
-                recs = run_frames(mode, args.guardrail_id if mode == "guardrail"
+                recs = run_frames(mode, args.guardrail_id if mode == "guard-bedrock"
                                   else None, source, pool,
                                   corroborate=not args.no_corroborate,
                                   number_placeholders=not args.no_number_placeholders,
@@ -1087,7 +1107,7 @@ def main(argv=None):
     for mode in modes:
         for source in sources:
             run(cases, mode, args.sidecar,
-                guardrail_id=args.guardrail_id if mode == "guardrail" else None,
+                guardrail_id=args.guardrail_id if mode == "guard-bedrock" else None,
                 source=source, corroborate=not args.no_corroborate,
                 number_placeholders=not args.no_number_placeholders,
                 headings_are_orthographic=not args.no_heading_rule,

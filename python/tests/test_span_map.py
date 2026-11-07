@@ -34,7 +34,7 @@ QUOTE = "Civil disobedience requires courage."
 
 @pytest.fixture
 def result():
-    return build_redactor_if_enabled("local", identity=None).redact_inbound(TEXT)
+    return build_redactor_if_enabled("guard-native", identity=None).redact_inbound(TEXT)
 
 
 def test_the_premise_masking_moves_the_offsets(result):
@@ -113,7 +113,7 @@ def test_pure_functions_accept_a_bare_span_sequence():
 
 
 def test_clean_text_yields_an_empty_map_and_identity_translation():
-    clean = build_redactor_if_enabled("local", identity=None).redact_inbound(
+    clean = build_redactor_if_enabled("guard-native", identity=None).redact_inbound(
         "Civil disobedience requires moral courage."
     )
     assert not clean.intervened

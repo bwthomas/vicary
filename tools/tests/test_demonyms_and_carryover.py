@@ -125,7 +125,7 @@ def test_a_relation_overrides_a_demonym_keep() -> None:
     bar, so the tier keeps it. "My coach Cornish taught me to swim" leaked until
     ``demonym`` joined :data:`OVERRIDABLE_TIERS`.
     """
-    redactor = build_redactor_if_enabled("local")
+    redactor = build_redactor_if_enabled("guard-native")
     assert redactor is not None
     leaked = redactor.redact_outbound("My coach Cornish taught me to swim.").text
     assert "Cornish" not in leaked
@@ -145,7 +145,7 @@ FEEDBACK = "You're introducing who Narciso is and where his story begins."
 
 def _two_leg(essay: str, feedback: str,
              identity: StudentIdentity | None = None) -> str:
-    redactor = build_redactor_if_enabled("local", identity=identity)
+    redactor = build_redactor_if_enabled("guard-native", identity=identity)
     assert redactor is not None
     redactor.redact_inbound(essay)
     return redactor.redact_outbound(feedback).text
@@ -194,7 +194,7 @@ def test_a_bare_mention_alone_does_not_cancel_the_carry() -> None:
 
 def test_the_carry_is_inert_without_a_notability_oracle() -> None:
     """A host on the identity-only level establishes nothing."""
-    redactor = build_redactor_if_enabled("local", names="identity")
+    redactor = build_redactor_if_enabled("guard-native", names="identity")
     assert redactor is not None
     assert redactor.carried_keeps(ESSAY) == frozenset()
 
