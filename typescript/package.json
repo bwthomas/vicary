@@ -1,6 +1,6 @@
 {
   "name": "@bwthomas/vicary",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Offline redaction of personal names in student compositions",
   "license": "MIT",
   "author": "Blake Thomas <bwthomas@gmail.com>",

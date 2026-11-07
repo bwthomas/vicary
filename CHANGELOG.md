@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.3.1 — 2026-11-07
+
 ### Redaction modes are named for who redacts
 
 The Python modes `local` and `guardrail` are now `guard-native` (in-process, no Bedrock call) and `guard-bedrock` (AWS Bedrock Guardrails), a `guard-<provider>` pattern that leaves room for more providers. `off` and `stub` keep their names.
