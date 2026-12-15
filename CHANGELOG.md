@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.2 — 2026-12-15
 
 ### Figures, works and places of literature and myth are no longer read as names
 
