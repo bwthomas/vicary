@@ -1647,14 +1647,48 @@ export function suppressedAsAStrayMidSentenceCapital(
  * spans: +7 false positives recovered, 0 public entities, 0 PII lost, and it is
  * the only free arm that moves papers-damaged-for-nothing on its own (23 → 20).
  */
+/** `run` less its leading and trailing words the document also writes lower-case. */
+export function withoutLowerCasedEdges(
+  run: readonly string[],
+  lowerCased: ReadonlySet<string>,
+): string[] {
+  const lowered = (token: string): boolean =>
+    lowerCased.has(strip(token.toLowerCase(), ".,'’"));
+  let lo = 0;
+  let hi = run.length;
+  while (lo < hi && lowered(run[lo]!)) lo += 1;
+  while (hi > lo && lowered(run[hi - 1]!)) hi -= 1;
+  return run.slice(lo, hi);
+}
+
+/**
+ * A span inside a heading that no relation ("my sister") ties to the writer's
+ * life. Title case pulls the relation into the run ("Sister Hope"), so each
+ * word's suffix of the span is asked, not just the span.
+ */
+export function inAHeadingUnrelated(
+  text: string,
+  start: number,
+  end: number,
+  headings: readonly Span[],
+): boolean {
+  if (!overlaps(headings, start, end)) return false;
+  const wordStarts = [start];
+  for (let i = start; i < end; i += 1) if (text[i] === " ") wordStarts.push(i + 1);
+  return !wordStarts.some((s) => namesSomeoneInTheWritersLife(text, s, end));
+}
+
 export function suppressedAsAWordTheWriterAlsoWritesLowerCase(
   tokens: readonly string[],
   lowerCased: ReadonlySet<string>,
   isGiven: GivenNameOracle,
+  inAHeading = false,
 ): boolean {
   if (tokens.length !== 1) return false;
   const stripped = strip(tokens[0]!.toLowerCase(), ".,'’");
   if (!lowerCased.has(stripped)) return false;
+  // Title case put the capital there, so the writer's lower-case use outweighs the tier.
+  if (inAHeading) return true;
   if (isGiven(stripped)) return false;
   const folded = withoutClitic(stripped);
   return !(folded !== stripped && isGiven(folded));
@@ -2482,21 +2516,35 @@ export function findCandidates(
     // A long all-caps run means the capitalisation told us nothing, so the
     // stoplist is carrying the whole decision. Recorded here rather than
     // silently: this is where the allcaps frame's misses come from.
-    for (const run of trim(tokens, phonetic)) {
+    for (let run of trim(tokens, phonetic)) {
       if (run.length === 0) continue;
-      const joined = run.join(" ");
+      let joined = run.join(" ");
       // Locate the run inside the original span so offsets stay exact.
       const offset = span.indexOf(joined);
       if (offset < 0) continue;
-      const start = match.index + offset;
+      let start = match.index + offset;
       if (isProtected(start, start + joined.length)) continue;
       if (isALetterNotAName(text, start, start + joined.length)) continue;
+      const inAHeading =
+        lowerCased.size > 0 && inAHeadingUnrelated(text, start, start + joined.length, headings);
+      // Title case capitalises every word of a heading, so "Love Conquers"
+      // reaches here as one run. Edge words the writer also writes lower-case
+      // are themes, not names: the remainder is judged alone.
+      if (inAHeading && run.length > 1) {
+        const kept = withoutLowerCasedEdges(run, lowerCased);
+        if (kept.length === 0) continue;
+        if (kept.length !== run.length) {
+          start += joined.indexOf(kept.join(" "));
+          run = kept;
+          joined = kept.join(" ");
+        }
+      }
       // Cheapest of the three capital-discounting rules and the only one that
       // reads neither position nor list, so it goes first.
       if (
         lowerCased.size > 0 &&
         givenName !== undefined &&
-        suppressedAsAWordTheWriterAlsoWritesLowerCase(run, lowerCased, givenName)
+        suppressedAsAWordTheWriterAlsoWritesLowerCase(run, lowerCased, givenName, inAHeading)
       ) {
         continue;
       }

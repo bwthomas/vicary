@@ -1327,11 +1327,34 @@ module Vicary
       # spans: +7 false positives recovered, 0 public entities, 0 PII lost, and
       # it is the only free arm that moves papers-damaged-for-nothing on its own
       # (23 -> 20).
-      def suppressed_as_a_word_the_writer_also_writes_lower_case?(tokens, lower_cased, is_given)
+      # +run+ less its leading and trailing words the document also writes lower-case.
+      def without_lower_cased_edges(run, lower_cased)
+        lowered = ->(token) { lower_cased.include?(strip(token.downcase, ".,'’")) }
+        lo = 0
+        hi = run.length
+        lo += 1 while lo < hi && lowered.call(run[lo])
+        hi -= 1 while hi > lo && lowered.call(run[hi - 1])
+        run[lo...hi]
+      end
+
+      # A span inside a heading that no relation ("my sister") ties to the writer's
+      # life. Title case pulls the relation into the run ("Sister Hope"), so each
+      # word's suffix of the span is asked, not just the span.
+      def in_a_heading_unrelated?(text, start, finish, headings)
+        return false unless overlaps?(headings, start, finish)
+
+        word_starts = [start] + (start...finish).select { |i| text[i] == " " }.map { |i| i + 1 }
+        word_starts.none? { |s| names_someone_in_the_writers_life?(text, s, finish) }
+      end
+
+      def suppressed_as_a_word_the_writer_also_writes_lower_case?(tokens, lower_cased, is_given,
+                                                                  in_a_heading = false)
         return false unless tokens.length == 1
 
         stripped = strip(tokens[0].downcase, ".,'’")
         return false unless lower_cased.include?(stripped)
+        # Title case put the capital there, so the writer's lower-case use outweighs the tier.
+        return true if in_a_heading
         return false if is_given.call(stripped)
 
         folded = without_clitic(stripped)
@@ -2126,11 +2149,27 @@ module Vicary
             next if is_protected.call(start, start + joined.length)
             next if letter_not_a_name?(text, start, start + joined.length)
 
+            in_a_heading = !lower_cased.empty? &&
+                           in_a_heading_unrelated?(text, start, start + joined.length, headings)
+            # Title case capitalises every word of a heading, so "Love Conquers"
+            # reaches here as one run. Edge words the writer also writes lower-case
+            # are themes, not names: the remainder is judged alone.
+            if in_a_heading && run.length > 1
+              kept = without_lower_cased_edges(run, lower_cased)
+              next if kept.empty?
+
+              if kept.length != run.length
+                start += joined.index(kept.join(" "))
+                run = kept
+                joined = kept.join(" ")
+              end
+            end
+
             # Cheapest of the three capital-discounting rules and the only one
             # that reads neither position nor list, so it goes first.
             if !lower_cased.empty? && !given_name.nil? &&
                suppressed_as_a_word_the_writer_also_writes_lower_case?(run, lower_cased,
-                                                                       given_name)
+                                                                       given_name, in_a_heading)
               next
             end
 

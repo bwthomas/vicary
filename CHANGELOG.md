@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### A heading's theme word is no longer read as a name
+
+Title case capitalises every word of a heading, so a given-name word there ("Hope And Despair", "Love Conquers All") carried no evidence beyond the given-name list. When the essay also writes the word in lower case, all three ports now keep it.
+
+- A relation in the heading ("My Sister Hope") still masks the name, and a surname left over after the theme word is dropped ("Hope Mitchell") is judged as before.
+- NWP, 91 papers: 3 false positives recovered (`Winter`, `Summer`, `Broken Window Bill`), 0 PII lost, 0 new spans.
+
 ## 0.3.1 — 2026-11-07
 
 ### Redaction modes are named for who redacts

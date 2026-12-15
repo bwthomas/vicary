@@ -1506,10 +1506,40 @@ def suppressed_as_a_stray_mid_sentence_capital(
     return not names_someone_in_the_writers_life(text, start, end)
 
 
+def _without_lower_cased_edges(
+    run: list[str], lower_cased: frozenset[str] | set[str]
+) -> list[str]:
+    """``run`` less its leading and trailing words the document also writes lower-case."""
+    def lowered(token: str) -> bool:
+        return token.lower().strip(".,'’") in lower_cased
+    lo, hi = 0, len(run)
+    while lo < hi and lowered(run[lo]):
+        lo += 1
+    while hi > lo and lowered(run[hi - 1]):
+        hi -= 1
+    return run[lo:hi]
+
+
+def _in_a_heading_unrelated(
+    text: str, start: int, end: int, headings: tuple[tuple[int, int], ...]
+) -> bool:
+    """A span inside a heading that no relation ("my sister") ties to the writer's life.
+
+    Title case pulls the relation into the run ("Sister Hope"), so each word's
+    suffix of the span is asked, not just the span.
+    """
+    if not any(start < h_end and end > h_start for h_start, h_end in headings):
+        return False
+    word_starts = [start] + [
+        start + i + 1 for i, ch in enumerate(text[start:end]) if ch == " "]
+    return not any(names_someone_in_the_writers_life(text, s, end) for s in word_starts)
+
+
 def suppressed_as_a_word_the_writer_also_writes_lower_case(
     tokens: list[str],
     lower_cased: frozenset[str] | set[str],
     is_given: GivenNameOracle,
+    in_a_heading: bool = False,
 ) -> bool:
     """Drop a lone capital on a word this same document also writes lower-case.
 
@@ -1529,6 +1559,12 @@ def suppressed_as_a_word_the_writer_also_writes_lower_case(
     the tier; `Summer`, `Space`, `Love` and `Fight` do not, because no tier
     knows them and the writer already told us they are words.
 
+    **Except in a heading** (``in_a_heading``, which the caller sets only when no
+    relation names the span): title case put the capital there, so the tier is
+    the only evidence left, and the writer's own lower-case use of the word
+    outweighs it. "Hope And Despair" over an essay that writes "hope" is a theme,
+    not a person; "My Sister Hope" keeps the tier's rescue through the relation.
+
     Measured on the 56-paper NWP corpus as a post-hoc arm over the recorded
     spans: **+7 false positives recovered, 0 public entities, 0 PII lost**, and
     it is the only free arm that moves papers-damaged-for-nothing on its own
@@ -1546,6 +1582,8 @@ def suppressed_as_a_word_the_writer_also_writes_lower_case(
     stripped = tokens[0].lower().strip(".,'’")
     if stripped not in lower_cased:
         return False
+    if in_a_heading:
+        return True
     if is_given(stripped):
         return False
     folded = _without_clitic(stripped)
@@ -1962,11 +2000,23 @@ def find_candidates(
                 continue
             if is_a_letter_not_a_name(text, start, start + len(joined)):
                 continue
+            in_a_heading = bool(lower_cased) and _in_a_heading_unrelated(
+                text, start, start + len(joined), headings)
+            # Title case capitalises every word of a heading, so "Love Conquers"
+            # reaches here as one run. Edge words the writer also writes
+            # lower-case are themes, not names: the remainder is judged alone.
+            if in_a_heading and len(run) > 1:
+                kept = _without_lower_cased_edges(run, lower_cased)
+                if not kept:
+                    continue
+                if kept != run:
+                    start += joined.find(" ".join(kept))
+                    run, joined = kept, " ".join(kept)
             # Cheapest of the three capital-discounting rules and the only
             # one that reads neither position nor list, so it goes first.
             if lower_cased and given_name is not None and (
                 suppressed_as_a_word_the_writer_also_writes_lower_case(
-                    run, lower_cased, given_name,
+                    run, lower_cased, given_name, in_a_heading=in_a_heading,
                 )
             ):
                 continue

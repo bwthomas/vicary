@@ -216,6 +216,19 @@ PRIMITIVE_CORPUS: dict[str, str] = {
         "Breeds I Like\n\nMy favourite is the Arabian."
     ),
     "wrapped": "The INternet as we know it today first\nappeared in a lab in Ohio.",
+    # A heading's title case is no evidence, so a given-name word the body also
+    # writes lower-case is a theme there ("Hope", "Love Conquers"); a relation in
+    # the heading keeps it a name, and a surname left after trimming still goes.
+    "theme_headings": (
+        "Hope And Despair\n\nIn the novel by Charles Dickens, set in London, the "
+        "hope fades.\n\nLove Conquers All\n\nThe love lasts for Oliver Twist."
+    ),
+    "relation_heading": (
+        "My Sister Hope\n\nIn the novel by Charles Dickens, set in London, the hope fades."
+    ),
+    "surname_heading": (
+        "Hope Mitchell\n\nIn the novel by Charles Dickens, set in London, the hope fades."
+    ),
     "protected": "{NAME_1} met @PERSON2 and {LOCATION} last June.",
     "particle": "My inspiration, Vincent van Gogh, painted for years.",
     "initials": "J. R. R. Tolkien wrote it, and so did T.S. Eliot.",
@@ -629,7 +642,7 @@ PRIMITIVE_TITLES: tuple[str, ...] = (
 #:
 #: * ``is_given(token)`` -> ``token.lower()`` is in ``given_names``
 PRIMITIVE_GIVEN_NAMES: tuple[str, ...] = (
-    "ai", "deshawn", "jeni", "mai", "marguerite", "marisol", "mi", "narciso",
+    "ai", "deshawn", "hope", "jeni", "love", "mai", "marguerite", "marisol", "mi", "narciso",
     "renée", "sai", "terrence", "vincent",
 )
 

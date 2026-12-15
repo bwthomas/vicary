@@ -1806,6 +1806,83 @@
           "out"
         ]
       ],
+      "relation_heading": [
+        [
+          0,
+          2,
+          "My"
+        ],
+        [
+          3,
+          9,
+          "Sister"
+        ],
+        [
+          10,
+          14,
+          "Hope"
+        ],
+        [
+          16,
+          18,
+          "In"
+        ],
+        [
+          19,
+          22,
+          "the"
+        ],
+        [
+          23,
+          28,
+          "novel"
+        ],
+        [
+          29,
+          31,
+          "by"
+        ],
+        [
+          32,
+          39,
+          "Charles"
+        ],
+        [
+          40,
+          47,
+          "Dickens"
+        ],
+        [
+          49,
+          52,
+          "set"
+        ],
+        [
+          53,
+          55,
+          "in"
+        ],
+        [
+          56,
+          62,
+          "London"
+        ],
+        [
+          64,
+          67,
+          "the"
+        ],
+        [
+          68,
+          72,
+          "hope"
+        ],
+        [
+          73,
+          78,
+          "fades"
+        ]
+      ],
       "shout": [
         [
           0,
@@ -2062,6 +2139,200 @@
           87,
           93,
           "summer"
+        ]
+      ],
+      "surname_heading": [
+        [
+          0,
+          4,
+          "Hope"
+        ],
+        [
+          5,
+          13,
+          "Mitchell"
+        ],
+        [
+          15,
+          17,
+          "In"
+        ],
+        [
+          18,
+          21,
+          "the"
+        ],
+        [
+          22,
+          27,
+          "novel"
+        ],
+        [
+          28,
+          30,
+          "by"
+        ],
+        [
+          31,
+          38,
+          "Charles"
+        ],
+        [
+          39,
+          46,
+          "Dickens"
+        ],
+        [
+          48,
+          51,
+          "set"
+        ],
+        [
+          52,
+          54,
+          "in"
+        ],
+        [
+          55,
+          61,
+          "London"
+        ],
+        [
+          63,
+          66,
+          "the"
+        ],
+        [
+          67,
+          71,
+          "hope"
+        ],
+        [
+          72,
+          77,
+          "fades"
+        ]
+      ],
+      "theme_headings": [
+        [
+          0,
+          4,
+          "Hope"
+        ],
+        [
+          5,
+          8,
+          "And"
+        ],
+        [
+          9,
+          16,
+          "Despair"
+        ],
+        [
+          18,
+          20,
+          "In"
+        ],
+        [
+          21,
+          24,
+          "the"
+        ],
+        [
+          25,
+          30,
+          "novel"
+        ],
+        [
+          31,
+          33,
+          "by"
+        ],
+        [
+          34,
+          41,
+          "Charles"
+        ],
+        [
+          42,
+          49,
+          "Dickens"
+        ],
+        [
+          51,
+          54,
+          "set"
+        ],
+        [
+          55,
+          57,
+          "in"
+        ],
+        [
+          58,
+          64,
+          "London"
+        ],
+        [
+          66,
+          69,
+          "the"
+        ],
+        [
+          70,
+          74,
+          "hope"
+        ],
+        [
+          75,
+          80,
+          "fades"
+        ],
+        [
+          83,
+          87,
+          "Love"
+        ],
+        [
+          88,
+          96,
+          "Conquers"
+        ],
+        [
+          97,
+          100,
+          "All"
+        ],
+        [
+          102,
+          105,
+          "The"
+        ],
+        [
+          106,
+          110,
+          "love"
+        ],
+        [
+          111,
+          116,
+          "lasts"
+        ],
+        [
+          117,
+          120,
+          "for"
+        ],
+        [
+          121,
+          127,
+          "Oliver"
+        ],
+        [
+          128,
+          133,
+          "Twist"
         ]
       ],
       "title_book": [
@@ -3031,6 +3302,23 @@
           "Giggles"
         ]
       ],
+      "relation_heading": [
+        [
+          0,
+          18,
+          "My Sister Hope\n\nIn"
+        ],
+        [
+          32,
+          47,
+          "Charles Dickens"
+        ],
+        [
+          56,
+          62,
+          "London"
+        ]
+      ],
       "shout": [
         [
           0,
@@ -3087,6 +3375,50 @@
           72,
           81,
           "Nantahala"
+        ]
+      ],
+      "surname_heading": [
+        [
+          0,
+          17,
+          "Hope Mitchell\n\nIn"
+        ],
+        [
+          31,
+          46,
+          "Charles Dickens"
+        ],
+        [
+          55,
+          61,
+          "London"
+        ]
+      ],
+      "theme_headings": [
+        [
+          0,
+          20,
+          "Hope And Despair\n\nIn"
+        ],
+        [
+          34,
+          49,
+          "Charles Dickens"
+        ],
+        [
+          58,
+          64,
+          "London"
+        ],
+        [
+          83,
+          105,
+          "Love Conquers All\n\nThe"
+        ],
+        [
+          121,
+          133,
+          "Oliver Twist"
         ]
       ],
       "title_book": [
@@ -3293,10 +3625,13 @@
       "possessive_lowercase_habit": "lowercase",
       "protected": "silent",
       "quoted": "lowercase",
+      "relation_heading": "consistent",
       "shout": "lowercase",
       "silent_prose": "silent",
       "single_quoted": "silent",
       "stray_capitaliser": "inconsistent",
+      "surname_heading": "consistent",
+      "theme_headings": "consistent",
       "title_book": "consistent",
       "title_curly": "consistent",
       "title_is_relation": "silent",
@@ -3337,10 +3672,13 @@
       "possessive_lowercase_habit": "lowercase",
       "protected": "silent",
       "quoted": "lowercase",
+      "relation_heading": "consistent",
       "shout": "lowercase",
       "silent_prose": "silent",
       "single_quoted": "silent",
       "stray_capitaliser": "inconsistent",
+      "surname_heading": "consistent",
+      "theme_headings": "consistent",
       "title_book": "consistent",
       "title_curly": "consistent",
       "title_is_relation": "silent",
@@ -3554,10 +3892,13 @@
       "possessive_lowercase_habit": [],
       "protected": [],
       "quoted": [],
+      "relation_heading": [],
       "shout": [],
       "silent_prose": [],
       "single_quoted": [],
       "stray_capitaliser": [],
+      "surname_heading": [],
+      "theme_headings": [],
       "title_book": [],
       "title_curly": [],
       "title_is_relation": [],
@@ -3611,6 +3952,7 @@
         ]
       ],
       "quoted": [],
+      "relation_heading": [],
       "shout": [
         [
           5,
@@ -3620,6 +3962,8 @@
       "silent_prose": [],
       "single_quoted": [],
       "stray_capitaliser": [],
+      "surname_heading": [],
+      "theme_headings": [],
       "title_book": [],
       "title_curly": [],
       "title_is_relation": [],
@@ -3673,10 +4017,13 @@
       "possessive_lowercase_habit": [],
       "protected": [],
       "quoted": [],
+      "relation_heading": [],
       "shout": [],
       "silent_prose": [],
       "single_quoted": [],
       "stray_capitaliser": [],
+      "surname_heading": [],
+      "theme_headings": [],
       "title_book": [],
       "title_curly": [],
       "title_is_relation": [],
@@ -3967,6 +4314,26 @@
       ],
       "protected": [],
       "quoted": [],
+      "relation_heading": [
+        [
+          3,
+          14,
+          "Sister Hope",
+          "NAME"
+        ],
+        [
+          32,
+          47,
+          "Charles Dickens",
+          "NAME"
+        ],
+        [
+          56,
+          62,
+          "London",
+          "NAME"
+        ]
+      ],
       "shout": [
         [
           31,
@@ -3991,6 +4358,40 @@
         ]
       ],
       "stray_capitaliser": [],
+      "surname_heading": [
+        [
+          31,
+          46,
+          "Charles Dickens",
+          "NAME"
+        ],
+        [
+          55,
+          61,
+          "London",
+          "NAME"
+        ]
+      ],
+      "theme_headings": [
+        [
+          34,
+          49,
+          "Charles Dickens",
+          "NAME"
+        ],
+        [
+          58,
+          64,
+          "London",
+          "NAME"
+        ],
+        [
+          121,
+          133,
+          "Oliver Twist",
+          "NAME"
+        ]
+      ],
       "title_book": [],
       "title_curly": [],
       "title_is_relation": [
@@ -4450,6 +4851,26 @@
           "NAME"
         ]
       ],
+      "relation_heading": [
+        [
+          3,
+          14,
+          "Sister Hope",
+          "NAME"
+        ],
+        [
+          32,
+          47,
+          "Charles Dickens",
+          "NAME"
+        ],
+        [
+          56,
+          62,
+          "London",
+          "NAME"
+        ]
+      ],
       "shout": [
         [
           5,
@@ -4484,6 +4905,58 @@
           72,
           81,
           "Nantahala",
+          "NAME"
+        ]
+      ],
+      "surname_heading": [
+        [
+          5,
+          13,
+          "Mitchell",
+          "NAME"
+        ],
+        [
+          31,
+          46,
+          "Charles Dickens",
+          "NAME"
+        ],
+        [
+          55,
+          61,
+          "London",
+          "NAME"
+        ]
+      ],
+      "theme_headings": [
+        [
+          9,
+          16,
+          "Despair",
+          "NAME"
+        ],
+        [
+          34,
+          49,
+          "Charles Dickens",
+          "NAME"
+        ],
+        [
+          58,
+          64,
+          "London",
+          "NAME"
+        ],
+        [
+          88,
+          96,
+          "Conquers",
+          "NAME"
+        ],
+        [
+          121,
+          133,
+          "Oliver Twist",
           "NAME"
         ]
       ],
@@ -4880,6 +5353,26 @@
           "NAME"
         ]
       ],
+      "relation_heading": [
+        [
+          3,
+          14,
+          "Sister Hope",
+          "NAME"
+        ],
+        [
+          32,
+          47,
+          "Charles Dickens",
+          "NAME"
+        ],
+        [
+          56,
+          62,
+          "London",
+          "NAME"
+        ]
+      ],
       "shout": [
         [
           5,
@@ -4914,6 +5407,64 @@
           72,
           81,
           "Nantahala",
+          "NAME"
+        ]
+      ],
+      "surname_heading": [
+        [
+          0,
+          13,
+          "Hope Mitchell",
+          "NAME"
+        ],
+        [
+          31,
+          46,
+          "Charles Dickens",
+          "NAME"
+        ],
+        [
+          55,
+          61,
+          "London",
+          "NAME"
+        ]
+      ],
+      "theme_headings": [
+        [
+          0,
+          4,
+          "Hope",
+          "NAME"
+        ],
+        [
+          9,
+          16,
+          "Despair",
+          "NAME"
+        ],
+        [
+          34,
+          49,
+          "Charles Dickens",
+          "NAME"
+        ],
+        [
+          58,
+          64,
+          "London",
+          "NAME"
+        ],
+        [
+          83,
+          96,
+          "Love Conquers",
+          "NAME"
+        ],
+        [
+          121,
+          133,
+          "Oliver Twist",
           "NAME"
         ]
       ],
@@ -5063,10 +5614,32 @@
           54
         ]
       ],
+      "relation_heading": [
+        [
+          0,
+          14
+        ]
+      ],
       "shout": [],
       "silent_prose": [],
       "single_quoted": [],
       "stray_capitaliser": [],
+      "surname_heading": [
+        [
+          0,
+          13
+        ]
+      ],
+      "theme_headings": [
+        [
+          0,
+          16
+        ],
+        [
+          83,
+          100
+        ]
+      ],
       "title_book": [],
       "title_curly": [],
       "title_is_relation": [],
@@ -6491,6 +7064,48 @@
           "out"
         ]
       ],
+      "relation_heading": [
+        [
+          19,
+          22,
+          "the"
+        ],
+        [
+          23,
+          28,
+          "novel"
+        ],
+        [
+          29,
+          31,
+          "by"
+        ],
+        [
+          49,
+          52,
+          "set"
+        ],
+        [
+          53,
+          55,
+          "in"
+        ],
+        [
+          64,
+          67,
+          "the"
+        ],
+        [
+          68,
+          72,
+          "hope"
+        ],
+        [
+          73,
+          78,
+          "fades"
+        ]
+      ],
       "shout": [
         [
           11,
@@ -6692,6 +7307,105 @@
           87,
           93,
           "summer"
+        ]
+      ],
+      "surname_heading": [
+        [
+          18,
+          21,
+          "the"
+        ],
+        [
+          22,
+          27,
+          "novel"
+        ],
+        [
+          28,
+          30,
+          "by"
+        ],
+        [
+          48,
+          51,
+          "set"
+        ],
+        [
+          52,
+          54,
+          "in"
+        ],
+        [
+          63,
+          66,
+          "the"
+        ],
+        [
+          67,
+          71,
+          "hope"
+        ],
+        [
+          72,
+          77,
+          "fades"
+        ]
+      ],
+      "theme_headings": [
+        [
+          21,
+          24,
+          "the"
+        ],
+        [
+          25,
+          30,
+          "novel"
+        ],
+        [
+          31,
+          33,
+          "by"
+        ],
+        [
+          51,
+          54,
+          "set"
+        ],
+        [
+          55,
+          57,
+          "in"
+        ],
+        [
+          66,
+          69,
+          "the"
+        ],
+        [
+          70,
+          74,
+          "hope"
+        ],
+        [
+          75,
+          80,
+          "fades"
+        ],
+        [
+          106,
+          110,
+          "love"
+        ],
+        [
+          111,
+          116,
+          "lasts"
+        ],
+        [
+          117,
+          120,
+          "for"
         ]
       ],
       "title_book": [
@@ -7203,6 +7917,10 @@
         "vivid words like \"Giggles filled the school\" stand out",
         0
       ],
+      "relation_heading": [
+        "My {NAME_3}\n\nIn the novel by {NAME_2}, set in {NAME_1}, the hope fades.",
+        3
+      ],
       "shout": [
         "Then SLAM! the door closed and {NAME_1} laughed.",
         1
@@ -7218,6 +7936,14 @@
       "stray_capitaliser": [
         "i like to build Things at home and Then i show my class. we went to the Nantahala last summer.",
         0
+      ],
+      "surname_heading": [
+        "Hope Mitchell\n\nIn the novel by {NAME_2}, set in {NAME_1}, the hope fades.",
+        2
+      ],
+      "theme_headings": [
+        "Hope And Despair\n\nIn the novel by {NAME_3}, set in {NAME_2}, the hope fades.\n\nLove Conquers All\n\nThe love lasts for {NAME_1}.",
+        3
       ],
       "title_book": [
         "I read To Kill a Mockingbird last year.",
@@ -7373,6 +8099,10 @@
         "vivid words like \"Giggles filled the school\" stand out",
         0
       ],
+      "relation_heading": [
+        "My {NAME}\n\nIn the novel by {NAME}, set in {NAME}, the hope fades.",
+        3
+      ],
       "shout": [
         "Then SLAM! the door closed and {NAME} laughed.",
         1
@@ -7388,6 +8118,14 @@
       "stray_capitaliser": [
         "i like to build Things at home and Then i show my class. we went to the Nantahala last summer.",
         0
+      ],
+      "surname_heading": [
+        "Hope Mitchell\n\nIn the novel by {NAME}, set in {NAME}, the hope fades.",
+        2
+      ],
+      "theme_headings": [
+        "Hope And Despair\n\nIn the novel by {NAME}, set in {NAME}, the hope fades.\n\nLove Conquers All\n\nThe love lasts for {NAME}.",
+        3
       ],
       "title_book": [
         "I read To Kill a Mockingbird last year.",
@@ -7543,6 +8281,10 @@
         "vivid words like \"Giggles filled the school\" stand out",
         0
       ],
+      "relation_heading": [
+        "My {NAME_3}\n\nIn the novel by {NAME_2}, set in {NAME_1}, the hope fades.",
+        3
+      ],
       "shout": [
         "Then SLAM! the door closed and Marisol laughed.",
         0
@@ -7558,6 +8300,14 @@
       "stray_capitaliser": [
         "i like to build Things at home and Then i show my class. we went to the Nantahala last summer.",
         0
+      ],
+      "surname_heading": [
+        "Hope Mitchell\n\nIn the novel by {NAME_2}, set in {NAME_1}, the hope fades.",
+        2
+      ],
+      "theme_headings": [
+        "Hope And Despair\n\nIn the novel by {NAME_3}, set in {NAME_2}, the hope fades.\n\nLove Conquers All\n\nThe love lasts for {NAME_1}.",
+        3
       ],
       "title_book": [
         "I read To Kill a Mockingbird last year.",
@@ -7713,6 +8463,10 @@
         "vivid words like \"Giggles filled the school\" stand out",
         0
       ],
+      "relation_heading": [
+        "My {NAME_3}\n\nIn the novel by {NAME_2}, set in {NAME_1}, the hope fades.",
+        3
+      ],
       "shout": [
         "Then SLAM! the door closed and {NAME_1} laughed.",
         1
@@ -7728,6 +8482,14 @@
       "stray_capitaliser": [
         "i like to build Things at home and Then i show my class. we went to the Nantahala last summer.",
         0
+      ],
+      "surname_heading": [
+        "Hope Mitchell\n\nIn the novel by {NAME_2}, set in {NAME_1}, the hope fades.",
+        2
+      ],
+      "theme_headings": [
+        "Hope And Despair\n\nIn the novel by {NAME_3}, set in {NAME_2}, the hope fades.\n\nLove Conquers All\n\nThe love lasts for {NAME_1}.",
+        3
       ],
       "title_book": [
         "I read To Kill a Mockingbird last year.",
@@ -7880,6 +8642,13 @@
         "june"
       ],
       "quoted": [],
+      "relation_heading": [
+        "charles",
+        "dickens",
+        "hope",
+        "london",
+        "sister"
+      ],
       "shout": [
         "marisol"
       ],
@@ -7889,6 +8658,23 @@
         "nantahala",
         "then",
         "things"
+      ],
+      "surname_heading": [
+        "charles",
+        "dickens",
+        "london",
+        "mitchell"
+      ],
+      "theme_headings": [
+        "all",
+        "and",
+        "charles",
+        "conquers",
+        "despair",
+        "dickens",
+        "london",
+        "oliver",
+        "twist"
       ],
       "title_book": [
         "kill",
@@ -8014,6 +8800,11 @@
         "june"
       ],
       "quoted": [],
+      "relation_heading": [
+        "charles",
+        "dickens",
+        "london"
+      ],
       "shout": [
         "marisol"
       ],
@@ -8023,6 +8814,18 @@
         "nantahala",
         "then",
         "things"
+      ],
+      "surname_heading": [
+        "charles",
+        "dickens",
+        "london"
+      ],
+      "theme_headings": [
+        "charles",
+        "dickens",
+        "london",
+        "oliver",
+        "twist"
       ],
       "title_book": [
         "kill",
@@ -8189,10 +8992,13 @@
       "possessive_lowercase_habit": [],
       "protected": [],
       "quoted": [],
+      "relation_heading": [],
       "shout": [],
       "silent_prose": [],
       "single_quoted": [],
       "stray_capitaliser": [],
+      "surname_heading": [],
+      "theme_headings": [],
       "title_book": [],
       "title_curly": [],
       "title_is_relation": [],
@@ -8249,10 +9055,13 @@
         ]
       ],
       "quoted": [],
+      "relation_heading": [],
       "shout": [],
       "silent_prose": [],
       "single_quoted": [],
       "stray_capitaliser": [],
+      "surname_heading": [],
+      "theme_headings": [],
       "title_book": [],
       "title_curly": [],
       "title_is_relation": [],
@@ -8438,6 +9247,10 @@
         0,
         18
       ],
+      "relation_heading": [
+        0,
+        16
+      ],
       "shout": [
         0,
         11
@@ -8454,6 +9267,16 @@
       "stray_capitaliser": [
         0,
         57
+      ],
+      "surname_heading": [
+        0,
+        15
+      ],
+      "theme_headings": [
+        0,
+        18,
+        83,
+        102
       ],
       "title_book": [
         0
@@ -8655,10 +9478,13 @@
       "possessive_lowercase_habit": [],
       "protected": [],
       "quoted": [],
+      "relation_heading": [],
       "shout": [],
       "silent_prose": [],
       "single_quoted": [],
       "stray_capitaliser": [],
+      "surname_heading": [],
+      "theme_headings": [],
       "title_book": [
         [
           7,
@@ -8729,10 +9555,13 @@
       "possessive_lowercase_habit": [],
       "protected": [],
       "quoted": [],
+      "relation_heading": [],
       "shout": [],
       "silent_prose": [],
       "single_quoted": [],
       "stray_capitaliser": [],
+      "surname_heading": [],
+      "theme_headings": [],
       "title_book": [
         [
           7,
@@ -10762,6 +11591,83 @@
           "out"
         ]
       ],
+      "relation_heading": [
+        [
+          0,
+          2,
+          "My"
+        ],
+        [
+          3,
+          9,
+          "Sister"
+        ],
+        [
+          10,
+          14,
+          "Hope"
+        ],
+        [
+          16,
+          18,
+          "In"
+        ],
+        [
+          19,
+          22,
+          "the"
+        ],
+        [
+          23,
+          28,
+          "novel"
+        ],
+        [
+          29,
+          31,
+          "by"
+        ],
+        [
+          32,
+          39,
+          "Charles"
+        ],
+        [
+          40,
+          47,
+          "Dickens"
+        ],
+        [
+          49,
+          52,
+          "set"
+        ],
+        [
+          53,
+          55,
+          "in"
+        ],
+        [
+          56,
+          62,
+          "London"
+        ],
+        [
+          64,
+          67,
+          "the"
+        ],
+        [
+          68,
+          72,
+          "hope"
+        ],
+        [
+          73,
+          78,
+          "fades"
+        ]
+      ],
       "shout": [
         [
           0,
@@ -11018,6 +11924,200 @@
           87,
           93,
           "summer"
+        ]
+      ],
+      "surname_heading": [
+        [
+          0,
+          4,
+          "Hope"
+        ],
+        [
+          5,
+          13,
+          "Mitchell"
+        ],
+        [
+          15,
+          17,
+          "In"
+        ],
+        [
+          18,
+          21,
+          "the"
+        ],
+        [
+          22,
+          27,
+          "novel"
+        ],
+        [
+          28,
+          30,
+          "by"
+        ],
+        [
+          31,
+          38,
+          "Charles"
+        ],
+        [
+          39,
+          46,
+          "Dickens"
+        ],
+        [
+          48,
+          51,
+          "set"
+        ],
+        [
+          52,
+          54,
+          "in"
+        ],
+        [
+          55,
+          61,
+          "London"
+        ],
+        [
+          63,
+          66,
+          "the"
+        ],
+        [
+          67,
+          71,
+          "hope"
+        ],
+        [
+          72,
+          77,
+          "fades"
+        ]
+      ],
+      "theme_headings": [
+        [
+          0,
+          4,
+          "Hope"
+        ],
+        [
+          5,
+          8,
+          "And"
+        ],
+        [
+          9,
+          16,
+          "Despair"
+        ],
+        [
+          18,
+          20,
+          "In"
+        ],
+        [
+          21,
+          24,
+          "the"
+        ],
+        [
+          25,
+          30,
+          "novel"
+        ],
+        [
+          31,
+          33,
+          "by"
+        ],
+        [
+          34,
+          41,
+          "Charles"
+        ],
+        [
+          42,
+          49,
+          "Dickens"
+        ],
+        [
+          51,
+          54,
+          "set"
+        ],
+        [
+          55,
+          57,
+          "in"
+        ],
+        [
+          58,
+          64,
+          "London"
+        ],
+        [
+          66,
+          69,
+          "the"
+        ],
+        [
+          70,
+          74,
+          "hope"
+        ],
+        [
+          75,
+          80,
+          "fades"
+        ],
+        [
+          83,
+          87,
+          "Love"
+        ],
+        [
+          88,
+          96,
+          "Conquers"
+        ],
+        [
+          97,
+          100,
+          "All"
+        ],
+        [
+          102,
+          105,
+          "The"
+        ],
+        [
+          106,
+          110,
+          "love"
+        ],
+        [
+          111,
+          116,
+          "lasts"
+        ],
+        [
+          117,
+          120,
+          "for"
+        ],
+        [
+          121,
+          127,
+          "Oliver"
+        ],
+        [
+          128,
+          133,
+          "Twist"
         ]
       ],
       "title_book": [
@@ -11639,10 +12739,13 @@
     "possessive_lowercase_habit": "i saw Marisol's older brother. i waved back.",
     "protected": "{NAME_1} met @PERSON2 and {LOCATION} last June.",
     "quoted": "vivid words like \"Giggles filled the school\" stand out",
+    "relation_heading": "My Sister Hope\n\nIn the novel by Charles Dickens, set in London, the hope fades.",
     "shout": "Then SLAM! the door closed and Marisol laughed.",
     "silent_prose": "Nothing here is capitalised mid sentence at all. It is only prose.",
     "single_quoted": "He used words like 'Terrence' and 'Marisol' in the story.",
     "stray_capitaliser": "i like to build Things at home and Then i show my class. we went to the Nantahala last summer.",
+    "surname_heading": "Hope Mitchell\n\nIn the novel by Charles Dickens, set in London, the hope fades.",
+    "theme_headings": "Hope And Despair\n\nIn the novel by Charles Dickens, set in London, the hope fades.\n\nLove Conquers All\n\nThe love lasts for Oliver Twist.",
     "title_book": "I read To Kill a Mockingbird last year.",
     "title_curly": "We read Charlotte’s Web in class.",
     "title_is_relation": "My cousin Vinny came over that summer and never left.",
@@ -11687,7 +12790,9 @@
     "given_names": [
       "ai",
       "deshawn",
+      "hope",
       "jeni",
+      "love",
       "mai",
       "marguerite",
       "marisol",

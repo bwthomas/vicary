@@ -1058,6 +1058,49 @@ def test_a_heading_that_names_somebody_is_still_masked() -> None:
     assert "Terrence" not in _mask_lowercase(doc)
 
 
+
+def _redact(text: str) -> str:
+    """The shipped redactor, real gazetteer, fresh per call (notable keeps carry across)."""
+    return build_redactor_if_enabled("guard-native").redact_inbound(text).text
+
+
+# Enough mid-sentence capitals that the writer is read as marking proper nouns,
+# which is the only habit in which a lower-case use counts as testimony.
+_ESSAY = ("In the novel by Charles Dickens, set in London, the story is full of {w}, "
+          "and the {w} lasts.")
+
+
+@pytest.mark.parametrize("heading, word", [
+    ("Hope And Despair", "hope"),
+    ("Love Conquers All", "love"),
+    ("Grace Under Pressure", "grace"),
+    ("Chapter One: Joy", "joy"),
+])
+def test_a_given_name_word_in_a_heading_the_writer_writes_lower_case_is_kept(
+    heading: str, word: str,
+) -> None:
+    """Title case put the capital there and the body writes it as a word: the tier can't convict."""
+    doc = f"{heading}\n\n{_ESSAY.format(w=word)}\n"
+    assert _redact(doc).splitlines()[0] == heading
+
+
+def test_a_heading_that_names_a_relation_is_still_masked() -> None:
+    doc = f"My Sister Hope\n\n{_ESSAY.format(w='hope')}\n"
+    assert "Hope" not in _redact(doc).splitlines()[0]
+
+
+def test_a_given_name_in_body_prose_keeps_its_exemption() -> None:
+    """Outside a heading the capital is the writer's choice, so a lower-case use is no defence."""
+    doc = f"Intro\n\nOn Saturday I went to the park with Hope. {_ESSAY.format(w='hope')}\n"
+    assert "with Hope." not in _redact(doc)
+
+
+def test_a_heading_trims_a_lower_cased_given_name_and_still_masks_the_surname() -> None:
+    """The trade: "Hope" is a theme word to this writer, so only "Mitchell" goes."""
+    doc = f"Hope Mitchell\n\n{_ESSAY.format(w='hope')}\n"
+    assert "Mitchell" not in _redact(doc).splitlines()[0]
+
+
 def test_a_hard_wrapped_prose_line_is_not_a_heading() -> None:
     """The blank line is load-bearing, not belt-and-braces.
 
