@@ -120,6 +120,26 @@ def _cmd_given_tiers(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_literary_tier(args: argparse.Namespace) -> int:
+    """Add or re-cut only the ``literary`` tier, in place (see `recut` for why)."""
+    from vicary_build import gazetteer
+
+    ssa = args.ssa or config.get(config.SSA_NAMES_ZIP_ENV_VAR)
+    census = args.census or config.get(config.CENSUS_CSV_ENV_VAR)
+    if not ssa or not census:
+        print("--ssa and --census (or their env vars) must name local copies.", file=sys.stderr)
+        return 2
+    path = config.DATA_DIR / gazetteer.ASSET_NAME
+    written, counts = gazetteer.rebuild_literary_tier(
+        path, gazetteer.read_ssa_given_names(ssa), gazetteer.read_census_surnames(census)
+    )
+    for tier, entries in counts.items():
+        print(f"tier {tier}: {entries:,} entries", file=sys.stderr)
+    print(f"{path.name} rewritten: {written:,} bytes", file=sys.stderr)
+    print(f"manifest rewritten: {manifest.write(rebuilt={gazetteer.ASSET_NAME})}")
+    return 0
+
+
 def _cmd_manifest(args: argparse.Namespace) -> int:
     """Refresh the manifest without rebuilding, for when a lexicon changed.
 
@@ -178,6 +198,18 @@ def main(argv: list[str] | None = None) -> int:
              f"${config.SSA_NAMES_ZIP_ENV_VAR}",
     )
     recut.set_defaults(func=_cmd_given_tiers)
+
+    literary = sub.add_parser(
+        "literary-tier",
+        help="add or re-cut the literary tier in place (live SPARQL, 3 queries + 6 roots)",
+    )
+    literary.add_argument(
+        "--ssa", default=None, help=f"defaults to ${config.SSA_NAMES_ZIP_ENV_VAR}"
+    )
+    literary.add_argument(
+        "--census", default=None, help=f"defaults to ${config.CENSUS_CSV_ENV_VAR}"
+    )
+    literary.set_defaults(func=_cmd_literary_tier)
 
     refresh = sub.add_parser(
         "manifest", help="re-checksum the tracked payload without rebuilding it"

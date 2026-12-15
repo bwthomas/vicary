@@ -464,7 +464,7 @@ def test_the_settlement_tier_is_outside_the_keep_entry_count(
     """
     assert gazetteer.entry_count == (
         len(gazetteer.full) + len(gazetteer.short) + len(gazetteer.place)
-        + len(gazetteer.title) + len(gazetteer.demonym)
+        + len(gazetteer.title) + len(gazetteer.demonym) + len(gazetteer.literary)
     )
 
 
@@ -1030,7 +1030,7 @@ def test_the_corroboration_tier_does_not_count_as_notability(
     one number that answers "how much notability does this asset carry"."""
     assert gazetteer.entry_count == (
         len(gazetteer.full) + len(gazetteer.short) + len(gazetteer.place)
-        + len(gazetteer.title) + len(gazetteer.demonym)
+        + len(gazetteer.title) + len(gazetteer.demonym) + len(gazetteer.literary)
     )
 
 

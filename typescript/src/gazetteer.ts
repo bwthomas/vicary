@@ -45,13 +45,21 @@ export const PLACE = "place";
  */
 export const DEMONYM = "demonym";
 
+/**
+ * A figure, work or city of literature and myth that Wikidata does not type as
+ * a person — Gatsby, Odysseus, Zeus, the Odyssey, Ithaca — or a mononym such as
+ * Homer. Its own verdict so eval attribution can see what this tier keeps.
+ */
+export const LITERARY = "literary";
+
 export type Notability =
   | typeof NOT_NOTABLE
   | typeof TITLE
   | typeof FULL_NAME
   | typeof ICONIC_SHORT
   | typeof PLACE
-  | typeof DEMONYM;
+  | typeof DEMONYM
+  | typeof LITERARY;
 
 /**
  * Every tier this reader knows. An asset carrying a tier absent from this list
@@ -59,6 +67,12 @@ export type Notability =
  * here would read back as an empty set, and an empty KEEP tier redacts
  * everything it was built to protect while presenting as over-aggressive tuning.
  */
+/** `homer's` -> `homer`; `achilles'` -> `achilles`. */
+function withoutPossessive(token: string): string {
+  if (token.endsWith("'s")) return token.slice(0, -2);
+  return token.replace(/'+$/, "");
+}
+
 export const TIER_NAMES = [
   "full",
   "short",
@@ -68,6 +82,7 @@ export const TIER_NAMES = [
   "title",
   "demonym",
   "settlement",
+  "literary",
 ] as const;
 
 export type TierName = (typeof TIER_NAMES)[number];
@@ -213,6 +228,8 @@ export class GazetteerIndex {
   /** Human settlements. Neither a keep nor a redact signal — the only tier that
    * is neither. See {@link isSettlement}. */
   readonly settlement: ReadonlySet<string>;
+  /** Single tokens of literature and myth. A KEEP, see {@link LITERARY}. */
+  readonly literary: ReadonlySet<string>;
   readonly meta: Readonly<Record<string, unknown>>;
 
   #heads: ReadonlySet<string> | null = null;
@@ -240,6 +257,7 @@ export class GazetteerIndex {
     this.title = tier("title");
     this.demonym = tier("demonym");
     this.settlement = tier("settlement");
+    this.literary = tier("literary");
     this.meta = asset.meta;
   }
 
@@ -256,7 +274,8 @@ export class GazetteerIndex {
       this.short.size +
       this.place.size +
       this.title.size +
-      this.demonym.size
+      this.demonym.size +
+      this.literary.size
     );
   }
 
@@ -423,6 +442,7 @@ export class GazetteerIndex {
       // After `short`, because a token that is both — none today, but the tiers
       // are rebuilt from a moving upstream — should report the tier that carries
       // notability evidence rather than the one that does not.
+      if (this.literary.has(key)) return LITERARY;
       return this.demonym.has(key) ? DEMONYM : NOT_NOTABLE;
     }
     if (tokens.length <= 3 && PARTICLES.has(tokens[0]!) && this.short.has(key)) {
@@ -437,6 +457,15 @@ export class GazetteerIndex {
     // verdict is KEEP; only the reported tier changes, and that tier is what
     // eval attribution and telemetry read.
     if (tokens.length > 1 && this.title.has(key)) return TITLE;
+    // "Homer's Odyssey": a literary owner's possession, with no first name after it.
+    const owner = withoutPossessive(tokens[0]!);
+    if (
+      owner !== tokens[0] &&
+      this.literary.has(owner) &&
+      !tokens.slice(1).some((t) => this.given.has(t))
+    ) {
+      return LITERARY;
+    }
     return NOT_NOTABLE;
   }
 

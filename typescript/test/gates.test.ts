@@ -118,7 +118,7 @@ test("the measured values match the Python gate report", () => {
   assert.equal(measurement("round_trip").value, 100);
   assert.match(measurement("round_trip").detail, /^54\/54 /);
   assert.equal(measurement("unaccounted_violations").value, 0);
-  assert.equal(measurement("asset_entries").value, 360793);
+  assert.equal(measurement("asset_entries").value, 363023);
 });
 
 test("with no data supplied, all five gates needing data stay NOT MEASURED", () => {

@@ -34,7 +34,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** Asset format this reader understands. Refuse anything else. */
-export const SUPPORTED_FORMAT = 6;
+export const SUPPORTED_FORMAT = 7;
 
 export const ASSET_FILENAME = "notability.txt.gz";
 export const MANIFEST_FILENAME = "MANIFEST.json";

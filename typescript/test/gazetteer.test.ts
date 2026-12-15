@@ -20,6 +20,7 @@ import {
   FULL_NAME,
   GazetteerIndex,
   ICONIC_SHORT,
+  LITERARY,
   NOT_NOTABLE,
   PARTICLES,
   PLACE,
@@ -218,7 +219,7 @@ test("the settlement tier is outside the keep entry count", () => {
   assert.equal(
     gz.entryCount,
     gz.full.size + gz.short.size + gz.place.size + gz.title.size +
-      gz.demonym.size,
+      gz.demonym.size + gz.literary.size,
   );
 });
 
@@ -340,6 +341,32 @@ test("an asset carrying an unknown tier is refused, not ignored", () => {
   );
 });
 
+test("a literary token keeps alone and as a possessive owner", () => {
+  // Gatsby, Odysseus, Zeus: a work's figure kept bare; "Homer's Odyssey" kept
+  // as a literary owner's possession; "Homer's Deshawn" and "Gatsby Martinez" not.
+  const index = new GazetteerIndex({
+    format: 7,
+    meta: {},
+    tiers: new Map([
+      ["literary", new Set(["gatsby", "homer"])],
+      ["given", new Set(["deshawn"])],
+    ]),
+    sha256: "",
+    path: "",
+  });
+  assert.equal(index.notability("Gatsby"), LITERARY);
+  assert.equal(index.notability("Homer's Odyssey"), LITERARY);
+  assert.equal(index.notability("Homer's Deshawn"), NOT_NOTABLE);
+  assert.equal(index.notability("Gatsby Martinez"), NOT_NOTABLE);
+  const shipped = load();
+  for (const word of ["Gatsby", "Odysseus", "Circe", "Zeus", "Homer", "Persephone"]) {
+    assert.notEqual(shipped.notability(word), NOT_NOTABLE, word);
+  }
+  for (const word of ["Daisy", "Hope", "Sato"]) {
+    assert.equal(shipped.notability(word), NOT_NOTABLE, word);
+  }
+});
+
 test("a tier the asset omits reads as empty rather than throwing", () => {
   // The tiers are additive across asset cuts; a reader that required all of them
   // could not load an older asset at all.
@@ -363,8 +390,8 @@ test("every tier the shipped asset carries is one this reader knows", () => {
   assert.deepEqual(
     [...TIER_NAMES].sort(),
     [
-      "demonym", "full", "given", "given_corroboration", "place", "settlement",
-      "short", "title",
+      "demonym", "full", "given", "given_corroboration", "literary", "place",
+      "settlement", "short", "title",
     ],
   );
   assert.ok(gz.full.size > 0);

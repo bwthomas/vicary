@@ -140,7 +140,7 @@ CORROBORATING_TIER: str = "full_name"
 #: `place` and `iconic_short` are excluded and stay excluded. A place is not a
 #: person, and a bare iconic surname has its own document-level rule with its own
 #: guard (:func:`names_someone_in_the_writers_life`).
-OVERRIDABLE_TIERS: frozenset[str] = frozenset({"title", "full_name", "demonym"})
+OVERRIDABLE_TIERS: frozenset[str] = frozenset({"title", "full_name", "demonym", "literary"})
 
 #: Answers "do lots of notable people share this first name?" — the **inverse**
 #: signal to :data:`NotabilityOracle`. ``True`` is evidence the token names a

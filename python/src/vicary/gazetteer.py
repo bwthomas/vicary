@@ -98,7 +98,7 @@ ASSET_RELPATH = Path("data") / assets.NOTABILITY_ASSET
 
 #: On-disk format this reader understands. A mismatch raises: an asset whose
 #: tier semantics changed is worse than a missing one, because it answers.
-SUPPORTED_FORMAT = 6
+SUPPORTED_FORMAT = 7
 
 #: Lookup verdicts. Strings rather than an enum so they survive a JSON round
 #: trip into eval rows without a converter.
@@ -113,6 +113,10 @@ PLACE = "place"
 #: evidence behind it, and eval attribution needs to see it separately to tell
 #: whether this tier is where a leak came from.
 DEMONYM = "demonym"
+#: A figure, work or city of literature and myth that Wikidata does not type as a
+#: person — Gatsby, Odysseus, Zeus, the Odyssey, Ithaca — or a mononym such as
+#: Homer. Its own verdict so eval attribution can see what this tier keeps.
+LITERARY = "literary"
 
 #: Every tier this reader knows, in one place. :func:`_parse` builds its
 #: accumulator from it, :class:`Gazetteer` carries one field per name, and
@@ -123,7 +127,7 @@ DEMONYM = "demonym"
 #: over-aggressive tuning rather than as a packaging bug.
 TIER_NAMES: tuple[str, ...] = ("full", "short", "place", "given",
                                "given_corroboration", "title", "demonym",
-                               "settlement")
+                               "settlement", "literary")
 
 #: Name particles that may lead a two- or three-token *partial* surname. Kept in
 #: sync with the builder's list by a unit test rather than by import, so the
@@ -174,6 +178,13 @@ class GazetteerAssetMissing(RuntimeError):
     """
 
 
+def _without_possessive(token: str) -> str:
+    """``homer's`` -> ``homer``; ``achilles'`` -> ``achilles``."""
+    if token.endswith("'s"):
+        return token[:-2]
+    return token.rstrip("'")
+
+
 def normalize(name: str) -> str:
     """Fold a name to its lookup key.
 
@@ -216,6 +227,8 @@ class Gazetteer:
     title: frozenset[str] = frozenset()
     #: English demonyms — ``cuban``, ``nigerian``. A KEEP, see :attr:`DEMONYM`.
     demonym: frozenset[str] = frozenset()
+    #: Single tokens of literature and myth; a KEEP, see :attr:`LITERARY`.
+    literary: frozenset[str] = frozenset()
     #: Human settlements. Neither a keep nor a redact signal — the only tier that
     #: is neither. See :meth:`is_settlement`.
     settlement: frozenset[str] = frozenset()
@@ -234,7 +247,7 @@ class Gazetteer:
         keep, so counting them here would inflate the one number that answers
         "how much notability does this asset carry".
         """
-        return (len(self.full) + len(self.short) + len(self.place)
+        return (len(self.full) + len(self.short) + len(self.place) + len(self.literary)
                 + len(self.title) + len(self.demonym))
 
     @property
@@ -407,6 +420,8 @@ class Gazetteer:
             # that carries notability evidence rather than the one that does not.
             # The builder has already subtracted `given` from this tier, so a
             # demonym here cannot be shadowing a common first name.
+            if key in self.literary:
+                return LITERARY
             return DEMONYM if key in self.demonym else NOT_NOTABLE
         if len(tokens) <= 3 and tokens[0] in PARTICLES and key in self.short:
             # "van Gogh", "de Gaulle" — a partial, not a full name, so it is held
@@ -421,6 +436,12 @@ class Gazetteer:
         # eval attribution and telemetry read.
         if len(tokens) > 1 and key in self.title:
             return TITLE
+        # "Homer's Odyssey": a literary owner's possession, with no first name after it.
+        owner = _without_possessive(tokens[0])
+        if owner != tokens[0] and owner in self.literary and not any(
+            t in self.given for t in tokens[1:]
+        ):
+            return LITERARY
         return NOT_NOTABLE
 
     def is_notable(self, name: str) -> bool:
@@ -494,6 +515,7 @@ def _parse(text: str) -> Gazetteer:
         title=frozenset(tiers["title"]),
         demonym=frozenset(tiers["demonym"]),
         settlement=frozenset(tiers["settlement"]),
+        literary=frozenset(tiers["literary"]),
         meta=meta,
     )
 

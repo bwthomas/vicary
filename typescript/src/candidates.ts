@@ -1726,6 +1726,7 @@ export const OVERRIDABLE_TIERS: ReadonlySet<string> = new Set([
   "title",
   "full_name",
   "demonym",
+  "literary",
 ]);
 
 /**

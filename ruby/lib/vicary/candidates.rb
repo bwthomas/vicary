@@ -597,7 +597,7 @@ module Vicary
     # `place` and `iconic_short` are excluded and stay excluded. A place is not a
     # person, and a bare iconic surname has its own document-level rule with its
     # own guard ({.names_someone_in_the_writers_life?}).
-    OVERRIDABLE_TIERS = Set.new(%w[title full_name demonym]).freeze
+    OVERRIDABLE_TIERS = Set.new(%w[title full_name demonym literary]).freeze
 
     # Words that make a nearby bare surname somebody in the WRITER'S life rather
     # than the public figure the document established.

@@ -108,6 +108,18 @@ class GazetteerTest < Minitest::Test
     assert_equal Vicary::Gazetteer::DEMONYM, only.notability("Cuban")
   end
 
+  def test_a_literary_token_keeps_alone_and_as_a_possessive_owner
+    # Gatsby, Odysseus, Zeus: a work's figure kept bare; "Homer's Odyssey" kept
+    # as a literary owner's possession; "Homer's Deshawn" and "Gatsby Martinez" not.
+    subject = fixture(literary: %w[zeus homer], short: ["zeus"])
+    assert_equal Vicary::Gazetteer::ICONIC_SHORT, subject.notability("Zeus")
+    only = fixture(literary: %w[gatsby homer], given: ["deshawn"])
+    assert_equal Vicary::Gazetteer::LITERARY, only.notability("Gatsby")
+    assert_equal Vicary::Gazetteer::LITERARY, only.notability("Homer's Odyssey")
+    assert_equal Vicary::Gazetteer::NOT_NOTABLE, only.notability("Homer's Deshawn")
+    assert_equal Vicary::Gazetteer::NOT_NOTABLE, only.notability("Gatsby Martinez")
+  end
+
   def test_a_title_resolves_last_of_all
     # "Joan of Arc" is both a person and a film. Either way the verdict is KEEP;
     # only the reported tier changes, and that tier is what eval attribution and

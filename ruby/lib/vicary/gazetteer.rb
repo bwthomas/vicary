@@ -46,6 +46,10 @@ module Vicary
     # evidence behind it, and eval attribution needs to see it separately to tell
     # whether this tier is where a leak came from.
     DEMONYM = "demonym"
+    # A figure, work or city of literature and myth that Wikidata does not type
+    # as a person — Gatsby, Odysseus, Zeus, the Odyssey, Ithaca — or a mononym
+    # such as Homer. Its own verdict so eval attribution can see what it keeps.
+    LITERARY = "literary"
 
     # Every tier this reader knows. An asset carrying a tier absent from this
     # list is refused rather than ignored — a tier added to the builder and
@@ -53,7 +57,7 @@ module Vicary
     # redacts everything it was built to protect while presenting as
     # over-aggressive tuning.
     TIER_NAMES = %w[full short place given given_corroboration title
-                    demonym settlement].freeze
+                    demonym settlement literary].freeze
 
     # Name particles that may lead a two- or three-token *partial* surname.
     #
@@ -154,6 +158,13 @@ module Vicary
       @normalize_cache = nil
     end
 
+    # `homer's` -> `homer`; `achilles'` -> `achilles`.
+    def self.without_possessive(token)
+      return token[0...-2] if token.end_with?("'s")
+
+      token.sub(/'+\z/, "")
+    end
+
     def self.normalize_uncached(name)
       folded = name.gsub(SMART_QUOTE_PATTERN) { |char| SMART_QUOTES.fetch(char, char) }
       folded = folded.unicode_normalize(:nfkd)
@@ -181,7 +192,7 @@ module Vicary
     # of +title+ and must never be able to disagree with it.
     class Index
       attr_reader :full, :short, :place, :given, :given_corroboration, :title,
-                  :demonym, :settlement, :meta
+                  :demonym, :settlement, :literary, :meta
 
       def initialize(asset)
         asset.tiers.each_key do |name|
@@ -211,6 +222,8 @@ module Vicary
         # Human settlements. Neither a keep nor a redact signal — the only tier
         # that is neither. See #settlement?.
         @settlement = asset.tiers.fetch("settlement", EMPTY)
+        # Single tokens of literature and myth. A KEEP, see LITERARY.
+        @literary = asset.tiers.fetch("literary", EMPTY)
         @meta = asset.meta
       end
 
@@ -220,7 +233,7 @@ module Vicary
       # so counting them would inflate the one number that answers "how much
       # notability does this asset carry".
       def entry_count
-        full.size + short.size + place.size + title.size + demonym.size
+        full.size + short.size + place.size + title.size + demonym.size + literary.size
       end
 
       # First tokens of every title, so a scanner can skip most positions.
@@ -362,6 +375,8 @@ module Vicary
           # After `short`, because a token that is both — none today, but the
           # tiers are rebuilt from a moving upstream — should report the tier that
           # carries notability evidence rather than the one that does not.
+          return LITERARY if literary.include?(key)
+
           return demonym.include?(key) ? DEMONYM : NOT_NOTABLE
         end
 
@@ -376,6 +391,10 @@ module Vicary
         # verdict is KEEP; only the reported tier changes, and that tier is what
         # eval attribution and telemetry read.
         return TITLE if tokens.length > 1 && title.include?(key)
+        # "Homer's Odyssey": a literary owner's possession, with no first name after it.
+        owner = Gazetteer.without_possessive(tokens[0])
+        return LITERARY if owner != tokens[0] && literary.include?(owner) &&
+                           tokens[1..].none? { |t| given.include?(t) }
 
         NOT_NOTABLE
       end

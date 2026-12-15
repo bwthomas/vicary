@@ -1036,7 +1036,7 @@ test("the window reaches one clause, and stops at a sentence end", () => {
 test("the override reaches the tiers built from ordinary names, not place", () => {
   // A place is not a person, and a bare iconic surname has its own
   // document-level rule with its own guard.
-  assert.deepEqual([...OVERRIDABLE_TIERS].sort(), ["demonym", "full_name", "title"]);
+  assert.deepEqual([...OVERRIDABLE_TIERS].sort(), ["demonym", "full_name", "literary", "title"]);
   assert.equal(OVERRIDABLE_TIERS.has("place"), false);
   assert.equal(OVERRIDABLE_TIERS.has("iconic_short"), false);
 });

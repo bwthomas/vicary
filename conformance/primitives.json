@@ -12902,6 +12902,7 @@
     "overridable_tiers": [
       "demonym",
       "full_name",
+      "literary",
       "title"
     ],
     "proximity_cues": [

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Figures, works and places of literature and myth are no longer read as names
+
+An essay on The Great Gatsby or the Odyssey came back with Gatsby, Odysseus, Circe, Zeus, Homer, Persephone and Ithaca masked: Wikidata does not type them as people, so the human-built tiers never kept them, and Zeus, Homer and Persephone are also SSA first names. The gazetteer (format 7; packages before 0.3.2 refuse it) carries a new `literary` tier, and `notability()` returns the new `literary` verdict for a token in it and for a literary owner's possession ("Homer's Odyssey").
+
+- Sources: single-token labels of mythical characters, deities, legendary figures, fictional characters and poleis (50+ sitelinks); mononyms with an occupation (150+); and the surname of a 2-3 word character name that opens with a first name, in a work with 50+ sitelinks ("Jay Gatsby" gives `gatsby`), when no US Census surname matches it.
+- A first name stays masked unless a myth root vouches for it at 10,000 SSA births or fewer (Zeus, Persephone) or it is a mononym at 250+ sitelinks (Homer). Daisy, Hope, Athena, Deshawn and Fiona stay masked; no token above 75,000 births is kept.
+- A relation still overrides the keep: "My sister Persephone" is masked (`literary` joins `OVERRIDABLE_TIERS`).
+- Gates unchanged or better: recall 100%, KEEP precision 100%, over-fire 6.55 spans/essay (6.60 before), bare-surname exposure 1.199%.
+
 ### A heading's theme word is no longer read as a name
 
 Title case capitalises every word of a heading, so a given-name word there ("Hope And Despair", "Love Conquers All") carried no evidence beyond the given-name list. When the essay also writes the word in lower case, all three ports now keep it.

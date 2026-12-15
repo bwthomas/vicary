@@ -108,7 +108,7 @@ class GatesTest < Minitest::Test
     assert_in_delta 100.0, measurement("round_trip").value
     assert_match(%r{\A54/54 }, measurement("round_trip").detail)
     assert_equal 0, measurement("unaccounted_violations").value
-    assert_equal 360_793, measurement("asset_entries").value
+    assert_equal 363_023, measurement("asset_entries").value
   end
 
   def test_with_no_data_supplied_all_five_gates_needing_data_stay_not_measured

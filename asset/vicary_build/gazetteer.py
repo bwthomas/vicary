@@ -138,7 +138,7 @@ def default_out() -> Path:
 #: corroboration tier is silent: it restores the pre-change suppression and
 #: re-opens the leak this tier exists to close, which is a recall gap that
 #: presents as nothing at all. Hence the bump.
-ASSET_FORMAT = 6
+ASSET_FORMAT = 7
 
 SPARQL_ENDPOINT = "https://qlever.dev/api/wikidata"
 
@@ -1335,6 +1335,184 @@ def rebuild_given_tiers(path: Path, ssa_births: dict[str, int]) -> tuple[int, di
         # happen.
         "given_tiers_recut": date.today().isoformat(),
         "given_tiers_recut_from_format": fmt,
+    })
+    written = write_asset(path, tiers, meta)
+    return written, {name: len(entries) for name, entries in sorted(tiers.items())}
+
+
+#: Roots of the ``literary`` tier: who and what a student writes about in an
+#: essay on a book or a myth, and which Wikidata does not type ``P31 wd:Q5`` —
+#: so the full and short tiers, built from humans, never see them. Odysseus is a
+#: mythological Greek character, Zeus a deity, and Ithaca (the island) a polis;
+#: works are left out, because a single-token work is an ordinary word ("Room",
+#: "Brave") and the title tier is multi-token for exactly that reason. Each was
+#: masked as a private name or a US town.
+#: The first three are MYTH roots: the only ones that may vouch for a token that
+#: is also a first name (Zeus, Persephone), see :data:`LITERARY_MYTH_MAX_BIRTHS`.
+LITERARY_MYTH_ROOTS: tuple[str, ...] = (
+    "Q4271324",   # mythical character
+    "Q178885",    # deity
+    "Q13002315",  # legendary figure
+)
+LITERARY_ROOTS: tuple[str, ...] = LITERARY_MYTH_ROOTS + (
+    "Q95074",     # fictional character
+    "Q148837",    # polis
+)
+
+#: Sitelink floor for a single-token label under :data:`LITERARY_ROOTS`, and for
+#: the work a character is ``present in`` (P1441). Circe sits at 70 and Jay
+#: Gatsby's novel at 84; half the short tier's bar, because the root already
+#: carries the evidence a bare human surname has to earn with sitelinks.
+LITERARY_MIN_SITELINKS = 50
+
+#: Sitelink floor for a single-token label of anything with an occupation (a
+#: mononym: Plato, Socrates). Above the short tier's 100 because a mononym skips
+#: the short tier's first-and-last derivation.
+LITERARY_MONONYM_MIN_SITELINKS = 150
+
+#: No literary token is kept above this many SSA births (all years, both sexes).
+LITERARY_MAX_GIVEN_BIRTHS = 75_000
+
+#: A token that is ALSO in the runtime's given-name tiers is somebody's first
+#: name, and keeping it bare leaks every classmate who carries it — the first
+#: cut of this tier kept Deshawn, Fiona and Rory that way. Such a token is kept
+#: only on evidence a classmate's name cannot have: a myth root and at most this
+#: many births (Zeus 2,696, Persephone 4,960; Athena 53,118 and Daphne stay
+#: masked), or a mononym at :data:`LITERARY_GIVEN_MONONYM_MIN_SITELINKS`.
+LITERARY_MYTH_MAX_BIRTHS = 10_000
+
+#: The mononym route for a first name: Homer (274 sitelinks, 61,279 births) is
+#: the reported case. Every token this admits is listed in the build log.
+LITERARY_GIVEN_MONONYM_MIN_SITELINKS = 250
+
+
+def fetch_literary() -> dict[str, list[tuple[str, int]]]:
+    """The sources of the ``literary`` tier, keyed by root QID, ``mononyms`` and
+    ``characters``.
+
+    ``mononyms``: labels of anything with an occupation (P106) at
+    :data:`LITERARY_MONONYM_MIN_SITELINKS` — occupation rather than
+    ``P31 wd:Q5`` because Homer is typed "human whose existence is disputed".
+    ``characters``: labels of anything ``present in work`` (P1441) a work at
+    :data:`LITERARY_MIN_SITELINKS`, which is how "Gatsby" arrives — the
+    character has under 20 sitelinks, the novel 84. One query per root, as
+    :func:`fetch_titles` does and for the same reason.
+    """
+    lf = _label_language_filter()
+    sources: dict[str, list[tuple[str, int]]] = {}
+    for qid in LITERARY_ROOTS:
+        sources[qid] = _query(
+            "SELECT DISTINCT ?l ?s WHERE { "
+            f"?i wdt:P31/wdt:P279* wd:{qid} ; wikibase:sitelinks ?s ; rdfs:label ?l . "
+            f"FILTER(?s >= {LITERARY_MIN_SITELINKS}) {lf}"
+            f"FILTER NOT EXISTS {{ ?i wdt:P31/wdt:P279* wd:{SCHOOL_ROOT} }} }}"
+        )
+    sources["mononyms"] = _query(
+        "SELECT DISTINCT ?l ?s WHERE { "
+        "?i wdt:P106 ?o ; wikibase:sitelinks ?s ; rdfs:label ?l . "
+        f"FILTER(?s >= {LITERARY_MONONYM_MIN_SITELINKS}) {lf}}}"
+    )
+    sources["characters"] = _query(
+        "SELECT DISTINCT ?l ?s WHERE { "
+        "?i wdt:P1441 ?w ; rdfs:label ?l . ?w wikibase:sitelinks ?s . "
+        f"FILTER(?s >= {LITERARY_MIN_SITELINKS}) {lf}}}"
+    )
+    return sources
+
+
+def build_literary_tier(
+    sources: dict[str, list[tuple[str, int]]],
+    ssa_births: dict[str, int],
+    census: dict[str, int],
+    given: frozenset[str] | set[str] = frozenset(),
+) -> set[str]:
+    """Fold :func:`fetch_literary`'s rows into normalised single tokens.
+
+    Roots and mononyms contribute single-token labels; characters contribute the
+    LAST token of a 2-3 token label that opens with a first name in ``given``,
+    only when that token is neither a Census surname nor itself in ``given``
+    (Jay Gatsby -> gatsby; Nick Carraway gives
+    nothing). Every token must be capitalised in the label, at least three
+    letters, not a stop word, under :data:`LITERARY_MAX_GIVEN_BIRTHS` SSA births
+    and under :data:`SHORT_MAX_US_SURNAME_POPULATION` Census bearers. A token in
+    ``given`` needs the stronger evidence :data:`LITERARY_MYTH_MAX_BIRTHS`
+    describes.
+    """
+    vouched_as_given: set[str] = set()
+    candidates: set[str] = set()
+
+    def single(label: str) -> str | None:
+        parts = label.split()
+        if len(parts) == 1 and parts[0][:1].isupper():
+            return normalize(parts[0])
+        return None
+
+    for qid in LITERARY_ROOTS:
+        for label, _ in sources.get(qid, ()):
+            key = single(label)
+            if key is None:
+                continue
+            candidates.add(key)
+            if qid in LITERARY_MYTH_ROOTS and ssa_births.get(key, 0) <= LITERARY_MYTH_MAX_BIRTHS:
+                vouched_as_given.add(key)
+    for label, links in sources.get("mononyms", ()):
+        key = single(label)
+        if key is None:
+            continue
+        candidates.add(key)
+        if links >= LITERARY_GIVEN_MONONYM_MIN_SITELINKS:
+            vouched_as_given.add(key)
+    for label, _ in sources.get("characters", ()):
+        # A person's name, first name up front ("Jay Gatsby"), not a place in a
+        # work ("Panic Room" gave "room").
+        parts = label.split()
+        if not 2 <= len(parts) <= 3 or not parts[-1][:1].isupper():
+            continue
+        if normalize(parts[0]) not in given:
+            continue
+        key = normalize(parts[-1])
+        if key not in given and not census.get(key, 0):
+            candidates.add(key)
+
+    out: set[str] = set()
+    for key in candidates:
+        if not key or " " in key or len(key) < 3 or not key.isalpha():
+            continue
+        if key in _TITLE_ORDINARY_WORDS:
+            continue
+        if ssa_births.get(key, 0) > LITERARY_MAX_GIVEN_BIRTHS:
+            continue
+        if census.get(key, 0) >= SHORT_MAX_US_SURNAME_POPULATION:
+            continue
+        if key in given and key not in vouched_as_given:
+            continue
+        out.add(key)
+    return out
+
+
+def rebuild_literary_tier(
+    path: Path,
+    ssa_births: dict[str, int],
+    census: dict[str, int],
+) -> tuple[int, dict[str, int]]:
+    """Add or re-cut ONLY the ``literary`` tier of an existing asset, in place.
+
+    Same reasoning as :func:`rebuild_given_tiers`: every other tier stays exactly
+    as the last cut produced it, so the change under test is the only one.
+    """
+    fmt, meta, tiers = read_asset(path)
+    given = tiers.get("given", set()) | tiers.get("given_corroboration", set())
+    tiers["literary"] = build_literary_tier(fetch_literary(), ssa_births, census, given)
+    meta.update({
+        "literary_roots": list(LITERARY_ROOTS),
+        "literary_min_sitelinks": LITERARY_MIN_SITELINKS,
+        "literary_mononym_min_sitelinks": LITERARY_MONONYM_MIN_SITELINKS,
+        "literary_max_given_births": LITERARY_MAX_GIVEN_BIRTHS,
+        "literary_myth_roots": list(LITERARY_MYTH_ROOTS),
+        "literary_myth_max_births": LITERARY_MYTH_MAX_BIRTHS,
+        "literary_given_mononym_min_sitelinks": LITERARY_GIVEN_MONONYM_MIN_SITELINKS,
+        "literary_tier_cut": date.today().isoformat(),
+        "literary_tier_cut_from_format": fmt,
     })
     written = write_asset(path, tiers, meta)
     return written, {name: len(entries) for name, entries in sorted(tiers.items())}

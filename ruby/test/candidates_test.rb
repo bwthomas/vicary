@@ -861,7 +861,7 @@ class CandidatesTest < Minitest::Test
   def test_the_override_reaches_the_tiers_built_from_ordinary_names_not_place
     # A place is not a person, and a bare iconic surname has its own
     # document-level rule with its own guard.
-    assert_equal %w[demonym full_name title], C::OVERRIDABLE_TIERS.to_a.sort
+    assert_equal %w[demonym full_name literary title], C::OVERRIDABLE_TIERS.to_a.sort
     refute_includes C::OVERRIDABLE_TIERS, "place"
     refute_includes C::OVERRIDABLE_TIERS, "iconic_short"
   end
