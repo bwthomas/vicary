@@ -304,19 +304,19 @@ def test_inbound_masks_pii() -> None:
     assert client.calls[0]["version"] == "DRAFT"
 
 
-def test_inbound_would_redact_nothing_if_it_asked_for_INPUT() -> None:
-    """The production failure, pinned. ``ANONYMIZE`` is OUTPUT-only, so an
-    inbound pass that asks for ``INPUT`` masks nothing, bills nothing, and hands
-    back the raw essay — indistinguishable from clean text at the call site.
-    Measured live: 0 of 75 injected spans redacted on INPUT, 73 of 75 on OUTPUT.
+def test_guardrail_refuses_INPUT_rather_than_leak() -> None:
+    """The production failure, now refused. ``ANONYMIZE`` is OUTPUT-only, so a
+    call that asks for ``INPUT`` would mask nothing, bill nothing, and hand back
+    the raw essay — indistinguishable from clean text at the call site.
+    Measured live: 0 of 75 injected spans redacted on INPUT, 73 of 75 on OUTPUT;
+    re-measured 2026-12-16 on l1eydgxinngu: NONE, 0 policy units (BT-1626).
     """
     essay = "Essay by Jane Doe about dogs."
     client = FakeGuardrailsClient({"Jane Doe": "{NAME}"})
 
-    # Ask for the wrong mode explicitly — what `redact_inbound` used to do.
-    leaked = _redactor(client)._apply(essay, source="INPUT")
-    assert leaked.text == essay, "unredacted text came back looking fine"
-    assert leaked.intervened is False
+    with pytest.raises(ValueError, match="source='OUTPUT'"):
+        _redactor(client)._apply(essay, source="INPUT")
+    assert client.calls == [], "refused before any billed call"
 
     # And the shipped call does mask it, on the same fake and the same text.
     assert _redactor(FakeGuardrailsClient({"Jane Doe": "{NAME}"})).redact_inbound(
