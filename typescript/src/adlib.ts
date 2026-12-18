@@ -1256,7 +1256,7 @@ export interface RenderAdlibOptions {
   readonly identity?: readonly string[];
   /** Opt in to peer stand-ins for literary-tier names. Default false. */
   readonly peers?: boolean;
-  /** Read as `redact`'s `lists` is (unset: the set a caller's `use` put in scope, else `VICARY_LISTS`, else the bundled lists). */
+  /** Read as `redact`'s `lists` is (unset or `null`, as Python's `None`: the set a caller's `use` put in scope, else `VICARY_LISTS`, else the bundled lists). */
   readonly lists?: ListsOption | ListSet | null;
 }
 

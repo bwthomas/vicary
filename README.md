@@ -301,7 +301,7 @@ restore_adlib("Aven wrote it.", result.restore_map, result.adlib_tokens)  # "Mar
 
 Adlib needs `guard-native` mode and applies to the inbound pass only. `render_adlib(result,
 original, seed=…, identity=…, lists=…)` renders any numbered `guard-native` result after the
-fact. Its `lists` is read as the redactor's is (unset: the set in scope, else
+fact. Its `lists` is read as the redactor's is (unset, `None` or TypeScript's `null`: the set in scope, else
 `VICARY_LISTS`, else the bundled lists), so pass the redactor's own `lists` to render with
 the same stop words and names.
 

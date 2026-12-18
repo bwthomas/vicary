@@ -204,7 +204,22 @@ test("renderAdlib with lists unset reads the caller's use scope", () => {
   use(resolve({ notable_people: [standIn(bundled)] }), () => {
     assert.notEqual(render(pair), bundled);
     assert.equal(render(pair, { lists: {} }), bundled);
+    // null reads as unset, as Python's None does.
+    assert.equal(renderAdlib(redactWithReport(pair, JANE), pair, { lists: null }).text, render(pair));
   });
+});
+
+test("renderAdlib restores the list scope when invent raises", () => {
+  // A set whose stop words throw fails inside renderAdlib's use(), where invent reads them.
+  const failing = resolve({ given_names: ["okafor"] }) as ListSet;
+  Object.defineProperty(failing, "stopWords", { get: () => { throw new Error("invent failed"); } });
+  const outer = resolve({ notable_people: ["zorblax"] }) as ListSet;
+  use(outer, () => {
+    assert.throws(() => render("My friend Okafor came over.", { lists: failing }), /invent failed/);
+    assert.equal(active(), outer);
+  });
+  assert.throws(() => render("My friend Okafor came over.", { lists: failing }), /invent failed/);
+  assert.equal(active(), null);
 });
 
 test("a path extends and replace takes a path", () => {
@@ -373,6 +388,37 @@ test("the VICARY_LISTS memo skips an unchanged stamp and sees an edited list fil
   const edited = resolve();
   assert.notEqual(edited, first);
   assert.equal(inbound("I loved Zorblax Prime Two."), "I loved Zorblax Prime Two.");
+});
+
+test("a redact call that resolved bundled lists keeps them for its adlib render", () => {
+  const text = "My friend Okafor came over.";
+  const adlib = () => redactWithReport(text, JANE, { render: "adlib" }).text;
+  const bundled = adlib();
+  const swap = JSON.stringify({ stop_words_never_capitalised: [standIn(bundled).toLowerCase()] });
+  const file = join(mkdtempSync(join(tmpdir(), "vicary-lists-")), "lists.json");
+  writeFileSync(file, "{}");
+  process.env[LISTS_ENV_VAR] = file;
+  // The variable swaps the stand-in out only after the call has resolved it as bundled.
+  const read = fs.readFileSync;
+  let pending = true;
+  fs.readFileSync = ((path: fs.PathOrFileDescriptor, options?: unknown) => {
+    const content = read(path, options as BufferEncoding);
+    if (pending && path === file) {
+      pending = false;
+      writeFileSync(file, swap);
+      utimesSync(file, 1_700_000_100, 1_700_000_100);
+    }
+    return content;
+  }) as typeof fs.readFileSync;
+  syncBuiltinESMExports();
+  try {
+    assert.equal(adlib(), bundled);
+    assert.equal(pending, false);
+  } finally {
+    fs.readFileSync = read;
+    syncBuiltinESMExports();
+  }
+  assert.notEqual(adlib(), bundled);
 });
 
 test("an edit that lands while VICARY_LISTS is being read is seen on the next call", () => {

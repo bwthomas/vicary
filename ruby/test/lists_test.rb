@@ -400,6 +400,36 @@ class ListsTest < Minitest::Test
     end
   end
 
+  def test_a_redact_call_that_resolved_bundled_lists_keeps_them_for_its_adlib_render
+    text = "My friend Okafor came over."
+    bundled = Vicary.redact(text, JANE, render: "adlib")
+    swap = JSON.generate("stop_words_never_capitalised" => [stand_in(bundled).downcase])
+    Dir.mktmpdir do |dir|
+      file = File.join(dir, "lists.json")
+      File.write(file, "{}")
+      ENV[Vicary::LISTS_ENV_VAR] = file
+      # The variable swaps the stand-in out only after the call has resolved it as bundled.
+      read = File.method(:binread)
+      pending = true
+      File.define_singleton_method(:binread) do |path, *args, **kwargs|
+        content = read.call(path, *args, **kwargs)
+        if pending && path.to_s == file
+          pending = false
+          File.write(file, swap)
+          File.utime(1_700_000_100, 1_700_000_100, file)
+        end
+        content
+      end
+      begin
+        assert_equal bundled, Vicary.redact(text, JANE, render: "adlib")
+        refute pending
+      ensure
+        File.singleton_class.send(:remove_method, :binread)
+      end
+      refute_equal bundled, Vicary.redact(text, JANE, render: "adlib")
+    end
+  end
+
   def test_an_edit_that_lands_while_the_env_file_is_being_read_is_seen_on_the_next_call
     Dir.mktmpdir do |dir|
       file = File.join(dir, "lists.json")

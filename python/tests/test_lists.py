@@ -224,6 +224,24 @@ def test_render_adlib_on_its_own_reads_its_lists_option_then_the_variable(
     assert opted_out.redact_inbound(text).text == bundled
 
 
+def test_a_redactor_built_without_the_variable_stays_bundled_when_it_is_set_later(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    text = "My friend Okafor came over."
+    built = build_redactor_if_enabled("guard-native", identity=JANE, render="adlib")
+    assert built is not None
+    bundled = built.redact_inbound(text).text
+    settings = tmp_path / "lists.json"
+    settings.write_text(json.dumps(
+        {"stop_words_never_capitalised": [_stand_in(bundled).lower()]}), encoding="utf-8")
+    monkeypatch.setenv(config.LISTS_ENV_VAR, str(settings))
+    # The variable is read at construction; its adlib render must not pick it up afterwards.
+    assert built.redact_inbound(text).text == bundled
+    late = build_redactor_if_enabled("guard-native", identity=JANE, render="adlib")
+    assert late is not None
+    assert late.redact_inbound(text).text != bundled
+
+
 def test_swapped_given_names_and_notable_people_decide_the_stand_in() -> None:
     # A lone name the given-name tier lacks is a surname; listed, it draws a given name.
     lone = "My friend Okafor came over."
@@ -245,6 +263,28 @@ def test_render_adlib_with_lists_unset_reads_the_callers_use_scope() -> None:
     with lists.use(lists.resolve({"notable_people": [_stand_in(bundled)]})):
         assert render_adlib(placeholders, pair).text != bundled
         assert render_adlib(placeholders, pair, lists={}).text == bundled
+
+
+def test_render_adlib_restores_the_list_scope_when_invent_raises(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import vicary.redaction as redaction
+
+    text = "My friend Okafor came over."
+    placeholders = _redactor().redact_inbound(text)
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("invent failed")
+
+    monkeypatch.setattr(redaction, "invent", boom)
+    outer = lists.resolve({"given_names": ["okafor"]})
+    with lists.use(outer):
+        with pytest.raises(RuntimeError, match="invent failed"):
+            render_adlib(placeholders, text, lists={"stop_words_never_capitalised": ["zorblax"]})
+        assert lists.active() is outer
+    with pytest.raises(RuntimeError, match="invent failed"):
+        render_adlib(placeholders, text, lists={"given_names": ["okafor"]})
+    assert lists.active() is None
 
 
 def test_a_path_extends_and_replace_takes_a_path(tmp_path: Path) -> None:
