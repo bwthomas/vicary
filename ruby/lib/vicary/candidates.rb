@@ -356,13 +356,21 @@ module Vicary
     # The honorific alternation is leftmost-first in all three languages, which
     # is what makes "Mrs." work: `Mr` matches first, its trailing `\s+` fails
     # against the "s", and the engine backtracks into `Mrs`.
-    CANDIDATE_RE = Regexp.new(
-      "#{NOT_WORD_BEFORE}" \
-      "(?:(?:#{HONORIFICS.join('|')})\\.?\\s+)?" \
-      '(?:[A-Z]\.\s*)*' \
-      "#{WORD}" \
-      "(?:\\s+(?:(?:#{PARTICLES.join('|')})\\s+)?#{WORD})*",
-    )
+    #
+    # Built per honorific list so a swapped list ({Vicary::Lists}) compiles its own; an empty
+    # list drops the honorific group.
+    def self.compile_candidate_re(honorifics)
+      lead = honorifics.empty? ? "" : "(?:(?:#{honorifics.map { |h| Regexp.escape(h) }.join('|')})\\.?\\s+)?"
+      Regexp.new(
+        "#{NOT_WORD_BEFORE}" \
+        "#{lead}" \
+        '(?:[A-Z]\.\s*)*' \
+        "#{WORD}" \
+        "(?:\\s+(?:(?:#{PARTICLES.join('|')})\\s+)?#{WORD})*",
+      )
+    end
+
+    CANDIDATE_RE = compile_candidate_re(HONORIFICS)
 
     # Spans that are already redacted and must be left strictly alone. Two kinds,
     # and both were live defects rather than hypotheticals:
@@ -861,7 +869,7 @@ module Vicary
       # as a surname before emitting it, so all three front doors inherit the
       # behaviour from the same bytes instead of implementing it three times.
       def stop?(token)
-        stop_words.include?(fold(token))
+        (Lists.active&.stop_words || stop_words).include?(fold(token))
       end
 
       # `token` as the stoplists are keyed: lower-cased, clitic and edge
@@ -892,7 +900,7 @@ module Vicary
       # nationality or the noun in "Lincoln School", and English capitalises all
       # three correctly.
       def never_capitalised?(token)
-        never_capitalised.include?(fold(token))
+        (Lists.active&.never_capitalised || never_capitalised).include?(fold(token))
       end
 
       # Words split on whitespace, the way Python's bare `str.split()` does.
@@ -995,9 +1003,10 @@ module Vicary
       def trim(tokens, phonetic = Set.new)
         runs = []
         current = []
+        honorific_set = Lists.active&.honorific_set || HONORIFIC_SET
         tokens.each_with_index do |token, index|
           introduces_a_name =
-            HONORIFIC_SET.include?(strip(token.downcase, ".,")) &&
+            honorific_set.include?(strip(token.downcase, ".,")) &&
             index + 1 < tokens.length &&
             !stop?(tokens[index + 1])
           spelled_stop = !phonetic.empty? && phonetic.include?(fold(token)) &&
@@ -2222,7 +2231,7 @@ module Vicary
                          capitalises_ordinary_words?(text, headings)
 
         out = []
-        each_match(text, CANDIDATE_RE) do |m|
+        each_match(text, Lists.active&.candidate_re || CANDIDATE_RE) do |m|
           span = m[0]
           next if is_protected.call(m.begin(0), m.begin(0) + span.length)
 

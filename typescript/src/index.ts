@@ -155,4 +155,11 @@ export type {
   SourceAssociationSettings, SourceRule,
 } from "./sources.js";
 
+export {
+  DEMONYMS, EXTEND, GIVEN_NAMES, HONORIFIC_LIST, LISTS_ENV_VAR, LITERARY, NAMES as LIST_NAMES,
+  ListSet, NOTABLE_PEOPLE, OPERATIONS as LIST_OPERATIONS, PLACES, REPLACE, resolve as resolveLists, SETTLEMENTS,
+  STOP_WORDS_NEVER_CAPITALISED, STOP_WORDS_SOMETIMES_CAPITALISED, WORKS,
+} from "./lists.js";
+export type { ListsOption } from "./lists.js";
+
 export { VERSION } from "./version.js";

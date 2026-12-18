@@ -121,6 +121,12 @@
       "python": "tests/test_categories.py",
       "typescript": "test/categories.test.ts",
       "ruby": "test/categories_test.rb"
+    },
+    "word_lists": {
+      "why": "Swappable word lists (0.4.0 D3): the ten list names, extend (a bare list or a path) and replace, entries folded like the bundled list, the refusals of an entry its list can never match, VICARY_LISTS naming a JSON file whose relative paths resolve beside it, per-Redactor scope with no leak past a call, the guard-bedrock refusal, and the primitives.json swappable_lists cases.",
+      "python": "tests/test_lists.py",
+      "typescript": "test/lists.test.ts",
+      "ruby": "test/lists_test.rb"
     }
   },
   "accepted_divergences": [

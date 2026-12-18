@@ -68,6 +68,10 @@ ADLIB_SEED_ENV_VAR: str = "VICARY_ADLIB_SEED"
 #: See :mod:`vicary.categories`.
 CATEGORIES_ENV_VAR: str = "VICARY_CATEGORIES"
 
+#: Path to a JSON file of word-list settings (extend or replace a bundled list).
+#: See :mod:`vicary.lists`.
+LISTS_ENV_VAR: str = "VICARY_LISTS"
+
 #: Bedrock Guardrail wiring, used only by the optional ``guardrail`` mode.
 GUARDRAIL_ID_ENV_VAR: str = "VICARY_BEDROCK_GUARDRAIL_ID"
 GUARDRAIL_VERSION_ENV_VAR: str = "VICARY_BEDROCK_GUARDRAIL_VERSION"

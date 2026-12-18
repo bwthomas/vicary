@@ -30,6 +30,7 @@
  */
 
 import { KEEP, SKIP, ON, resolve as resolveCategories } from "./categories.js";
+import { resolve as resolveLists, use as useLists, type ListSet, type ListsOption } from "./lists.js";
 import {
   DEFAULT_LITERARY_CUE_WINDOW,
   candidatesToMask,
@@ -280,6 +281,12 @@ export interface RedactOptions {
    * read, then every type is on. The TypeScript redactor is always local, so the
    * guard-bedrock refusal has nothing to refuse. */
   readonly categories?: Readonly<Record<string, string>> | string;
+  /** Extend or replace any of the ten bundled word lists for this call (see `lists.ts`):
+   * an array of entries or a path extends, `{replace: ...}` replaces. Absent, the
+   * `VICARY_LISTS` file is read, then the bundled lists. An empty mapping changes nothing.
+   * Never process-wide: nothing outlives the call. A host calling often with one
+   * setting passes `resolveLists(setting)` once instead, so entries fold only once. */
+  readonly lists?: ListsOption | ListSet;
 }
 
 function toStudentIdentity(identity: Identity): StudentIdentity {
@@ -317,6 +324,7 @@ export function redactWithReport(
     render = "placeholder",
     adlibSeed = 0,
     categories,
+    lists,
   } = options;
   if (render !== "placeholder" && render !== "adlib") {
     throw new Error(`render must be "placeholder" or "adlib", got ${JSON.stringify(render)}`);
@@ -326,17 +334,21 @@ export function redactWithReport(
     throw new Error("adlib rendering needs local mode with numbered placeholders");
   }
   const detectorModes = resolveCategories(categories);
-  const placeholders = redactPlaceholders(text, identity, {
-    detectorModes, names, keep, numberPlaceholders, headingsAreOrthographic, corroborate,
-    relationRefusal, titleRelationRefusal, literaryCueWindow,
-    sources: sources instanceof SourceAllowlist ? sources : new SourceAllowlist(
-      sources, sourceRule, sourceAssociations, sourceAssociationSettings,
-    ),
-  });
-  if (render !== "adlib") return placeholders;
-  return renderAdlib(placeholders, text, {
-    seed: adlibSeed,
-    identity: [identity.firstName, identity.lastName, identity.schoolName],
+  const listSet = resolveLists(lists);
+  // The lists are in force for the whole call, adlib's stop words included.
+  return useLists(listSet, () => {
+    const placeholders = redactPlaceholders(text, identity, {
+      detectorModes, names, keep, numberPlaceholders, headingsAreOrthographic, corroborate,
+      relationRefusal, titleRelationRefusal, literaryCueWindow,
+      sources: sources instanceof SourceAllowlist ? sources : new SourceAllowlist(
+        sources, sourceRule, sourceAssociations, sourceAssociationSettings,
+      ),
+    });
+    if (render !== "adlib") return placeholders;
+    return renderAdlib(placeholders, text, {
+      seed: adlibSeed,
+      identity: [identity.firstName, identity.lastName, identity.schoolName],
+    });
   });
 }
 

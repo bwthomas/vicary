@@ -15922,6 +15922,412 @@
       "university"
     ]
   },
+  "swappable_lists": {
+    "cases": [
+      {
+        "lists": {},
+        "masked": "I loved {NAME_1} so much.",
+        "restore_map": {
+          "{NAME_1}": "Crimson Zorblax"
+        },
+        "text": "I loved Crimson Zorblax so much."
+      },
+      {
+        "lists": {
+          "works": []
+        },
+        "masked": "I loved {NAME_1} so much.",
+        "restore_map": {
+          "{NAME_1}": "Crimson Zorblax"
+        },
+        "text": "I loved Crimson Zorblax so much."
+      },
+      {
+        "lists": {
+          "works": [
+            "Crimson Zorblax"
+          ]
+        },
+        "masked": "I loved Crimson Zorblax so much.",
+        "restore_map": {},
+        "text": "I loved Crimson Zorblax so much."
+      },
+      {
+        "lists": {
+          "works": {
+            "extend": [
+              "crimson zórblax"
+            ]
+          }
+        },
+        "masked": "I loved Crimson Zorblax so much.",
+        "restore_map": {},
+        "text": "I loved Crimson Zorblax so much."
+      },
+      {
+        "lists": {
+          "works": {
+            "replace": []
+          }
+        },
+        "masked": "{NAME_1} taught me about friendship.",
+        "restore_map": {
+          "{NAME_1}": "Harry Potter"
+        },
+        "text": "Harry Potter taught me about friendship."
+      },
+      {
+        "lists": {
+          "given_names": [
+            "zorblax"
+          ]
+        },
+        "masked": "then {NAME_1} showed up",
+        "restore_map": {
+          "{NAME_1}": "zorblax okafor"
+        },
+        "text": "then zorblax okafor showed up"
+      },
+      {
+        "lists": {
+          "given_names": {
+            "replace": [
+              "zorblax"
+            ]
+          }
+        },
+        "masked": "then terrence okonkwo showed up",
+        "restore_map": {},
+        "text": "then terrence okonkwo showed up"
+      },
+      {
+        "lists": {
+          "honorifics": [
+            "hon."
+          ]
+        },
+        "masked": "I asked {NAME_1} for help.",
+        "restore_map": {
+          "{NAME_1}": "Hon. Okafor"
+        },
+        "text": "I asked Hon. Okafor for help."
+      },
+      {
+        "lists": {
+          "honorifics": {
+            "replace": []
+          }
+        },
+        "masked": "I asked Dr. {NAME_1} for help.",
+        "restore_map": {
+          "{NAME_1}": "Okafor"
+        },
+        "text": "I asked Dr. Okafor for help."
+      },
+      {
+        "lists": {
+          "honorifics": {
+            "replace": [
+              "Hon"
+            ]
+          }
+        },
+        "masked": "I asked Dr. {NAME_1} for help.",
+        "restore_map": {
+          "{NAME_1}": "Okafor"
+        },
+        "text": "I asked Dr. Okafor for help."
+      },
+      {
+        "lists": {
+          "notable_people": [
+            "Zorblax"
+          ]
+        },
+        "masked": "I went to the mall with Zorblax yesterday.",
+        "restore_map": {},
+        "text": "I went to the mall with Zorblax yesterday."
+      },
+      {
+        "lists": {
+          "notable_people": [
+            "Zorblax Quentaro"
+          ]
+        },
+        "masked": "I read about Zorblax Quentaro in class.",
+        "restore_map": {},
+        "text": "I read about Zorblax Quentaro in class."
+      },
+      {
+        "lists": {
+          "notable_people": {
+            "replace": []
+          }
+        },
+        "masked": "I read about {NAME_1} in class.",
+        "restore_map": {
+          "{NAME_1}": "Marie Curie"
+        },
+        "text": "I read about Marie Curie in class."
+      },
+      {
+        "lists": {
+          "literary": [
+            "Zorblax"
+          ]
+        },
+        "masked": "In the myth, Zorblax fights the giant.",
+        "restore_map": {},
+        "text": "In the myth, Zorblax fights the giant."
+      },
+      {
+        "lists": {
+          "literary": {
+            "replace": []
+          }
+        },
+        "masked": "In the myth, {NAME_1} throws lightning.",
+        "restore_map": {
+          "{NAME_1}": "Zeus"
+        },
+        "text": "In the myth, Zeus throws lightning."
+      },
+      {
+        "lists": {
+          "places": [
+            "Zorbia"
+          ]
+        },
+        "masked": "We flew to Zorbia for vacation.",
+        "restore_map": {},
+        "text": "We flew to Zorbia for vacation."
+      },
+      {
+        "lists": {
+          "places": {
+            "replace": []
+          }
+        },
+        "masked": "We flew to {NAME_1} for vacation.",
+        "restore_map": {
+          "{NAME_1}": "Antarctica"
+        },
+        "text": "We flew to Antarctica for vacation."
+      },
+      {
+        "lists": {
+          "demonyms": [
+            "Zorbian"
+          ]
+        },
+        "masked": "My Zorbian friend came over.",
+        "restore_map": {},
+        "text": "My Zorbian friend came over."
+      },
+      {
+        "lists": {
+          "demonyms": {
+            "replace": []
+          }
+        },
+        "masked": "My {NAME_1} friend came over.",
+        "restore_map": {
+          "{NAME_1}": "Cuban"
+        },
+        "text": "My Cuban friend came over."
+      },
+      {
+        "lists": {
+          "settlements": [
+            "Zorbaville"
+          ]
+        },
+        "masked": "We moved to {LOCATION_1} last year.",
+        "restore_map": {
+          "{LOCATION_1}": "Zorbaville"
+        },
+        "text": "We moved to Zorbaville last year."
+      },
+      {
+        "lists": {
+          "settlements": {
+            "replace": []
+          }
+        },
+        "masked": "I live in {NAME_1} with my mom.",
+        "restore_map": {
+          "{NAME_1}": "Akron"
+        },
+        "text": "I live in Akron with my mom."
+      },
+      {
+        "lists": {
+          "stop_words_never_capitalised": [
+            "zorblax"
+          ]
+        },
+        "masked": "I went with Zorblax to the park.",
+        "restore_map": {},
+        "text": "I went with Zorblax to the park."
+      },
+      {
+        "lists": {
+          "stop_words_never_capitalised": {
+            "replace": []
+          }
+        },
+        "masked": "I went {NAME_1}.",
+        "restore_map": {
+          "{NAME_1}": "With Bob"
+        },
+        "text": "I went With Bob."
+      },
+      {
+        "lists": {
+          "stop_words_sometimes_capitalised": [
+            "Zorblax"
+          ]
+        },
+        "masked": "I went with Zorblax to the park.",
+        "restore_map": {},
+        "text": "I went with Zorblax to the park."
+      },
+      {
+        "lists": {
+          "stop_words_sometimes_capitalised": {
+            "replace": []
+          }
+        },
+        "masked": "I saw {NAME_1}.",
+        "restore_map": {
+          "{NAME_1}": "Monday Bob"
+        },
+        "text": "I saw Monday Bob."
+      },
+      {
+        "lists": {
+          "demonyms": [
+            "Zorbian"
+          ],
+          "notable_people": [
+            "Zorblax"
+          ]
+        },
+        "masked": "My Zorbian friend Zorblax came over.",
+        "restore_map": {},
+        "text": "My Zorbian friend Zorblax came over."
+      },
+      {
+        "lists": {
+          "works": [
+            "Harry Potter"
+          ]
+        },
+        "masked": "Harry Potter taught me about friendship.",
+        "restore_map": {},
+        "text": "Harry Potter taught me about friendship."
+      }
+    ],
+    "env_var": "VICARY_LISTS",
+    "identity": {
+      "first_name": "Jane",
+      "last_name": "Smith",
+      "school_name": "Lincoln High"
+    },
+    "names": [
+      "given_names",
+      "honorifics",
+      "works",
+      "notable_people",
+      "literary",
+      "places",
+      "demonyms",
+      "settlements",
+      "stop_words_never_capitalised",
+      "stop_words_sometimes_capitalised"
+    ],
+    "operations": [
+      "extend",
+      "replace"
+    ],
+    "refusals": [
+      {
+        "work": [
+          "Crimson Zorblax"
+        ]
+      },
+      {
+        "__proto__": [
+          "x"
+        ]
+      },
+      {
+        "Works": [
+          "Crimson Zorblax"
+        ]
+      },
+      {
+        "works": {
+          "extend": [],
+          "replace": []
+        }
+      },
+      {
+        "works": {
+          "swap": []
+        }
+      },
+      {
+        "works": {}
+      },
+      {
+        "works": 7
+      },
+      {
+        "works": [
+          7
+        ]
+      },
+      {
+        "works": [
+          "Zorblax"
+        ]
+      },
+      {
+        "given_names": [
+          "Zorblax Okafor"
+        ]
+      },
+      {
+        "literary": [
+          "  "
+        ]
+      },
+      {
+        "honorifics": [
+          "Dr.."
+        ]
+      },
+      {
+        "honorifics": [
+          "Vice Principal"
+        ]
+      },
+      {
+        "stop_words_never_capitalised": [
+          "zorblax's"
+        ]
+      },
+      {
+        "stop_words_sometimes_capitalised": [
+          "two words"
+        ]
+      },
+      [
+        "works"
+      ]
+    ]
+  },
   "token_lists": {
     "allcaps_run": [
       "My",

@@ -24,6 +24,7 @@ import { fileURLToPath } from "node:url";
 
 import { assetSearchPath } from "./asset.js";
 import { isCommonGivenName, isNotable } from "./gazetteer.js";
+import { active as activeLists } from "./listScope.js";
 import { load as loadLexicon, STOP_WORD_LISTS } from "./lexicon.js";
 import { placeholderKind } from "./placeholders.js";
 import { CASEFOLD_EXCEPTIONS, NON_DECIMAL_DIGITS } from "./pyunicode.js";
@@ -1219,6 +1220,8 @@ let stopWordCache: ReadonlySet<string> | null = null;
 
 /** Both halves of the shipped stoplist, unioned (Python's `lexicon.stop_words()`). */
 export function stopWords(): ReadonlySet<string> {
+  const swapped = activeLists();
+  if (swapped !== null) return swapped.stopWords;
   if (stopWordCache === null) {
     const all = new Set<string>();
     for (const name of STOP_WORD_LISTS) for (const w of loadLexicon(name)) all.add(w);

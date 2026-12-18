@@ -28,6 +28,7 @@
  */
 
 import { loadGazetteer, type Gazetteer } from "./asset.js";
+import { active as activeLists } from "./listScope.js";
 
 /** Lookup verdicts. Strings rather than an enum so they survive a JSON round trip. */
 export const NOT_NOTABLE = "not_notable";
@@ -484,6 +485,11 @@ let cached: GazetteerIndex | null = null;
  * it.
  */
 export function load(options: { directory?: string } = {}): GazetteerIndex {
+  if (options.directory === undefined) {
+    // Inside a call with swapped word lists this is that call's gazetteer.
+    const swapped = activeLists();
+    if (swapped !== null) return swapped.gazetteer;
+  }
   if (cached !== null && options.directory === undefined) return cached;
   const index = new GazetteerIndex(loadGazetteer(options));
   if (options.directory === undefined) cached = index;

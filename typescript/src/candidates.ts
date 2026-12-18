@@ -46,6 +46,7 @@ import {
   SOMETIMES_CAPITALISED as SOMETIMES_CAPITALISED_LIST,
 } from "./lexicon.js";
 import { PlaceholderMinter } from "./minter.js";
+import { active as activeLists } from "./listScope.js";
 
 /**
  * Python's `\b` is Unicode-aware; JavaScript's is ASCII-only, so `\b` before a
@@ -487,14 +488,21 @@ const WORD = "[A-Z][A-Za-z'’]*(?:-[A-Z][A-Za-z'’]*)*";
  * makes "Mrs." work: `Mr` matches first, its trailing `\s+` fails against the
  * "s", and the engine backtracks into `Mrs`.
  */
-export const CANDIDATE_RE = new RegExp(
-  NOT_WORD_BEFORE +
-    `(?:(?:${HONORIFICS.join("|")})\\.?\\s+)?` +
-    `(?:[A-Z]\\.\\s*)*` +
-    WORD +
-    `(?:\\s+(?:(?:${PARTICLES.join("|")})\\s+)?${WORD})*`,
-  "gu",
-);
+export function compileCandidateRe(honorifics: readonly string[]): RegExp {
+  // An empty list drops the honorific group entirely, rather than compiling `()`.
+  const alternation = honorifics.map((h) => h.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+  const lead = honorifics.length === 0 ? "" : `(?:(?:${alternation})\\.?\\s+)?`;
+  return new RegExp(
+    NOT_WORD_BEFORE +
+      lead +
+      `(?:[A-Z]\\.\\s*)*` +
+      WORD +
+      `(?:\\s+(?:(?:${PARTICLES.join("|")})\\s+)?${WORD})*`,
+    "gu",
+  );
+}
+
+export const CANDIDATE_RE = compileCandidateRe(HONORIFICS);
 
 /**
  * Spans that are already redacted and must be left strictly alone. Two kinds, and
@@ -589,7 +597,13 @@ export function withoutClitic(word: string): string {
  * from the same bytes instead of implementing it three times.
  */
 export function isStop(token: string): boolean {
-  return STOP_WORDS.has(fold(token));
+  const swapped = activeLists();
+  return (swapped === null ? STOP_WORDS : swapped.stopWords).has(fold(token));
+}
+
+/** `token` as the stoplists are keyed (lower-cased, clitic and edge punctuation off). */
+export function foldStopWord(token: string): string {
+  return fold(token);
 }
 
 /**
@@ -610,7 +624,8 @@ function fold(token: string): string {
  * correctly.
  */
 export function isNeverCapitalised(token: string): boolean {
-  return NEVER_CAPITALISED.has(fold(token));
+  const swapped = activeLists();
+  return (swapped === null ? NEVER_CAPITALISED : swapped.neverCapitalised).has(fold(token));
 }
 
 /** Answers "is this a town?" — see the Python `SettlementOracle`. */
@@ -771,10 +786,12 @@ export function trim(
 ): string[][] {
   const runs: string[][] = [];
   let current: string[] = [];
+  const swapped = activeLists();
+  const honorificSet = swapped === null ? HONORIFIC_SET : swapped.honorificSet;
   for (let index = 0; index < tokens.length; index += 1) {
     const token = tokens[index]!;
     const introducesAName =
-      HONORIFIC_SET.has(strip(token.toLowerCase(), ".,")) &&
+      honorificSet.has(strip(token.toLowerCase(), ".,")) &&
       index + 1 < tokens.length &&
       !isStop(tokens[index + 1]!);
     // A spelled stop word, except a particle INSIDE a run: "Maria de Cruz" keeps
@@ -2628,7 +2645,8 @@ export function findCandidates(
     capitalisesOrdinaryWords(text, headings);
 
   const out: Candidate[] = [];
-  for (const match of text.matchAll(CANDIDATE_RE)) {
+  const swapped = activeLists();
+  for (const match of text.matchAll(swapped === null ? CANDIDATE_RE : swapped.candidateRe)) {
     const span = match[0];
     if (isProtected(match.index, match.index + span.length)) continue;
     const tokens = span.split(/\s+/).filter(Boolean);

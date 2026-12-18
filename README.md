@@ -531,6 +531,45 @@ it is configured for on AWS's side and returns only the masked text, so a
 `stub` or `guard-bedrock` redactor with any mode other than `on` refuses at
 construction.
 
+### Word lists
+
+Each of the ten word lists the name detector reads can be extended or replaced,
+per redactor (`lists=` in Python and Ruby, the `lists` option in TypeScript, or
+`VICARY_LISTS`, the path to a JSON file holding the same mapping). Unset, every
+list is the bundled one.
+
+| list | what an entry does |
+|---|---|
+| `given_names` | a common given name: found even in lower case or all caps, and masked |
+| `honorifics` | a title that joins the name after it (`Coach`, `Dr.`), masked with it |
+| `works` | a book, film or character of two words or more: kept |
+| `notable_people` | a public figure: kept. One word or a particle-led pair (`van Gogh`) matches on its own |
+| `literary` | a one-word name from literature or myth: kept where the essay marks it as literary |
+| `places` | a public place: kept |
+| `demonyms` | a nationality or people (`Cuban`): kept |
+| `settlements` | a town or city: masked as a location rather than a name |
+| `stop_words_never_capitalised` | a word that is never a name, and whose capital mid-sentence is a mistake |
+| `stop_words_sometimes_capitalised` | a word that is never a name but may be capitalised (months, nationalities) |
+
+A list of entries, or a path to a file of them (one per line, `#` lines
+skipped), **extends** the bundled list: `{"works": ["Crimson Zorblax"]}`. To
+replace it, say so: `{"works": {"replace": [...]}}`. Entries are folded the way
+the bundled list is, so case and accents do not matter; an honorific drops any
+trailing stop and, when written in one case, keys capitalised (`dr.` is `Dr`,
+`PhD` stays `PhD`), and a file saved with
+a byte-order mark reads as one without. An unknown list name, or
+an entry its list can never match (two words in a one-word list, one word in
+`works`, a stop word with an apostrophe-s), is refused at construction. In a
+`VICARY_LISTS` file a relative path resolves beside the file. The call site beats
+the variable, and identical settings share one compiled copy of the lists (the 16
+most recently used are kept). The TypeScript and Ruby ports resolve per call, so a
+host calling often passes `resolveLists(setting)` / `Vicary::Lists.resolve(setting)`
+once as `lists`; the `VICARY_LISTS` file is re-read only when it, or a list file it
+names, changes.
+
+Lists apply to `guard-native` only; a `stub` or `guard-bedrock` redactor with
+lists set refuses at construction.
+
 ## Configuration
 
 Every variable vicary reads, resolved in `vicary/config.py` and by each port's
@@ -544,6 +583,7 @@ equivalent:
 | `VICARY_RENDER` | how the inbound pass writes a redacted span: `placeholder` (default) / `adlib` |
 | `VICARY_ADLIB_SEED` | seed for `adlib` stand-ins; default `0` |
 | `VICARY_CATEGORIES` | per-category or per-type detector modes, `contact=skip,EMAIL=keep`; unset, every type is `on` |
+| `VICARY_LISTS` | path to a JSON file that extends or replaces bundled word lists, `{"works": ["Crimson Zorblax"]}`; unset, the bundled lists |
 | `VICARY_DEPLOY_ENV` | environment name; a production one defaults the mode to `guard-native` |
 | `VICARY_ASSET_PATH` | load a different gazetteer asset (file or directory) |
 | `VICARY_BEDROCK_GUARDRAIL_ID` | Guardrail identifier, `guard-bedrock` mode only |

@@ -142,7 +142,16 @@ module Vicary
     # order across every pass.
     #
     # Returns `[masked_text, n_masked, restore_map]`.
+    #
+    # `options[:lists]` (a Hash or a resolved `Lists::ListSet`, else `VICARY_LISTS`) extends or
+    # replaces the bundled word lists for this call only; see {Vicary::Lists}.
     def redact_with_report(text, identity, options = {})
+      # Resolved before the empty-text return, so a bad setting refuses on any input.
+      list_set = Lists.resolve(options[:lists])
+      Lists.use(list_set) { redact_under_lists(text, identity, options) }
+    end
+
+    private def redact_under_lists(text, identity, options)
       names = options[:names]
       keep = options[:keep] || Set.new
       number_placeholders = options.fetch(:number_placeholders, true)

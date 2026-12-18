@@ -410,7 +410,19 @@ module Vicary
       # Lazy: requiring this file reads nothing. Call it at process init to move
       # the decompression off the first request's latency; otherwise the first
       # lookup pays it.
+      #
+      # Inside a call with swapped word lists ({Vicary::Lists}) this is that call's index.
       def load(directory: nil)
+        if directory.nil?
+          swapped = Thread.current[Lists::ACTIVE_KEY]
+          return swapped.gazetteer if swapped
+        end
+
+        load_base(directory: directory)
+      end
+
+      # The bundled (or searched-for) index, ignoring swapped lists.
+      def load_base(directory: nil)
         return @cached if @cached && directory.nil?
 
         index = Index.new(Asset.load(directory: directory))

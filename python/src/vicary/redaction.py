@@ -73,6 +73,7 @@ than adding a second one.
 
 from __future__ import annotations
 
+import functools
 import logging
 import re
 from collections.abc import Iterable, Iterator, Mapping, Sequence
@@ -81,6 +82,7 @@ from typing import Any, Protocol
 
 from vicary import categories as detector_categories
 from vicary import config
+from vicary import lists as word_lists
 from vicary.adlib import invent
 from vicary.local_classifier import LocalNameClassifier, StudentIdentity
 from vicary.name_candidates import (
@@ -699,6 +701,15 @@ class OutboundBatch:
         return iter((self.texts, self.char_units, self.batched))
 
 
+def _with_word_lists(method):
+    """Run a public Redactor call against that Redactor's word lists."""
+    @functools.wraps(method)
+    def scoped(self, *args, **kwargs):
+        with word_lists.use(self.word_lists):
+            return method(self, *args, **kwargs)
+    return scoped
+
+
 class Redactor:
     """Filters/redacts PII through a Bedrock Guardrail in both directions.
 
@@ -740,6 +751,7 @@ class Redactor:
         outbound_oracles: dict | None = None,
         carry_notable_keeps: bool = True,
         categories: Mapping[str, str] | str | None = None,
+        lists: Mapping[str, Any] | None = None,
         render: str = RENDER_PLACEHOLDER,
         adlib_seed: int | str = 0,
     ) -> None:
@@ -769,6 +781,14 @@ class Redactor:
             raise ValueError(
                 "detector categories apply to guard-native redaction only; "
                 "guard-bedrock masks every entity"
+            )
+        #: Swapped word lists, from the call site, VICARY_LISTS or ``None`` (the
+        #: bundled lists); in force for every public call on this Redactor.
+        self.word_lists = word_lists.resolve(lists)
+        if not local and self.word_lists is not None:
+            raise ValueError(
+                "word lists apply to guard-native redaction only; guard-bedrock "
+                "detects on AWS's side"
             )
         self.render = render
         self.adlib_seed = adlib_seed
@@ -934,6 +954,7 @@ class Redactor:
             text=masked, intervened=intervened, char_units=char_units
         )
 
+    @_with_word_lists
     def redact_inbound(self, text: str) -> RedactionResult:
         """Scrub PII from student text before it is sent to a provider.
 
@@ -975,6 +996,7 @@ class Redactor:
             self._keeps_essay = None
         return self._keeps
 
+    @_with_word_lists
     def carried_keeps(self, composition: str) -> frozenset[str]:
         """Bare tokens the outbound pass may keep, given what this essay named.
 
@@ -1054,10 +1076,12 @@ class Redactor:
                     private.update(value.lower().split())
         return frozenset(established - private)
 
+    @_with_word_lists
     def redact_outbound(self, text: str) -> RedactionResult:
         """Scrub PII a model may have echoed before returning it to a caller."""
         return self._apply(text, source="OUTPUT", outbound=True)
 
+    @_with_word_lists
     def redact_outbound_batch(self, texts: Sequence[str]) -> OutboundBatch:
         """Scrub several fields in ONE ``ApplyGuardrail`` call.
 
@@ -1213,8 +1237,10 @@ def render_adlib(
         identity_values = tuple(v for v in (identity.first_name, identity.last_name,
                                             identity.school_name, *identity.extra_names)
                                 if v)
+    swapped = word_lists.active()
     invented = invent(
-        kinded, document=original, seed=seed, stop_words=stop_words(),
+        kinded, document=original, seed=seed,
+        stop_words=stop_words() if swapped is None else swapped.stop_words,
         given_name=gazetteer.is_common_given_name, notable=gazetteer.is_notable,
         identity=identity_values,
     )
@@ -1324,6 +1350,7 @@ def build_redactor_if_enabled(
     source_associations: Iterable[str] = DEFAULT_SOURCE_ASSOCIATIONS,
     source_association_settings: Mapping[str, Mapping[str, object]] | None = None,
     categories: Mapping[str, str] | str | None = None,
+    lists: Mapping[str, Any] | None = None,
 ) -> Redactor | None:
     """Return a :class:`Redactor` for the resolved mode, or ``None`` (off).
 
@@ -1367,6 +1394,10 @@ def build_redactor_if_enabled(
     type ``on``, ``skip`` or ``keep`` — see :mod:`vicary.categories`. Every type is
     on by default; any other setting needs ``guard-native`` mode and raises
     elsewhere.
+
+    ``lists`` (``VICARY_LISTS``, a path to a JSON file) extends or replaces any of
+    the ten bundled word lists for this Redactor — see :mod:`vicary.lists`. Like
+    ``categories``, it needs ``guard-native`` mode.
     """
     mode = redaction_mode(kwarg_value)
     rendering = render_mode(render)
@@ -1391,8 +1422,8 @@ def build_redactor_if_enabled(
             literary_cue_window=literary_cue_window,
             sources=sources, source_rule=source_rule, source_associations=source_associations,
             source_association_settings=source_association_settings,
-            categories=categories,
+            categories=categories, lists=lists,
         )
     if mode == MODE_STUB:
-        return Redactor(client=client, simulate=True, categories=categories)
-    return Redactor(client=client, categories=categories)
+        return Redactor(client=client, simulate=True, categories=categories, lists=lists)
+    return Redactor(client=client, categories=categories, lists=lists)

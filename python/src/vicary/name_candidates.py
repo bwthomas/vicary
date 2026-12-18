@@ -90,6 +90,7 @@ from dataclasses import dataclass
 from typing import NamedTuple
 
 from vicary import lexicon
+from vicary import lists as _lists
 from vicary.sources import DocumentSources, SourceAllowlist
 
 #: Answers "is this a public figure, or otherwise topical?" ``True`` means keep.
@@ -455,23 +456,29 @@ class Candidate:
 
 
 _HONORIFIC_SET: frozenset[str] = frozenset(h.lower() for h in _HONORIFICS)
-_HONORIFIC_ALT = "|".join(_HONORIFICS)
 _PARTICLE_ALT = "|".join(_PARTICLES)
 #: One capitalised word, hyphens and apostrophes included so
 #: "Raghunathan-Bell" and "O'Brien" stay whole, and the possessive comes with
 #: the name rather than being left behind as a fragment.
 _WORD = r"[A-Z][A-Za-z'’]*(?:-[A-Z][A-Za-z'’]*)*"
 
-_CANDIDATE_RE = re.compile(
-    rf"""
-    \b
-    (?: (?: {_HONORIFIC_ALT} ) \.? \s+ )?      # Mrs. / Coach
-    (?: [A-Z] \. \s* )*                        # J.
-    {_WORD}
-    (?: \s+ (?: (?: {_PARTICLE_ALT} ) \s+ )? {_WORD} )*
-    """,
-    re.VERBOSE,
-)
+def _compile_candidate_re(honorifics: tuple[str, ...]) -> re.Pattern[str]:
+    """The candidate pattern for one honorific list (swappable; see :mod:`vicary.lists`)."""
+    alt = "|".join(re.escape(h) for h in honorifics)
+    lead = rf"(?: (?: {alt} ) \.? \s+ )?" if honorifics else ""
+    return re.compile(
+        rf"""
+        \b
+        {lead}                                     # Mrs. / Coach
+        (?: [A-Z] \. \s* )*                        # J.
+        {_WORD}
+        (?: \s+ (?: (?: {_PARTICLE_ALT} ) \s+ )? {_WORD} )*
+        """,
+        re.VERBOSE,
+    )
+
+
+_CANDIDATE_RE = _compile_candidate_re(_HONORIFICS)
 
 #: Spans that are already redacted and must be left strictly alone. Two kinds,
 #: and both were live defects rather than hypotheticals:
@@ -514,7 +521,8 @@ def _is_stop(token: str) -> bool:
     request path to be safe; a build-time expansion is a pure set lookup that all
     three front doors inherit from the same bytes.
     """
-    return _fold(token) in _STOP_WORDS
+    swapped = _lists.active()
+    return _fold(token) in (_STOP_WORDS if swapped is None else swapped.stop_words)
 
 
 def _fold(token: str) -> str:
@@ -533,7 +541,8 @@ def _is_never_capitalised(token: str) -> bool:
     month, a nationality or the noun in "Lincoln School", and English
     capitalises all three correctly.
     """
-    return _fold(token) in _NEVER_CAPITALISED
+    swapped = _lists.active()
+    return _fold(token) in (_NEVER_CAPITALISED if swapped is None else swapped.never_capitalised)
 
 
 #: What a span can be. A span carries *every* tag its evidence supports, because
@@ -694,9 +703,11 @@ def _trim(
     """
     runs: list[list[str]] = []
     current: list[str] = []
+    swapped = _lists.active()
+    honorific_set = _HONORIFIC_SET if swapped is None else swapped.honorific_set
     for index, token in enumerate(tokens):
         introduces_a_name = (
-            token.lower().strip(".,") in _HONORIFIC_SET
+            token.lower().strip(".,") in honorific_set
             and index + 1 < len(tokens)
             and not _is_stop(tokens[index + 1])
         )
@@ -1981,7 +1992,8 @@ def find_candidates(
     )
 
     out: list[Candidate] = []
-    for match in _CANDIDATE_RE.finditer(text):
+    swapped = _lists.active()
+    for match in (_CANDIDATE_RE if swapped is None else swapped.candidate_re).finditer(text):
         span = match.group(0)
         if _protected(match.start(), match.end()):
             continue

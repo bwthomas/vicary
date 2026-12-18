@@ -1,0 +1,303 @@
+/**
+ * Swappable word lists (0.4.0 D3): extend or replace each of the ten, scoped to the
+ * call. Mirrors `python/tests/test_lists.py`, then the shared `primitives.json`
+ * `swappable_lists` cases byte for byte.
+ */
+
+import assert from "node:assert/strict";
+import fs, { mkdtempSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, test } from "node:test";
+import { stopWords } from "../src/adlib.js";
+import { CANDIDATE_RE, isNeverCapitalised } from "../src/candidates.js";
+import { conformanceDir } from "../src/conformance.js";
+import {
+  isCommonGivenName, isTitle, isTitlePrefix, vouchesForAGivenNameInCorroboration,
+} from "../src/gazetteer.js";
+import {
+  LISTS_ENV_VAR, NAMES, OPERATIONS, active, parse, resolve, use,
+} from "../src/lists.js";
+import { redactBatchWithReport, redactWithReport } from "../src/redact.js";
+
+const JANE = { firstName: "Jane", lastName: "Smith", schoolName: "Lincoln High" };
+const WORK = "I loved Crimson Zorblax so much.";
+const POTTER = "Harry Potter taught me about friendship.";
+
+const inbound = (text: string, lists?: Record<string, unknown>) =>
+  redactWithReport(text, JANE, lists === undefined ? {} : { lists }).text;
+
+afterEach(() => {
+  delete process.env[LISTS_ENV_VAR];
+});
+
+interface Spec {
+  names: string[];
+  operations: string[];
+  env_var: string;
+  identity: { first_name: string; last_name: string; school_name: string };
+  refusals: unknown[];
+  cases: Array<{
+    text: string; lists: Record<string, unknown>; masked: string; restore_map: Record<string, string>;
+  }>;
+}
+
+const spec = JSON.parse(
+  readFileSync(join(conformanceDir(), "primitives.json"), "utf8"),
+).swappable_lists as Spec;
+
+test("the ten names are the approved ones", () => {
+  // Literal on purpose: primitives.json is generated from the reference's list of names.
+  assert.deepEqual([...NAMES].sort(), [
+    "demonyms", "given_names", "honorifics", "literary", "notable_people", "places",
+    "settlements", "stop_words_never_capitalised", "stop_words_sometimes_capitalised", "works",
+  ]);
+  assert.deepEqual([...NAMES], spec.names);
+  assert.deepEqual([...OPERATIONS], spec.operations);
+  assert.equal(LISTS_ENV_VAR, spec.env_var);
+});
+
+test("no setting is the bundled lists", () => {
+  assert.equal(resolve(undefined), null);
+  assert.equal(resolve(null), null);
+  assert.equal(resolve({}), null);
+  assert.equal(active(), null);
+});
+
+const identity = {
+  firstName: spec.identity.first_name,
+  lastName: spec.identity.last_name,
+  schoolName: spec.identity.school_name,
+};
+
+spec.cases.forEach((c, i) => {
+  test(`conformance: swappable_lists case ${i} (${JSON.stringify(c.lists)})`, () => {
+    const result = redactWithReport(c.text, identity, { lists: c.lists });
+    assert.equal(result.text, c.masked);
+    assert.deepEqual(Object.fromEntries(result.restoreMap), c.restore_map);
+  });
+});
+
+test("every conformance case but the no-ops moves the output; every list is named", () => {
+  const unmoved = spec.cases.flatMap((c, i) =>
+    inbound(c.text, c.lists) === inbound(c.text) ? [i] : []);
+  assert.deepEqual(unmoved, [0, 1, spec.cases.length - 1]);
+  const named = new Set(spec.cases.flatMap((c) => Object.keys(c.lists)));
+  assert.deepEqual([...named].sort(), [...NAMES].sort());
+});
+
+spec.refusals.forEach((setting, i) => {
+  test(`conformance: swappable_lists refusal ${i} (${JSON.stringify(setting)})`, () => {
+    assert.throws(() => resolve(setting as Record<string, unknown>), Error);
+    assert.throws(() => redactWithReport(WORK, JANE, { lists: setting as Record<string, unknown> }), Error);
+  });
+});
+
+test("an unknown name is refused by own-property check, __proto__ included", () => {
+  assert.throws(() => resolve(JSON.parse('{"__proto__": ["x"]}')), /unknown word list/);
+  assert.throws(() => resolve({ toString: ["x"] }), /unknown word list/);
+  assert.throws(() => resolve(["works"] as unknown as Record<string, unknown>), /mapping/);
+});
+
+test("extend keeps a work and replace drops the bundled one", () => {
+  assert.equal(inbound(WORK), "I loved {NAME_1} so much.");
+  assert.equal(inbound(WORK, { works: ["Crimson Zorblax"] }), WORK);
+  assert.equal(inbound(POTTER), POTTER);
+  assert.equal(inbound(POTTER, { works: { replace: [] } }), "{NAME_1} taught me about friendship.");
+  assert.notEqual(inbound(POTTER, { works: { replace: ["Crimson Zorblax"] } }), POTTER);
+});
+
+test("title heads and prefixes rederive from the swapped works", () => {
+  use(resolve({ works: ["Zorblax Quentaro"] }), () => {
+    assert.ok(isTitle("Zorblax Quentaro"));
+    assert.ok(isTitlePrefix("zorblax"));
+  });
+  assert.ok(!isTitle("Zorblax Quentaro"));
+  assert.ok(!isTitlePrefix("zorblax"));
+});
+
+test("replacing given names drops the corroboration increment too", () => {
+  use(resolve({ given_names: { replace: ["zorblax"] } }), () => {
+    assert.ok(isCommonGivenName("zorblax"));
+    assert.ok(!isCommonGivenName("terrence"));
+    assert.ok(!vouchesForAGivenNameInCorroboration("terrence"));
+  });
+});
+
+test("identical settings share one compiled set", () => {
+  const a = resolve({ works: ["Crimson Zorblax", "Blue Quentaro"] });
+  const b = resolve({ works: ["blue quentaro", "Crimson Zorblax", "Crimson Zorblax"] });
+  assert.ok(a !== null && a === b);
+  assert.notEqual(a, resolve({ works: { replace: ["Crimson Zorblax", "Blue Quentaro"] } }));
+  assert.equal(a.gazetteer, b!.gazetteer);
+});
+
+test("scope is the call, never the process", () => {
+  assert.equal(inbound(WORK, { works: ["Crimson Zorblax"] }), WORK);
+  assert.equal(active(), null);
+  assert.ok(!isTitle("Crimson Zorblax"));
+  assert.notEqual(inbound(WORK), WORK);
+  // A throw inside the call still puts the bundled lists back.
+  assert.throws(() => use(resolve({ works: ["Crimson Zorblax"] }), () => { throw new Error("x"); }));
+  assert.equal(active(), null);
+});
+
+test("a batch reads the lists", () => {
+  const report = redactBatchWithReport([WORK, "Hi."], JANE, { lists: { works: ["Crimson Zorblax"] } });
+  assert.equal(report.texts[0], WORK);
+});
+
+test("adlib never invents a swapped stop word", () => {
+  use(resolve({ stop_words_never_capitalised: ["zorblax"] }), () => {
+    assert.ok(stopWords().has("zorblax"));
+    assert.ok(isNeverCapitalised("Zorblax"));
+  });
+  assert.ok(!stopWords().has("zorblax"));
+  assert.ok(!isNeverCapitalised("Zorblax"));
+  const result = redactWithReport("My friend Okafor came over.", JANE, {
+    render: "adlib", lists: { stop_words_never_capitalised: ["zorblax"] },
+  });
+  assert.equal(result.render, "adlib");
+});
+
+test("a path extends and replace takes a path", () => {
+  const dir = mkdtempSync(join(tmpdir(), "vicary-lists-"));
+  const works = join(dir, "works.txt");
+  writeFileSync(works, "# a class's reading list\n\nCrimson Zorblax\n", "utf8");
+  assert.equal(inbound(WORK, { works }), WORK);
+  assert.equal(inbound(POTTER, { works: { replace: works } }), "{NAME_1} taught me about friendship.");
+  assert.throws(() => resolve({ works: join(dir, "missing.txt") }), /cannot read/);
+});
+
+test("the env names a JSON file and the call site wins", () => {
+  const dir = mkdtempSync(join(tmpdir(), "vicary-lists-"));
+  writeFileSync(join(dir, "works.txt"), "Crimson Zorblax\n", "utf8");
+  const settings = join(dir, "lists.json");
+  // A relative path inside the file resolves beside it, not against the cwd.
+  writeFileSync(settings, JSON.stringify({ works: "works.txt" }), "utf8");
+  process.env[LISTS_ENV_VAR] = settings;
+  assert.equal(inbound(WORK), WORK);
+  assert.notEqual(inbound(WORK, { literary: ["Zorblax"] }), WORK);
+  // An empty mapping is a setting that changes nothing, so it does not read the file.
+  assert.notEqual(inbound(WORK, {}), WORK);
+  process.env[LISTS_ENV_VAR] = join(dir, "absent.json");
+  assert.throws(() => resolve(undefined), new RegExp(LISTS_ENV_VAR));
+});
+
+test("an empty honorific list drops the group and still finds names", () => {
+  const swapped = resolve({ honorifics: { replace: [] } });
+  assert.ok(swapped !== null);
+  assert.notEqual(swapped.candidateRe.source, CANDIDATE_RE.source);
+  assert.ok(!swapped.candidateRe.source.includes("Mr"));
+  assert.equal(inbound("I asked Dr. Okafor for help.", { honorifics: { replace: [] } }),
+    "I asked Dr. {NAME_1} for help.");
+});
+
+test("an extended honorific is escaped and appended after the bundled ones", () => {
+  const swapped = resolve({ honorifics: ["Hon"] });
+  assert.ok(swapped !== null);
+  assert.equal(swapped.honorifics.at(-1), "Hon");
+  assert.equal(swapped.honorifics[0], "Mr");
+});
+
+test("an honorific keys capitalised whatever its case or stop", () => {
+  for (const entry of ["hon", "Hon.", "HON", " hon. "]) {
+    assert.deepEqual(resolve({ honorifics: { replace: [entry] } })!.honorifics, ["Hon"]);
+    const masked = inbound("I asked Hon. Okafor and then hon Okafor left.", { honorifics: [entry] });
+    assert.match(masked, /^I asked \{NAME_\d\} and then hon \{NAME_\d\} left\.$/);
+  }
+});
+
+test("a bare Set of entries extends like an array", () => {
+  assert.deepEqual(parse({ works: new Set(["Crimson Zorblax"]) }), parse({ works: ["Crimson Zorblax"] }));
+  assert.throws(() => parse({ works: new Map([["replace", ["Crimson Zorblax"]]]) }), /expected entries/);
+});
+
+test("a list file saved with a BOM reads as without", () => {
+  const dir = mkdtempSync(join(tmpdir(), "vicary-lists-"));
+  writeFileSync(join(dir, "plain.txt"), "# reading list\nCrimson Zorblax\n");
+  writeFileSync(join(dir, "bom.txt"), "﻿# reading list\nCrimson Zorblax\n");
+  assert.deepEqual(parse({ works: join(dir, "bom.txt") }), parse({ works: join(dir, "plain.txt") }));
+  writeFileSync(join(dir, "titles.txt"), "﻿Hon\n");
+  assert.deepEqual(resolve({ honorifics: { replace: join(dir, "titles.txt") } })!.honorifics, ["Hon"]);
+  writeFileSync(join(dir, "lists.json"), `﻿${JSON.stringify({ works: ["Crimson Zorblax"] })}`);
+  process.env[LISTS_ENV_VAR] = join(dir, "lists.json");
+  assert.equal(inbound(WORK), WORK);
+});
+
+test("the VICARY_LISTS file is read once until it changes, and a resolved set passes straight through", () => {
+  const dir = mkdtempSync(join(tmpdir(), "vicary-lists-"));
+  const file = join(dir, "lists.json");
+  writeFileSync(file, JSON.stringify({ works: ["Crimson Zorblax"] }));
+  process.env[LISTS_ENV_VAR] = file;
+  const first = resolve();
+  assert.equal(resolve(), first);
+  writeFileSync(file, JSON.stringify({ works: ["Zorblax Prime Two"] }));
+  assert.notEqual(resolve(), first);
+  const set = resolve({ works: ["Crimson Zorblax"] })!;
+  assert.equal(resolve(set), set);
+  assert.equal(redactWithReport(WORK, JANE, { lists: set }).text, WORK);
+});
+
+test("the cache keeps only the most recent settings", () => {
+  const first = resolve({ works: ["Zorblax Prime 0"] });
+  for (let n = 1; n <= 16; n += 1) resolve({ works: [`Zorblax Prime ${n}`] });
+  assert.notEqual(resolve({ works: ["Zorblax Prime 0"] }), first);
+});
+
+test("a mixed-case honorific keeps its case", () => {
+  assert.deepEqual(resolve({ honorifics: { replace: ["PhD"] } })!.honorifics, ["PhD"]);
+  assert.equal(inbound("I asked PhD. Okafor today.", { honorifics: ["PhD"] }), "I asked {NAME_1} today.");
+});
+
+test("the VICARY_LISTS memo skips an unchanged stamp and sees an edited list file it names", () => {
+  const dir = mkdtempSync(join(tmpdir(), "vicary-lists-"));
+  const file = join(dir, "lists.json");
+  writeFileSync(join(dir, "works.txt"), "Crimson Zorblax\n");
+  writeFileSync(file, JSON.stringify({ works: "works.txt" }));
+  // A whole-second mtime, because utimes cannot restore a sub-millisecond one.
+  utimesSync(file, 1_700_000_000, 1_700_000_000);
+  process.env[LISTS_ENV_VAR] = file;
+  const first = resolve();
+  // Same size and mtime: the memo answers without reading, so the missing file is never opened.
+  writeFileSync(file, JSON.stringify({ works: "works.zzz" }));
+  utimesSync(file, 1_700_000_000, 1_700_000_000);
+  assert.equal(resolve(), first);
+  writeFileSync(file, JSON.stringify({ works: "works.txt" }));
+  utimesSync(file, 1_700_000_000, 1_700_000_000);
+  writeFileSync(join(dir, "works.txt"), "Crimson Zorblax\nZorblax Prime Two\n");
+  const edited = resolve();
+  assert.notEqual(edited, first);
+  assert.equal(inbound("I loved Zorblax Prime Two."), "I loved Zorblax Prime Two.");
+});
+
+test("an edit that lands while VICARY_LISTS is being read is seen on the next call", () => {
+  const dir = mkdtempSync(join(tmpdir(), "vicary-lists-"));
+  const file = join(dir, "lists.json");
+  writeFileSync(file, JSON.stringify({ works: ["Crimson Zorblax"] }));
+  utimesSync(file, 1_700_000_000, 1_700_000_000);
+  process.env[LISTS_ENV_VAR] = file;
+  // The file is rewritten just after its old content is read, before resolve returns.
+  const read = fs.readFileSync;
+  let pending = true;
+  fs.readFileSync = ((path: fs.PathOrFileDescriptor, options?: unknown) => {
+    const content = read(path, options as BufferEncoding);
+    if (pending && path === file) {
+      pending = false;
+      writeFileSync(file, JSON.stringify({ works: ["Zorblax Prime Two"] }));
+      utimesSync(file, 1_700_000_100, 1_700_000_100);
+    }
+    return content;
+  }) as typeof fs.readFileSync;
+  syncBuiltinESMExports();
+  try {
+    const first = resolve();
+    assert.equal(pending, false);
+    assert.notEqual(resolve(), first);
+  } finally {
+    fs.readFileSync = read;
+    syncBuiltinESMExports();
+  }
+  assert.equal(inbound("I loved Zorblax Prime Two."), "I loved Zorblax Prime Two.");
+});

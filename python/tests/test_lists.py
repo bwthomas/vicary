@@ -1,0 +1,220 @@
+"""Swappable word lists (D3): extend or replace each of the ten, scoped per Redactor."""
+
+from __future__ import annotations
+
+import json
+import re
+import threading
+from pathlib import Path
+
+import pytest
+
+from vicary import config, gazetteer, lists, name_candidates
+from vicary.eval.conformance import PRIMITIVE_LIST_QUESTIONS, PRIMITIVE_LIST_REFUSALS
+from vicary.local_classifier import StudentIdentity
+from vicary.redaction import Redactor, build_redactor_if_enabled
+
+JANE = StudentIdentity(first_name="Jane", last_name="Smith", school_name="Lincoln High")
+WORK = "I loved Crimson Zorblax so much."
+
+
+def _redactor(settings=None) -> Redactor:
+    redactor = build_redactor_if_enabled("guard-native", identity=JANE, lists=settings)
+    assert redactor is not None
+    return redactor
+
+
+def _inbound(text: str, settings=None) -> str:
+    return _redactor(settings).redact_inbound(text).text
+
+
+@pytest.fixture(autouse=True)
+def _no_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv(config.LISTS_ENV_VAR, raising=False)
+
+
+def test_the_ten_names_are_the_approved_ones() -> None:
+    # Literal on purpose: primitives.json is generated from lists.NAMES.
+    assert set(lists.NAMES) == {
+        "given_names", "honorifics", "works", "notable_people", "literary", "places",
+        "demonyms", "settlements", "stop_words_never_capitalised",
+        "stop_words_sometimes_capitalised",
+    }
+
+
+def test_no_setting_is_the_bundled_lists() -> None:
+    assert lists.resolve(None) is None
+    assert lists.resolve({}) is None
+    assert _redactor().word_lists is None
+
+
+def test_every_conformance_case_but_the_no_ops_moves_the_output() -> None:
+    # The no-ops: nothing set, an empty extension, an extension already bundled.
+    unmoved = [i for i, (text, settings) in enumerate(PRIMITIVE_LIST_QUESTIONS)
+               if _inbound(text, settings) == _inbound(text)]
+    assert unmoved == [0, 1, len(PRIMITIVE_LIST_QUESTIONS) - 1]
+    named = {name for _, settings in PRIMITIVE_LIST_QUESTIONS for name in settings}
+    assert named == set(lists.NAMES)
+
+
+def test_extend_keeps_a_work_and_replace_drops_the_bundled_one() -> None:
+    assert _inbound(WORK) == "I loved {NAME_1} so much."
+    assert _inbound(WORK, {"works": ["Crimson Zorblax"]}) == WORK
+    potter = "Harry Potter taught me about friendship."
+    assert _inbound(potter) == potter
+    assert _inbound(potter, {"works": {"replace": []}}) == "{NAME_1} taught me about friendship."
+    assert _inbound(potter, {"works": {"replace": ["Crimson Zorblax"]}}) != potter
+
+
+def test_replacing_given_names_drops_the_corroboration_increment_too() -> None:
+    swapped = lists.resolve({"given_names": {"replace": ["zorblax"]}})
+    with lists.use(swapped):
+        assert gazetteer.is_common_given_name("zorblax")
+        assert not gazetteer.is_common_given_name("terrence")
+        assert not gazetteer.vouches_for_a_given_name_in_corroboration("terrence")
+
+
+@pytest.mark.parametrize("settings", PRIMITIVE_LIST_REFUSALS)
+def test_a_setting_that_could_never_match_is_refused(settings) -> None:
+    with pytest.raises(ValueError):
+        lists.resolve(settings)
+    with pytest.raises(ValueError):
+        build_redactor_if_enabled("guard-native", identity=JANE, lists=settings)
+
+
+def test_identical_settings_share_one_compiled_set() -> None:
+    a = lists.resolve({"works": ["Crimson Zorblax", "Blue Quentaro"]})
+    b = lists.resolve({"works": ["blue quentaro", "Crimson Zorblax", "Crimson Zorblax"]})
+    assert a is b
+    assert a is not lists.resolve({"works": {"replace": ["Crimson Zorblax", "Blue Quentaro"]}})
+
+
+def test_scope_is_the_redactor_never_the_process() -> None:
+    swapped = _redactor({"works": ["Crimson Zorblax"]})
+    plain = _redactor()
+    assert swapped.redact_inbound(WORK).text == WORK
+    assert plain.redact_inbound(WORK).text != WORK
+    # Nothing leaks past the call: module lookups read the bundled lists again.
+    assert lists.active() is None
+    assert not gazetteer.is_title("Crimson Zorblax")
+    assert swapped.redact_inbound(WORK).text == WORK
+
+
+def test_threads_do_not_see_each_others_lists() -> None:
+    swapped = _redactor({"works": ["Crimson Zorblax"]})
+    plain = _redactor()
+    barrier = threading.Barrier(2)
+    out: dict[str, list[str]] = {"swapped": [], "plain": []}
+
+    def run(name: str, redactor: Redactor) -> None:
+        barrier.wait()
+        for _ in range(50):
+            out[name].append(redactor.redact_inbound(WORK).text)
+
+    threads = [threading.Thread(target=run, args=("swapped", swapped)),
+               threading.Thread(target=run, args=("plain", plain))]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert set(out["swapped"]) == {WORK}
+    assert set(out["plain"]) == {"I loved {NAME_1} so much."}
+
+
+def test_outbound_and_batch_and_carried_keeps_read_the_lists() -> None:
+    swapped = _redactor({"works": ["Crimson Zorblax"]})
+    assert swapped.redact_outbound(WORK).text == WORK
+    masked, _, _ = swapped.redact_outbound_batch([WORK, "Hi."])
+    assert masked[0] == WORK
+    essay = "Crimson Zorblax Quentaro wrote it. Quentaro was right."
+    with_people = _redactor({"notable_people": ["Crimson Zorblax Quentaro"]})
+    assert "quentaro" in {t.lower() for t in with_people.carried_keeps(essay)}
+    assert "quentaro" not in {t.lower() for t in _redactor().carried_keeps(essay)}
+
+
+def test_adlib_never_invents_a_swapped_stop_word(monkeypatch: pytest.MonkeyPatch) -> None:
+    import vicary.redaction as redaction
+
+    seen: list[frozenset[str]] = []
+    real = redaction.invent
+
+    def spy(*args, **kwargs):
+        seen.append(kwargs["stop_words"])
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(redaction, "invent", spy)
+    redactor = build_redactor_if_enabled("guard-native", identity=JANE, render="adlib",
+                                         lists={"stop_words_never_capitalised": ["zorblax"]})
+    assert redactor is not None
+    redactor.redact_inbound("My friend Okafor came over.")
+    assert seen and "zorblax" in seen[0]
+
+
+def test_a_path_extends_and_replace_takes_a_path(tmp_path: Path) -> None:
+    works = tmp_path / "works.txt"
+    works.write_text("# a class's reading list\n\nCrimson Zorblax\n", encoding="utf-8")
+    assert _inbound(WORK, {"works": works}) == WORK
+    assert _inbound(WORK, {"works": str(works)}) == WORK
+    potter = "Harry Potter taught me about friendship."
+    assert _inbound(potter, {"works": {"replace": works}}) == "{NAME_1} taught me about friendship."
+    with pytest.raises(ValueError, match="cannot read"):
+        lists.resolve({"works": tmp_path / "missing.txt"})
+
+
+def test_env_names_a_json_file_and_the_call_site_wins(tmp_path: Path,
+                                                      monkeypatch: pytest.MonkeyPatch) -> None:
+    (tmp_path / "works.txt").write_text("Crimson Zorblax\n", encoding="utf-8")
+    settings = tmp_path / "lists.json"
+    # A relative path inside the file resolves beside it, not against the cwd.
+    settings.write_text(json.dumps({"works": "works.txt"}), encoding="utf-8")
+    monkeypatch.setenv(config.LISTS_ENV_VAR, str(settings))
+    assert _inbound(WORK) == WORK
+    assert _inbound(WORK, {"literary": ["Zorblax"]}) != WORK
+    monkeypatch.setenv(config.LISTS_ENV_VAR, str(tmp_path / "absent.json"))
+    with pytest.raises(ValueError, match=config.LISTS_ENV_VAR):
+        _redactor()
+
+
+def test_guard_bedrock_and_stub_refuse_swapped_lists() -> None:
+    with pytest.raises(ValueError, match="guard-native"):
+        Redactor(simulate=True, lists={"works": ["Crimson Zorblax"]})
+    assert Redactor(simulate=True, lists={}).word_lists is None
+
+
+def test_an_empty_honorific_list_still_finds_names() -> None:
+    swapped = lists.resolve({"honorifics": {"replace": []}})
+    assert swapped is not None
+    assert swapped.candidate_re.pattern != name_candidates._CANDIDATE_RE.pattern
+    assert _inbound("I asked Dr. Okafor for help.", {"honorifics": {"replace": []}}) \
+        == "I asked Dr. {NAME_1} for help."
+
+
+@pytest.mark.parametrize("entry", ["hon", "Hon.", "HON", " hon. "])
+def test_an_honorific_keys_capitalised_whatever_its_case_or_stop(entry: str) -> None:
+    assert lists.resolve({"honorifics": {"replace": [entry]}}).honorifics == ("Hon",)
+    masked = _inbound("I asked Hon. Okafor and then hon Okafor left.", {"honorifics": [entry]})
+    assert re.match(r"I asked \{NAME_\d\} and then hon \{NAME_\d\} left\.$", masked), masked
+
+
+def test_a_list_file_saved_with_a_bom_reads_as_without(tmp_path: Path) -> None:
+    plain, bom = tmp_path / "plain.txt", tmp_path / "bom.txt"
+    plain.write_text("# reading list\nCrimson Zorblax\n", encoding="utf-8")
+    bom.write_text("# reading list\nCrimson Zorblax\n", encoding="utf-8-sig")
+    assert lists.parse({"works": str(bom)}) == lists.parse({"works": str(plain)})
+    honorifics = tmp_path / "titles.txt"
+    honorifics.write_text("Hon\n", encoding="utf-8-sig")
+    assert lists.resolve({"honorifics": {"replace": str(honorifics)}}).honorifics == ("Hon",)
+
+
+def test_the_cache_keeps_only_the_most_recent_settings() -> None:
+    first = lists.resolve({"works": ["Zorblax Prime 0"]})
+    for n in range(1, lists.CACHE_LIMIT + 1):
+        lists.resolve({"works": [f"Zorblax Prime {n}"]})
+    assert len(lists._cache) <= lists.CACHE_LIMIT
+    assert lists.resolve({"works": ["Zorblax Prime 0"]}) is not first
+
+
+def test_a_mixed_case_honorific_keeps_its_case() -> None:
+    assert lists.resolve({"honorifics": {"replace": ["PhD"]}}).honorifics == ("PhD",)
+    redacted = _inbound("I asked PhD. Okafor today.", {"honorifics": ["PhD"]})
+    assert redacted == "I asked {NAME_1} today."

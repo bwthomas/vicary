@@ -999,6 +999,63 @@ PRIMITIVE_CATEGORY_REFUSALS: tuple[str, ...] = (
     "__proto__=keep",
 )
 
+#: Word-list cases (0.4.0 D3): ``(text, lists settings)``. Each runs through the
+#: production default — guard-native, ``gazetteer-lowercase`` names, placeholder
+#: rendering, the category identity — so every list is read through the gazetteer
+#: and lexicons a port actually ships. Every list appears extended and replaced.
+PRIMITIVE_LIST_QUESTIONS: tuple[tuple[str, dict[str, Any]], ...] = (
+    # Today's behaviour, spelled out and left empty: the two must agree.
+    ("I loved Crimson Zorblax so much.", {}),
+    ("I loved Crimson Zorblax so much.", {"works": []}),
+    ("I loved Crimson Zorblax so much.", {"works": ["Crimson Zorblax"]}),
+    # Entries fold like the bundled list: case and accents do not matter.
+    ("I loved Crimson Zorblax so much.", {"works": {"extend": ["crimson zórblax"]}}),
+    ("Harry Potter taught me about friendship.", {"works": {"replace": []}}),
+    ("then zorblax okafor showed up", {"given_names": ["zorblax"]}),
+    ("then terrence okonkwo showed up", {"given_names": {"replace": ["zorblax"]}}),
+    ("I asked Hon. Okafor for help.", {"honorifics": ["hon."]}),
+    ("I asked Dr. Okafor for help.", {"honorifics": {"replace": []}}),
+    ("I asked Dr. Okafor for help.", {"honorifics": {"replace": ["Hon"]}}),
+    ("I went to the mall with Zorblax yesterday.", {"notable_people": ["Zorblax"]}),
+    ("I read about Zorblax Quentaro in class.", {"notable_people": ["Zorblax Quentaro"]}),
+    ("I read about Marie Curie in class.", {"notable_people": {"replace": []}}),
+    ("In the myth, Zorblax fights the giant.", {"literary": ["Zorblax"]}),
+    ("In the myth, Zeus throws lightning.", {"literary": {"replace": []}}),
+    ("We flew to Zorbia for vacation.", {"places": ["Zorbia"]}),
+    ("We flew to Antarctica for vacation.", {"places": {"replace": []}}),
+    ("My Zorbian friend came over.", {"demonyms": ["Zorbian"]}),
+    ("My Cuban friend came over.", {"demonyms": {"replace": []}}),
+    ("We moved to Zorbaville last year.", {"settlements": ["Zorbaville"]}),
+    ("I live in Akron with my mom.", {"settlements": {"replace": []}}),
+    ("I went with Zorblax to the park.", {"stop_words_never_capitalised": ["zorblax"]}),
+    ("I went With Bob.", {"stop_words_never_capitalised": {"replace": []}}),
+    ("I went with Zorblax to the park.", {"stop_words_sometimes_capitalised": ["Zorblax"]}),
+    ("I saw Monday Bob.", {"stop_words_sometimes_capitalised": {"replace": []}}),
+    # Two lists at once, and an extension that is already bundled.
+    ("My Zorbian friend Zorblax came over.",
+     {"demonyms": ["Zorbian"], "notable_people": ["Zorblax"]}),
+    ("Harry Potter taught me about friendship.", {"works": ["Harry Potter"]}),
+)
+#: Settings a port must refuse at construction.
+PRIMITIVE_LIST_REFUSALS: tuple[Any, ...] = (
+    {"work": ["Crimson Zorblax"]},
+    {"__proto__": ["x"]},
+    {"Works": ["Crimson Zorblax"]},
+    {"works": {"replace": [], "extend": []}},
+    {"works": {"swap": []}},
+    {"works": {}},
+    {"works": 7},
+    {"works": [7]},
+    {"works": ["Zorblax"]},
+    {"given_names": ["Zorblax Okafor"]},
+    {"literary": ["  "]},
+    {"honorifics": ["Dr.."]},
+    {"honorifics": ["Vice Principal"]},
+    {"stop_words_never_capitalised": ["zorblax's"]},
+    {"stop_words_sometimes_capitalised": ["two words"]},
+    ["works"],
+)
+
 
 def build_primitives_document() -> dict[str, Any]:
     """Every tokenisation and capitalisation primitive, over the shared corpus.
@@ -1423,6 +1480,36 @@ def build_primitives_document() -> dict[str, Any]:
         # port that resolves an override wrongly is told which type, not just
         # that some text came out different.
         "detector_categories": _category_section(),
+        # Word lists (D3): each case's output under the production default with
+        # the lists swapped; `refusals` are settings every port must reject.
+        "swappable_lists": _list_section(),
+    }
+
+
+def _list_section() -> dict[str, Any]:
+    from vicary import lists
+    from vicary.local_classifier import StudentIdentity
+    from vicary.redaction import build_redactor_if_enabled
+
+    who = PRIMITIVE_CATEGORY_IDENTITY
+    identity = StudentIdentity(first_name=who["first_name"], last_name=who["last_name"],
+                               school_name=who["school_name"])
+
+    def case(text: str, settings: dict[str, Any]) -> dict[str, Any]:
+        redactor = build_redactor_if_enabled("guard-native", identity=identity,
+                                             lists=settings)
+        assert redactor is not None
+        result = redactor.redact_inbound(text)
+        return {"text": text, "lists": settings, "masked": result.text,
+                "restore_map": dict(result.restore_map)}
+
+    return {
+        "names": list(lists.NAMES),
+        "operations": list(lists.OPERATIONS),
+        "env_var": config.LISTS_ENV_VAR,
+        "identity": PRIMITIVE_CATEGORY_IDENTITY,
+        "cases": [case(*q) for q in PRIMITIVE_LIST_QUESTIONS],
+        "refusals": list(PRIMITIVE_LIST_REFUSALS),
     }
 
 

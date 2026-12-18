@@ -89,6 +89,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from vicary import assets, config
+from vicary import lists as _lists
 
 logger = logging.getLogger(__name__)
 
@@ -524,8 +525,18 @@ def load(path: Path | None = None, *, force: bool = False) -> Gazetteer:
     """Load (and memoize) the gazetteer. Safe to call from several threads.
 
     Call it at container init to move the decompression off the first request's
-    latency; otherwise the first :func:`is_notable` pays it.
+    latency; otherwise the first :func:`is_notable` pays it. Inside a Redactor
+    with swapped word lists (:mod:`vicary.lists`) this is that Redactor's copy.
     """
+    if path is None and not force:
+        swapped = _lists.active()
+        if swapped is not None:
+            return swapped.gazetteer
+    return _load_base(path, force=force)
+
+
+def _load_base(path: Path | None = None, *, force: bool = False) -> Gazetteer:
+    """The bundled (or ``VICARY_ASSET_PATH``) gazetteer, ignoring swapped lists."""
     global _loaded
     if path is None and _loaded is not None and not force:
         return _loaded

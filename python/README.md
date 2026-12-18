@@ -87,6 +87,10 @@ sets each detector category, or a type inside it, to `on` (mask, the default),
 `skip` (the detector does not run) or `keep` (left as written and exempt from later
 passes). `guard-native` only; see the repository README's "Detector categories".
 
+`lists={"works": ["Crimson Zorblax"]}` (`VICARY_LISTS=/path/to/lists.json`) extends
+any of the ten bundled word lists for this redactor, and `{"works": {"replace": [...]}}`
+replaces one. `guard-native` only; see the repository README's "Word lists".
+
 `render="adlib"` (`VICARY_RENDER=adlib`, seed `adlib_seed` / `VICARY_ADLIB_SEED`)
 writes each redacted span as an invented value of its kind instead of a `{KIND_n}`
 placeholder, so the result reads as prose. It needs `guard-native` mode and applies

@@ -1017,7 +1017,7 @@ module Vicary
                           .reject { |v| v.nil? || v.empty? }
       end
       invented = Adlib.invent(
-        kinded, document: original, seed: seed, stop_words: Lexicon.stop_words,
+        kinded, document: original, seed: seed, stop_words: Lists.stop_words,
                 given_name: ->(t) { Gazetteer.common_given_name?(t) },
                 notable: ->(n) { Gazetteer.notable?(n) }, identity: identity_values
       )
