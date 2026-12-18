@@ -296,8 +296,22 @@ module Vicary
       sgt capt lt col gen gov sen rep hon
     ]).freeze
 
-    # Matches the abbreviation a break candidate sits directly behind.
-    TRAILING_WORD = /([#{LETTER}]+)\.\p{White_Space}*\z/
+    WHITESPACE_CHAR = /\A\p{White_Space}\z/
+    LETTER_CHAR = /\A[#{LETTER}]\z/
+
+    # The abbreviation a break candidate sits directly behind: the letters before a
+    # final "." that only whitespace follows, as /([LETTER]+)\.\p{White_Space}*\z/
+    # would match on text[0...finish]. Scanned backward from finish so each break
+    # costs the length of that word, not of the whole prefix.
+    def self.trailing_word(text, finish)
+      dot = finish
+      dot -= 1 while dot.positive? && WHITESPACE_CHAR.match?(text[dot - 1])
+      return nil if dot.zero? || text[dot - 1] != "."
+
+      start = dot - 1
+      start -= 1 while start.positive? && LETTER_CHAR.match?(text[start - 1])
+      start == dot - 1 ? nil : text[start...(dot - 1)]
+    end
 
     # Words that name the letter after them as a letter: "a capital C", "a big M".
     # Feedback on spelling and capitals says this all the time, and the letter
@@ -1205,8 +1219,8 @@ module Vicary
       def sentence_starts(text)
         out = Set.new
         keep = lambda do |finish|
-          preceding = TRAILING_WORD.match(text[0...finish])
-          next if preceding && TITLE_ABBREVIATIONS.include?(preceding[1].downcase)
+          preceding = Candidates.trailing_word(text, finish)
+          next if preceding && TITLE_ABBREVIATIONS.include?(preceding.downcase)
 
           out << finish
         end

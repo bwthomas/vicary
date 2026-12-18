@@ -1018,8 +1018,26 @@ _TITLE_ABBREVIATIONS: frozenset[str] = frozenset({
     "sgt", "capt", "lt", "col", "gen", "gov", "sen", "rep", "hon",
 })
 
-#: Matches the abbreviation a break candidate sits directly behind.
-_TRAILING_WORD = re.compile(rf"([{_LETTER}]+)\.\s*\Z")
+_WHITESPACE_CHAR = re.compile(r"\s")
+_LETTER_CHAR = re.compile(rf"[{_LETTER}]")
+
+
+def _trailing_word(text: str, end: int) -> str | None:
+    """The abbreviation a break candidate sits directly behind.
+
+    The letters before a final "." that only whitespace follows, as
+    ``([LETTER]+)\\.\\s*\\Z`` would match on ``text[:end]``. Scanned backward
+    from ``end`` so each break costs the length of that word, not of the prefix.
+    """
+    dot = end
+    while dot > 0 and _WHITESPACE_CHAR.match(text, dot - 1):
+        dot -= 1
+    if dot == 0 or text[dot - 1] != ".":
+        return None
+    start = dot - 1
+    while start > 0 and _LETTER_CHAR.match(text, start - 1):
+        start -= 1
+    return None if start == dot - 1 else text[start:dot - 1]
 
 #: Words that name the letter after them as a letter: "a capital C", "a big M".
 #: Feedback on spelling and capitals says this all the time, and the letter then
@@ -1064,8 +1082,8 @@ def _sentence_starts(text: str) -> frozenset[int]:
     """
     out: set[int] = set()
     for match in _SENTENCE_BREAK.finditer(text):
-        preceding = _TRAILING_WORD.search(text[:match.end()])
-        if preceding and preceding.group(1).lower() in _TITLE_ABBREVIATIONS:
+        preceding = _trailing_word(text, match.end())
+        if preceding is not None and preceding.lower() in _TITLE_ABBREVIATIONS:
             continue
         out.add(match.end())
     return frozenset(out)

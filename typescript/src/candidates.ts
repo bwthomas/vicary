@@ -329,8 +329,23 @@ export const TITLE_ABBREVIATIONS: ReadonlySet<string> = new Set([
   "sgt", "capt", "lt", "col", "gen", "gov", "sen", "rep", "hon",
 ]);
 
-/** Matches the abbreviation a break candidate sits directly behind. */
-const TRAILING_WORD = rx(`([${LETTER}]+)\\.\\s*$`);
+const WHITESPACE_CHAR = rx(`\\s`);
+const LETTER_CHAR = new RegExp(`[${LETTER}]`);
+
+/**
+ * The abbreviation a break candidate sits directly behind: the letters before a
+ * final "." that only whitespace follows, as `([LETTER]+)\.\s*$` would match on
+ * `text.slice(0, end)`. Scanned backward from `end` so each break costs the
+ * length of that word, not of the whole prefix.
+ */
+function trailingWord(text: string, end: number): string | null {
+  let dot = end;
+  while (dot > 0 && WHITESPACE_CHAR.test(text[dot - 1]!)) dot -= 1;
+  if (dot === 0 || text[dot - 1] !== ".") return null;
+  let start = dot - 1;
+  while (start > 0 && LETTER_CHAR.test(text[start - 1]!)) start -= 1;
+  return start === dot - 1 ? null : text.slice(start, dot - 1);
+}
 
 /**
  * Words that name the letter after them as a letter: "a capital C", "a big M".
@@ -860,8 +875,8 @@ export function trim(
 export function sentenceStarts(text: string): Set<number> {
   const out = new Set<number>();
   const keep = (end: number): void => {
-    const preceding = TRAILING_WORD.exec(text.slice(0, end));
-    if (preceding && TITLE_ABBREVIATIONS.has(preceding[1]!.toLowerCase())) return;
+    const preceding = trailingWord(text, end);
+    if (preceding !== null && TITLE_ABBREVIATIONS.has(preceding.toLowerCase())) return;
     out.add(end);
   };
 
