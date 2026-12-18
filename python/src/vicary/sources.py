@@ -327,7 +327,8 @@ def check_source_rule(rule: str) -> str:
     return rule
 
 
-def _without_possessive(word: str) -> str:
+def without_possessive(word: str) -> str:
+    """``Homer's``, ``Homer’s`` or ``Achilles'`` without the possessive; case is the caller's."""
     return re.sub(r"['’]s?\Z", "", word)
 
 
@@ -369,7 +370,7 @@ class SourceAllowlist:
         for text in texts:
             for match in _RUN.finditer(text):
                 raw = match.group(0).split(" ")
-                words = [_without_possessive(word).lower() for word in raw]
+                words = [without_possessive(word.lower()) for word in raw]
                 first = 0
                 if _SENTENCE_START.search(text[max(0, match.start() - 8):match.start()]):
                     while first < len(words) and (
@@ -436,7 +437,7 @@ class DocumentSources:
 
     def keeps(self, name: str) -> bool:
         """Whether the sources vouch for ``name`` here."""
-        key = " ".join(_without_possessive(word) for word in name.lower().split())
+        key = " ".join(without_possessive(word) for word in name.lower().split())
         if key not in self._allowlist.terms:
             return False
         if self._allowlist.rule == RULE_EVERY:

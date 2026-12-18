@@ -90,6 +90,7 @@ from pathlib import Path
 
 from vicary import assets, config
 from vicary import lists as _lists
+from vicary.sources import without_possessive
 
 logger = logging.getLogger(__name__)
 
@@ -177,13 +178,6 @@ class GazetteerAssetMissing(RuntimeError):
     — and it would look like a tuning regression, not a packaging bug, for as
     long as it took somebody to notice. See feedback_silent_fallback_audit.
     """
-
-
-def _without_possessive(token: str) -> str:
-    """``homer's`` -> ``homer``; ``achilles'`` -> ``achilles``."""
-    if token.endswith("'s"):
-        return token[:-2]
-    return token.rstrip("'")
 
 
 def normalize(name: str) -> str:
@@ -438,7 +432,7 @@ class Gazetteer:
         if len(tokens) > 1 and key in self.title:
             return TITLE
         # "Homer's Odyssey": a literary owner's possession, with no first name after it.
-        owner = _without_possessive(tokens[0])
+        owner = without_possessive(tokens[0])
         if owner != tokens[0] and owner in self.literary and not any(
             t in self.given for t in tokens[1:]
         ):

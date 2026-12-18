@@ -253,6 +253,7 @@ module Vicary
       Set.new(types).freeze
     end
 
+    # "Homer's", "Homer’s" or "Achilles'" without the possessive; case is the caller's.
     def self.without_possessive(word)
       word.sub(/['’]s?\z/, "")
     end
@@ -321,7 +322,7 @@ module Vicary
       def read_run(match, text, lower, front, alone)
         start = match.begin(0)
         raw = match[0].split(" ")
-        words = raw.map { |word| Sources.without_possessive(word).downcase }
+        words = raw.map { |word| Sources.without_possessive(word.downcase) }
         first = 0
         if text[[0, start - 8].max...start].match?(SENTENCE_START)
           first += 1 while first < words.length &&

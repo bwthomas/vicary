@@ -39,7 +39,7 @@
  * travel with the constants.
  */
 
-import { DocumentSources, type SourceAllowlist } from "./sources.js";
+import { DocumentSources, type SourceAllowlist, withoutPossessive } from "./sources.js";
 import {
   load as loadLexicon,
   NEVER_CAPITALISED as NEVER_CAPITALISED_LIST,
@@ -2020,11 +2020,6 @@ export function checkLiteraryCueWindow(window: number | null): number | null {
   return window;
 }
 
-function withoutPossessiveS(word: string): string {
-  const lower = word.toLowerCase();
-  return lower.endsWith("'s") || lower.endsWith("\u2019s") ? lower.slice(0, -2) : lower;
-}
-
 /**
  * Which bare literary-tier names one document vouches for: the token also stands
  * inside a title or full name ("The Great Gatsby", "Jay Gatsby"), or a word from
@@ -2048,7 +2043,7 @@ export class LiteraryEvidence {
   }
 
   vouchesFor(name: string): boolean {
-    const key = withoutPossessiveS(name);
+    const key = withoutPossessive(name.toLowerCase());
     let answer = this.answers.get(key);
     if (answer === undefined) {
       answer = this.decide(key);
@@ -2063,7 +2058,7 @@ export class LiteraryEvidence {
     const words: (readonly [number, number])[] = [];
     for (const match of text.matchAll(/[A-Za-z][A-Za-z'\u2019]*/g)) {
       const word = match[0];
-      const key = withoutPossessiveS(word);
+      const key = withoutPossessive(word.toLowerCase());
       const at = this.mentions.get(key);
       if (at === undefined) this.mentions.set(key, [words.length]);
       else at.push(words.length);

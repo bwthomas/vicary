@@ -1486,14 +1486,19 @@ def build_primitives_document() -> dict[str, Any]:
     }
 
 
-def _list_section() -> dict[str, Any]:
-    from vicary import lists
+def _primitive_identity() -> Any:
     from vicary.local_classifier import StudentIdentity
-    from vicary.redaction import build_redactor_if_enabled
 
     who = PRIMITIVE_CATEGORY_IDENTITY
-    identity = StudentIdentity(first_name=who["first_name"], last_name=who["last_name"],
-                               school_name=who["school_name"])
+    return StudentIdentity(first_name=who["first_name"], last_name=who["last_name"],
+                           school_name=who["school_name"])
+
+
+def _list_section() -> dict[str, Any]:
+    from vicary import lists
+    from vicary.redaction import build_redactor_if_enabled
+
+    identity = _primitive_identity()
 
     def case(text: str, settings: dict[str, Any]) -> dict[str, Any]:
         redactor = build_redactor_if_enabled("guard-native", identity=identity,
@@ -1515,11 +1520,9 @@ def _list_section() -> dict[str, Any]:
 
 def _category_section() -> dict[str, Any]:
     from vicary import categories
-    from vicary.local_classifier import LocalNameClassifier, StudentIdentity
+    from vicary.local_classifier import LocalNameClassifier
 
-    who = PRIMITIVE_CATEGORY_IDENTITY
-    identity = StudentIdentity(first_name=who["first_name"], last_name=who["last_name"],
-                               school_name=who["school_name"])
+    identity = _primitive_identity()
 
     def case(text: str, settings: str, names: bool) -> dict[str, Any]:
         modes = categories.resolve(settings)

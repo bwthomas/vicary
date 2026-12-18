@@ -29,6 +29,7 @@
 
 import { loadGazetteer, type Gazetteer } from "./asset.js";
 import { active as activeLists } from "./listScope.js";
+import { withoutPossessive } from "./sources.js";
 
 /** Lookup verdicts. Strings rather than an enum so they survive a JSON round trip. */
 export const NOT_NOTABLE = "not_notable";
@@ -68,12 +69,6 @@ export type Notability =
  * here would read back as an empty set, and an empty KEEP tier redacts
  * everything it was built to protect while presenting as over-aggressive tuning.
  */
-/** `homer's` -> `homer`; `achilles'` -> `achilles`. */
-function withoutPossessive(token: string): string {
-  if (token.endsWith("'s")) return token.slice(0, -2);
-  return token.replace(/'+$/, "");
-}
-
 export const TIER_NAMES = [
   "full",
   "short",

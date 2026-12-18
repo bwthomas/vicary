@@ -158,13 +158,6 @@ module Vicary
       @normalize_cache = nil
     end
 
-    # `homer's` -> `homer`; `achilles'` -> `achilles`.
-    def self.without_possessive(token)
-      return token[0...-2] if token.end_with?("'s")
-
-      token.sub(/'+\z/, "")
-    end
-
     def self.normalize_uncached(name)
       folded = name.gsub(SMART_QUOTE_PATTERN) { |char| SMART_QUOTES.fetch(char, char) }
       folded = folded.unicode_normalize(:nfkd)
@@ -392,7 +385,7 @@ module Vicary
         # eval attribution and telemetry read.
         return TITLE if tokens.length > 1 && title.include?(key)
         # "Homer's Odyssey": a literary owner's possession, with no first name after it.
-        owner = Gazetteer.without_possessive(tokens[0])
+        owner = Sources.without_possessive(tokens[0])
         return LITERARY if owner != tokens[0] && literary.include?(owner) &&
                            tokens[1..].none? { |t| given.include?(t) }
 

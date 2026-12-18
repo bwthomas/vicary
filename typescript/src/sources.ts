@@ -346,8 +346,12 @@ export function checkSourceAssociations(
   return new Set(types);
 }
 
-function withoutPossessive(word: string): string {
-  return word.replace(/['’]s?$/, "");
+/** `Homer's`, `Homer’s` or `Achilles'` without the possessive; case is the caller's. */
+export function withoutPossessive(word: string): string {
+  // `/['’]s?$/` without a regex: this runs on every word of the literary-evidence read.
+  const end = word.endsWith("s") ? word.length - 1 : word.length;
+  const quote = word[end - 1];
+  return quote === "'" || quote === "’" ? word.slice(0, end - 1) : word;
 }
 
 /** The names one assignment's sources supply. Build it once and pass it as `sources`
@@ -401,7 +405,7 @@ export class SourceAllowlist {
     for (const text of texts) {
       for (const match of text.matchAll(RUN)) {
         const raw = match[0].split(" ");
-        const words = raw.map((word: string) => withoutPossessive(word).toLowerCase());
+        const words = raw.map((word: string) => withoutPossessive(word.toLowerCase()));
         let first = 0;
         if (SENTENCE_START.test(text.slice(Math.max(0, match.index - 8), match.index))) {
           while (

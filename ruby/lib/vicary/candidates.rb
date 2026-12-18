@@ -747,23 +747,18 @@ module Vicary
       end
 
       def vouches_for?(name)
-        key = without_possessive_s(name)
+        key = Sources.without_possessive(name.downcase)
         @answers.fetch(key) { @answers[key] = decide(key) }
       end
 
       private
-
-      def without_possessive_s(word)
-        lower = word.downcase
-        lower.end_with?("'s", "\u2019s") ? lower[0...-2] : lower
-      end
 
       def read
         # Blanked, not cut, so every offset still points into the writer's text.
         text = @text.gsub(NOT_A_LITERARY_CUE) { |phrase| " " * phrase.length }
         words = []
         text.scan(/[A-Za-z][A-Za-z'\u2019]*/) do |word|
-          @mentions[without_possessive_s(word)] << words.length
+          @mentions[Sources.without_possessive(word.downcase)] << words.length
           # "god" counts only in lower case, so "God" in a church narrative is no cue.
           @cues << words.length if word == "god" || LITERARY_CUES.include?(word.downcase)
           at = Regexp.last_match.begin(0)

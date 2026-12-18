@@ -91,7 +91,7 @@ from typing import NamedTuple
 
 from vicary import lexicon
 from vicary import lists as _lists
-from vicary.sources import DocumentSources, SourceAllowlist
+from vicary.sources import DocumentSources, SourceAllowlist, without_possessive
 
 #: Answers "is this a public figure, or otherwise topical?" ``True`` means keep.
 #: Injected rather than hardcoded so the inbound pass (recall-biased) and the
@@ -2508,10 +2508,6 @@ def check_literary_cue_window(window: int | None) -> int | None:
     return window
 
 
-def _without_possessive(word: str) -> str:
-    return word.lower().removesuffix("'s").removesuffix("’s")
-
-
 class LiteraryEvidence:
     """Which bare literary-tier names one document vouches for.
 
@@ -2541,7 +2537,7 @@ class LiteraryEvidence:
 
     def vouches_for(self, name: str) -> bool:
         """Whether a bare ``name`` should keep in this document."""
-        key = _without_possessive(name)
+        key = without_possessive(name.lower())
         if key not in self._answers:
             self._answers[key] = self._decide(key)
         return self._answers[key]
@@ -2553,7 +2549,7 @@ class LiteraryEvidence:
         for i, match in enumerate(_LITERARY_WORD.finditer(text)):
             word = match.group(0)
             words.append(match.span())
-            self._mentions.setdefault(_without_possessive(word), []).append(i)
+            self._mentions.setdefault(without_possessive(word.lower()), []).append(i)
             if word == "god" or word.lower() in _LITERARY_CUES:
                 self._cues.append(i)
         return words

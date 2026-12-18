@@ -1030,7 +1030,7 @@ def test_a_heading_capital_is_not_a_name() -> None:
 
     "Breeds I Like" is a literal heading in the Education Northwest horses paper,
     and "Like" reads as a deliberate mid-sentence capital to every earlier rule.
-    "like" is a stop word since BT-1697, so "Ride" carries the heading rule's witness.
+    "like" is a stop word, so "Ride" carries the heading rule's witness.
     """
     assert "Like" in _mask_lowercase(HEADING_DOC)
     doc = HEADING_DOC.replace("Breeds I Like", "Breeds I Ride")
