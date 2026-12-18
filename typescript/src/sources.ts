@@ -1,0 +1,578 @@
+/**
+ * Read an assignment's sources into an explicit list of names redaction should keep.
+ *
+ * A student asked to write about "The Story of Thor" will write "Thor", and nothing in
+ * the essay alone separates him from a classmate. The source does. Mirrors
+ * `python/src/vicary/sources.py`; `conformance/primitives.json` holds the shared cases.
+ */
+
+/** `strict` masks a listed name the essay ties to the writer, or that the sources only
+ * use as the front of a longer name. `every` keeps every listed name. */
+export type SourceRule = "strict" | "every";
+export const SOURCE_RULES: readonly SourceRule[] = ["strict", "every"];
+export const DEFAULT_SOURCE_RULE: SourceRule = "strict";
+
+// ---- Associations: more ways strict ties a source name to the writer ----------------
+// Every type is off by default. Each names a kind of tie a student has to someone they
+// write about, and fires when one of its terms stands near a source name, unless the
+// sources themselves use that term. Turn types on where a leak costs more than a lost name.
+
+/** `role`: a type fires on "my"/"our" before one of its terms ("my cousin Luke", "my
+ * coach called Luke"), and on the shared writer-action cues ("I lent my notes to Luke",
+ * "Luke told me"). `context`: it fires on one of its terms anywhere near the name
+ * ("Luke sat with us at lunch"). */
+export type AssociationCue = "role" | "context";
+export const ASSOCIATION_CUES: readonly AssociationCue[] = ["role", "context"];
+/** How near a term must stand: anywhere in the name's sentence, or a number of words. */
+export const PROXIMITY_SENTENCE = "sentence";
+const MAX_PROXIMITY = 50;
+
+export type AssociationType =
+  "familial" | "social" | "academic" | "professional" | "organizational" | "setting";
+export const ASSOCIATION_TYPES: readonly AssociationType[] = [
+  "familial", "social", "academic", "professional", "organizational", "setting",
+];
+export const DEFAULT_SOURCE_ASSOCIATIONS: readonly AssociationType[] = [];
+
+/** The settings key of the shared writer-action cues, read whenever a role type is on. */
+export const INTERACTION = "interaction";
+
+export const FAMILIAL_TERMS: readonly string[] = [
+  "mom", "mother", "mommy", "dad", "father", "daddy", "parent", "parents", "stepmom",
+  "stepmother", "stepdad", "stepfather", "stepbrother", "stepsister", "brother", "brothers",
+  "sister", "sisters", "sibling", "siblings", "twin", "cousin", "cousins", "aunt", "auntie",
+  "uncle", "niece", "nephew", "grandma", "grandmother", "granny", "nana", "grandpa",
+  "grandfather", "grandparent", "grandparents", "godmother", "godfather", "abuela",
+  "abuelo", "tia", "tio", "husband", "wife", "son", "daughter",
+];
+export const SOCIAL_TERMS: readonly string[] = [
+  "friend", "friends", "best friend", "bestie", "bff", "buddy", "pal", "neighbor",
+  "neighbour", "neighbors", "neighbours", "roommate", "bunkmate", "pen pal", "girlfriend",
+  "boyfriend", "crush", "ex",
+];
+export const ACADEMIC_TERMS: readonly string[] = [
+  "classmate", "classmates", "lab partner", "study partner", "partner", "deskmate",
+  "seatmate", "tutor", "teacher", "teachers", "principal", "counselor", "counsellor",
+  "librarian", "bus driver",
+];
+/** "work" is left out: "my work" in an essay is nearly always the essay itself. */
+export const PROFESSIONAL_TERMS: readonly string[] = [
+  "boss", "manager", "supervisor", "coworker", "coworkers", "colleague", "colleagues",
+  "employer", "customer", "client", "doctor", "dentist", "nurse", "therapist", "babysitter",
+  "nanny", "company", "job", "workplace", "office", "shift", "store", "business", "firm",
+  "agency", "internship", "intern", "mentor",
+];
+export const ORGANIZATIONAL_TERMS: readonly string[] = [
+  "teammate", "teammates", "coach", "captain", "team", "club", "band", "orchestra", "choir",
+  "squad", "crew", "league", "tournament", "practice", "rehearsal", "rehearsals", "concert",
+  "game", "games", "theater", "theatre", "drama", "church", "youth group", "pastor",
+  "priest", "rabbi", "imam", "temple", "synagogue", "mosque", "congregation", "scouts",
+  "troop", "scoutmaster", "camp", "gym", "ymca",
+];
+export const SETTING_TERMS: readonly string[] = [
+  "homeroom", "lunch", "recess", "cafeteria", "hallway", "playground", "locker", "backpack",
+  "bus", "library", "class", "period", "homework", "quiz", "quizzes", "test", "exam",
+  "midterm", "project", "notes", "markers", "calculator", "charger", "phone", "hoodie",
+  "hoodies", "sleepover", "birthday", "weekend", "summer", "mall", "movie", "movies",
+  "party", "house", "yard", "backyard", "porch", "bedroom", "dinner", "pizza",
+];
+/** "I ___ Luke": what the writer does with someone they know. "…" stands for up to four
+ * words ("I borrowed my old textbook from Luke"). */
+export const WRITER_ACTIONS: readonly string[] = [
+  "met", "saw", "asked", "told", "helped", "thanked", "called", "texted", "visited",
+  "invited", "hugged", "beat", "lent", "gave", "showed", "borrowed … from", "traded … with",
+  "argued with", "sat next to", "sat with", "sat beside", "went … with", "played … with",
+  "hung out with", "talked to", "talked with", "studied with", "worked with", "walked with",
+  "grew up with", "shared … with", "waved … to", "owe", "miss", "love", "hate", "trust",
+];
+/** "Luke ___ me": what someone the writer knows does to them. */
+export const ACTIONS_ON_WRITER: readonly string[] = [
+  "told", "asked", "helped", "showed", "gave", "lent", "texted", "called", "invited",
+  "taught", "reminded", "convinced", "bet", "owes", "owed", "let", "made", "sent", "bought",
+  "handed", "dared", "teased", "beat", "joined", "met", "hugged", "thanked", "saved",
+  "drove", "picked", "walked", "ignored", "bugs", "annoys", "understands", "understood",
+];
+
+/** One type's settings. */
+export interface AssociationSettings {
+  readonly terms: readonly string[];
+  readonly cue: AssociationCue;
+  readonly proximity: typeof PROXIMITY_SENTENCE | number;
+  readonly ignore: readonly string[];
+}
+/** The shared writer-action cues. */
+export interface InteractionSettings {
+  readonly writer_actions: readonly string[];
+  readonly actions_on_writer: readonly string[];
+}
+/** What a caller may replace, by type name or `interaction`; what it leaves out keeps its
+ * default. */
+export type SourceAssociationSettings =
+  & { readonly [type in AssociationType]?: Partial<AssociationSettings> }
+  & { readonly interaction?: Partial<InteractionSettings> };
+
+const withDefaults = (
+  terms: readonly string[], cue: AssociationCue,
+): AssociationSettings => ({ terms, cue, proximity: PROXIMITY_SENTENCE, ignore: [] });
+
+/** Each type's settings: `terms`, `cue`, `proximity` and `ignore`. */
+export const DEFAULT_ASSOCIATION_SETTINGS: Readonly<Record<AssociationType, AssociationSettings>> = {
+  familial: withDefaults(FAMILIAL_TERMS, "role"),
+  social: withDefaults(SOCIAL_TERMS, "role"),
+  academic: withDefaults(ACADEMIC_TERMS, "role"),
+  professional: withDefaults(PROFESSIONAL_TERMS, "role"),
+  organizational: withDefaults(ORGANIZATIONAL_TERMS, "context"),
+  setting: withDefaults(SETTING_TERMS, "context"),
+};
+export const DEFAULT_INTERACTION: InteractionSettings = {
+  writer_actions: WRITER_ACTIONS,
+  actions_on_writer: ACTIONS_ON_WRITER,
+};
+
+const LETTER = "A-Za-zÀ-ÿ";
+const WORD = `[A-Z][${LETTER}]*(?:['’\\-][${LETTER}]+)*`;
+const RUN = new RegExp(`${WORD}(?: ${WORD}){0,4}`, "g");
+const LOWER_WORD = new RegExp(`(?<![${LETTER}])[a-z][a-z'’\\-]*(?![${LETTER}])`, "g");
+/** Text that ends this way leaves the next capital to grammar, not to a name. */
+const SENTENCE_START = /(?:^|[.!?:\n])[ "“‘'([]*$/;
+/** Words that never begin or end a name, however they are capitalised. */
+export const FUNCTION_WORDS: ReadonlySet<string> = new Set(
+  ("the a an and or but of in on at to for from by with as it he she they we i you " +
+    "his her their this that these those when where what who why how if then so not " +
+    "no is was are were be do does did after before while since because during " +
+    "despite although however one two my our your its there here all some many most"
+  ).split(" "),
+);
+const WITH_WRITER_BEFORE = /(?<![a-z])(?:me|i) and $/;
+const WITH_WRITER_AFTER = /^ and (?:i|me)(?![a-z])/;
+/** "I live in Akron", "my family moved to Akron", "we're from Akron". */
+const WRITERS_HOME = new RegExp(
+  "(?<![a-z])(?:i|we|my|our)(?![a-z])[^.!?\\n]{0,40}(?:(?<![a-z])(?:" +
+    "(?:live|lives|lived|living|born|raised|grew up|moved|moving|stay|stayed)" +
+    " (?:in|to|near|from|around)" +
+    "|(?:am|are|is|was|were|come|comes|came) from" +
+    "|hometown(?: of| is|,)?)|'(?:m|re) from) $",
+);
+const CONTEXT = 90;
+// Spelled out rather than \s / \w so the three ports read the same characters.
+const S = "[ \\t\\r\\n\\f\\v]";
+const W = "[a-z0-9_]";
+const spaced = (words: string): string => words.trim().split(/ +/).join(`${S}+`);
+/** One entry of WRITER_ACTIONS as a pattern; "…" allows up to four words. */
+const phrase = (words: string): string =>
+  words.split("…").map(spaced).join(`${S}+(?:${W}+${S}+){0,4}`);
+
+/**
+ * One entry of a list, as its cue reads it: lower-case words separated by single
+ * spaces; only `writer_actions` takes "…" between two of them.
+ */
+const PHRASE_ENTRY = /^[a-z0-9_]+(?: [a-z0-9_]+)*$/;
+const ACTION_ENTRY = /^[a-z0-9_]+(?: (?:… )?[a-z0-9_]+)*$/;
+const SETTING_KEYS = ["terms", "cue", "proximity", "ignore"] as const;
+const INTERACTION_KEYS = Object.keys(DEFAULT_INTERACTION) as (keyof InteractionSettings)[];
+
+function entriesOf(
+  where: string, entries: unknown, shape: RegExp, empty: boolean,
+): readonly string[] {
+  if (!Array.isArray(entries)) {
+    throw new TypeError(`${where} must be a list of words, not ${entries === null ? "null" : typeof entries}`);
+  }
+  const bad = entries.filter((entry) => typeof entry !== "string" || !shape.test(entry));
+  if (bad.length > 0 || !(entries.length > 0 || empty)) {
+    throw new RangeError(
+      `${where} must be a ${empty ? "" : "non-empty "}list matching ${shape.source}, got ${JSON.stringify(bad.length > 0 ? bad : entries)}`,
+    );
+  }
+  return [...entries];
+}
+
+const isMapping = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === "object" && !Array.isArray(value);
+
+/** Each type's settings and the interaction cues, with `settings`' keys in place. */
+export function checkAssociationSettings(
+  settings: SourceAssociationSettings | undefined,
+): { types: Record<AssociationType, AssociationSettings>; interaction: InteractionSettings } {
+  const types = { ...DEFAULT_ASSOCIATION_SETTINGS } as Record<AssociationType, AssociationSettings>;
+  let interaction: InteractionSettings = DEFAULT_INTERACTION;
+  if (settings === undefined) return { types, interaction };
+  if (!isMapping(settings)) {
+    throw new TypeError("sourceAssociationSettings must map type names to settings");
+  }
+  const unknown = Object.keys(settings)
+    .filter((key) => !ASSOCIATION_TYPES.includes(key as AssociationType) && key !== INTERACTION)
+    .sort();
+  if (unknown.length > 0) {
+    throw new RangeError(
+      `sourceAssociationSettings keys must be drawn from ${JSON.stringify([...ASSOCIATION_TYPES, INTERACTION])}, got ${JSON.stringify(unknown)}`,
+    );
+  }
+  for (const [name, given] of Object.entries(settings)) {
+    const where = `sourceAssociationSettings["${name}"]`;
+    if (!isMapping(given)) throw new TypeError(`${where} must be a mapping`);
+    const keys: readonly string[] = name === INTERACTION ? INTERACTION_KEYS : SETTING_KEYS;
+    const extra = Object.keys(given).filter((key) => !keys.includes(key)).sort();
+    if (extra.length > 0) {
+      throw new RangeError(`${where} keys must be drawn from ${JSON.stringify(keys)}, got ${JSON.stringify(extra)}`);
+    }
+    if (name === INTERACTION) {
+      const chosen: Record<string, readonly string[]> = { ...interaction };
+      for (const [key, entries] of Object.entries(given)) {
+        const shape = key === "writer_actions" ? ACTION_ENTRY : PHRASE_ENTRY;
+        chosen[key] = entriesOf(`${where}["${key}"]`, entries, shape, false);
+      }
+      interaction = chosen as unknown as InteractionSettings;
+      continue;
+    }
+    const chosen: Record<string, unknown> = { ...types[name as AssociationType] };
+    for (const [key, value] of Object.entries(given)) {
+      if (key === "terms" || key === "ignore") {
+        chosen[key] = entriesOf(`${where}["${key}"]`, value, PHRASE_ENTRY, key === "ignore");
+      } else if (key === "cue") {
+        if (!ASSOCIATION_CUES.includes(value as AssociationCue)) {
+          throw new RangeError(`${where}["cue"] must be one of ${JSON.stringify(ASSOCIATION_CUES)}, got ${JSON.stringify(value)}`);
+        }
+        chosen[key] = value;
+      } else {
+        if (value !== PROXIMITY_SENTENCE && !(
+          typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= MAX_PROXIMITY
+        )) {
+          throw new RangeError(
+            `${where}["proximity"] must be "${PROXIMITY_SENTENCE}" or a whole number of words from 1 to ${MAX_PROXIMITY}, got ${JSON.stringify(value)}`,
+          );
+        }
+        chosen[key] = value;
+      }
+    }
+    types[name as AssociationType] = chosen as unknown as AssociationSettings;
+  }
+  return { types, interaction };
+}
+
+/** Longest first, so "best friend" is tried before "friend". */
+const alternation = (terms: readonly string[]): string =>
+  [...terms].sort((a, b) => b.length - a.length).map(spaced).join("|");
+/** Python's `(?i:...)` for a literal: each ASCII letter as a two-letter class. */
+const anyCase = (text: string): string => text.replace(/[a-z]/gi, (c) => `[${c.toLowerCase()}${c.toUpperCase()}]`);
+
+/** One type's settings, compiled. */
+class Association {
+  readonly cue: AssociationCue;
+  readonly proximity: typeof PROXIMITY_SENTENCE | number;
+  readonly ignore: readonly (readonly string[])[];
+  /** The term is group 1 of the match. */
+  readonly near: RegExp;
+  /** "my cousin Luke", "Luke, my coach": a term right beside the name fires whatever the
+   * sources say. Role cue only. */
+  readonly before?: RegExp;
+  readonly after?: RegExp;
+  /** In a source, "his friend Don" or "Don, her coach": a companion the source names
+   * (group 1 or 2), not an owner ("his aunt Katie's farm"). Role cue only. */
+  readonly companion?: RegExp;
+
+  constructor(settings: AssociationSettings) {
+    this.cue = settings.cue;
+    this.proximity = settings.proximity;
+    this.ignore = settings.ignore.map((entry) => entry.split(" "));
+    const terms = alternation(settings.terms);
+    if (this.cue === "role") {
+      this.near = new RegExp(
+        `(?<![a-z])(?:my|our)${S}+(?:${W}+${S}+){0,2}(${terms})(?![a-z])`, "g",
+      );
+      this.before = new RegExp(
+        `(?<![a-z])(?:my|our)${S}+(?:${W}+${S}+){0,2}(?:${terms})` +
+          `${S}*,?${S}*(?:named${S}+)?$`,
+      );
+      this.after = new RegExp(
+        `^${S}*(?:,${S}*)?(?:who${S}+is${S}+|was${S}+)?(?:my|our)${S}+` +
+          `(?:${W}+${S}+){0,2}(?:${terms})(?![a-z])`,
+      );
+      const ciTerms = [...settings.terms].sort((a, b) => b.length - a.length)
+        .map((term) => term.trim().split(/ +/).map(anyCase).join(`${S}+`)).join("|");
+      const role = `(?:[a-zA-Z0-9_]+${S}+){0,2}(?:${ciTerms})`;
+      const possessive = `${anyCase("his")}|${anyCase("her")}`;
+      this.companion = new RegExp(
+        `(?<![a-zA-Z])(?:${possessive}|${anyCase("their")}|${anyCase("my")}|${anyCase("our")})` +
+          `${S}+${role}(?![a-zA-Z])${S}*,?${S}*([A-Z][a-z]+)(?![a-zA-Z'’])` +
+          `|(?<![a-zA-Z])([A-Z][a-z]+),?${S}+(?:${possessive}|${anyCase("their")})${S}+${role}(?![a-zA-Z])`,
+        "g",
+      );
+    } else {
+      this.near = new RegExp(`(?<![a-z])(${terms})(?![a-z])`, "g");
+    }
+  }
+}
+
+/** The shared writer-action cues, read whenever a role type is on. */
+class InteractionPatterns {
+  readonly writerActs: RegExp;
+  readonly actsOnWriter: RegExp;
+
+  constructor(words: InteractionSettings) {
+    this.writerActs = new RegExp(
+      `(?<![a-z])(?:i|we)${S}+(?:${W}+${S}+){0,3}?` +
+        `(?:${words.writer_actions.map(phrase).join("|")})${S}+(?:${W}+${S}+){0,4}$`,
+    );
+    this.actsOnWriter = new RegExp(
+      `^[^a-z0-9_]*(?:${W}+${S}+){0,2}?(?:${words.actions_on_writer.map(spaced).join("|")})` +
+        `${S}+(?:me|us)(?![a-z])`,
+    );
+  }
+}
+
+const SENTENCE_END = /[.!?\n]/g;
+const SOURCE_SENTENCE = /(?<=[.!?])[ \t\r\n\f\v]+/;
+/** Not evidence that an essay sentence retells a source one. */
+const PRONOUNS: ReadonlySet<string> = new Set(
+  "i me my mine you your he him his she her hers we us our they them their it its up s".split(" "),
+);
+
+/** The types as a set, if each is one of ASSOCIATION_TYPES and the rule uses them. */
+export function checkSourceAssociations(
+  types: readonly AssociationType[], rule: SourceRule = "strict",
+): ReadonlySet<AssociationType> {
+  if (!Array.isArray(types)) {
+    throw new TypeError("sourceAssociations must be a list of type names, not one string");
+  }
+  const unknown = types.filter((type) => !ASSOCIATION_TYPES.includes(type));
+  if (unknown.length > 0) {
+    throw new RangeError(
+      `sourceAssociations must be drawn from ${JSON.stringify(ASSOCIATION_TYPES)}, got ${JSON.stringify(unknown)}`,
+    );
+  }
+  if (types.length > 0 && rule !== "strict") {
+    throw new RangeError('sourceAssociations only apply to sourceRule "strict"');
+  }
+  return new Set(types);
+}
+
+function withoutPossessive(word: string): string {
+  return word.replace(/['’]s?$/, "");
+}
+
+/** The names one assignment's sources supply. Build it once and pass it as `sources`
+ * for every essay on the assignment. */
+export class SourceAllowlist {
+  /** The explicit list, lower-cased. It holds nothing a student wrote. */
+  readonly terms: ReadonlySet<string>;
+  /** The terms the sources only use as the front of a longer name. */
+  readonly frontOnly: ReadonlySet<string>;
+  /** Which of ASSOCIATION_TYPES are on. */
+  readonly associations: ReadonlySet<AssociationType>;
+  /** Every type's settings, DEFAULT_ASSOCIATION_SETTINGS unless replaced. */
+  readonly settings: Readonly<Record<AssociationType, AssociationSettings>>;
+  /** The shared writer-action cues, DEFAULT_INTERACTION unless replaced. */
+  readonly interaction: InteractionSettings;
+  /** Every word the sources use, lower-cased; a term whose last word is here never fires. */
+  readonly vocabulary: ReadonlySet<string>;
+  /** One-word interaction verbs: "our sister told" is a role, "our sister planet" is not. @internal */
+  readonly verbs: ReadonlySet<string>;
+  /** A companion's first name -> the words of the source sentences naming them. @internal */
+  readonly companions: ReadonlyMap<string, ReadonlySet<string>>;
+  /** @internal */
+  readonly compiled: readonly Association[];
+  /** @internal */
+  readonly interactionPatterns: InteractionPatterns | undefined;
+
+  constructor(
+    sources: readonly string[],
+    readonly rule: SourceRule = DEFAULT_SOURCE_RULE,
+    associations: readonly AssociationType[] = DEFAULT_SOURCE_ASSOCIATIONS,
+    associationSettings?: SourceAssociationSettings,
+  ) {
+    if (!SOURCE_RULES.includes(rule)) {
+      throw new RangeError(`sourceRule must be "strict" or "every", got ${JSON.stringify(rule)}`);
+    }
+    if (!Array.isArray(sources)) {
+      throw new TypeError("sources must be a list of texts, not one string");
+    }
+    this.associations = checkSourceAssociations(associations, rule);
+    const { types, interaction } = checkAssociationSettings(associationSettings);
+    this.settings = types;
+    this.interaction = interaction;
+    this.compiled = [...this.associations].sort().map((name) => new Association(types[name]));
+    this.interactionPatterns = this.compiled.some((type) => type.cue === "role")
+      ? new InteractionPatterns(interaction) : undefined;
+    const terms = new Set<string>();
+    const front = new Set<string>();
+    const alone = new Set<string>();
+    const texts = sources.filter(Boolean);
+    const lower = new Set(texts.flatMap((text) => text.match(LOWER_WORD) ?? []));
+    for (const text of texts) {
+      for (const match of text.matchAll(RUN)) {
+        const raw = match[0].split(" ");
+        const words = raw.map((word: string) => withoutPossessive(word).toLowerCase());
+        let first = 0;
+        if (SENTENCE_START.test(text.slice(Math.max(0, match.index - 8), match.index))) {
+          while (
+            first < words.length &&
+            (FUNCTION_WORDS.has(words[first]!) || lower.has(words[first]!))
+          ) first += 1;
+        }
+        for (let i = first; i < words.length; i += 1) {
+          const word = words[i]!;
+          if (i + 1 < words.length && raw[i]!.toLowerCase() === word) front.add(word);
+          else alone.add(word);
+          for (let j = i + 1; j <= words.length; j += 1) {
+            if (FUNCTION_WORDS.has(word) || FUNCTION_WORDS.has(words[j - 1]!)) continue;
+            if (j === i + 1 && (word.length < 2 || lower.has(word))) continue;
+            terms.add(words.slice(i, j).join(" "));
+          }
+        }
+      }
+    }
+    this.terms = terms;
+    this.frontOnly = new Set([...front].filter((word) => !alone.has(word) && terms.has(word)));
+    this.vocabulary = this.associations.size > 0
+      ? new Set(texts.flatMap((text) => text.match(new RegExp(`[${LETTER}]+`, "g")) ?? [])
+        .map((word) => word.toLowerCase()))
+      : new Set();
+    this.verbs = new Set(
+      Object.values(interaction).flatMap((actions: readonly string[]) => actions)
+        .filter((action) => !action.includes(" ")),
+    );
+    this.companions = this.findCompanions(texts);
+  }
+
+  private findCompanions(texts: readonly string[]): ReadonlyMap<string, ReadonlySet<string>> {
+    // Every role type's terms, on or off: who the sources call a companion is a fact about them.
+    if (this.interactionPatterns === undefined) return new Map();
+    const roles = Object.values(this.settings)
+      .filter((settings) => settings.cue === "role")
+      .map((settings) => new Association(settings).companion!);
+    const names = new Set(texts.flatMap((text) => roles.flatMap((role) =>
+      [...text.matchAll(role)].map((match) => (match[1] ?? match[2]!).toLowerCase()))));
+    const echoes = new Map<string, Set<string>>([...names].map((name) => [name, new Set<string>()]));
+    for (const text of texts) {
+      for (const sentence of text.split(SOURCE_SENTENCE)) {
+        const words = new Set(
+          (sentence.match(new RegExp(`[${LETTER}]+`, "g")) ?? []).map((word) => word.toLowerCase()),
+        );
+        for (const name of names) {
+          if (!words.has(name)) continue;
+          for (const word of words) {
+            if (!FUNCTION_WORDS.has(word) && !PRONOUNS.has(word) && word !== name) echoes.get(name)!.add(word);
+          }
+        }
+      }
+    }
+    return echoes;
+  }
+}
+
+/** Which of an allowlist's names to keep in one essay, each answered once for the whole
+ * essay: under `strict`, one "my friend Daniel" masks every "Daniel" in it. */
+export class DocumentSources {
+  private readonly answers = new Map<string, boolean>();
+
+  constructor(
+    private readonly allowlist: SourceAllowlist,
+    private readonly text: string,
+    private readonly knows: (text: string, start: number, end: number) => boolean,
+  ) {}
+
+  keeps(name: string): boolean {
+    const key = name.toLowerCase().split(/\s+/).filter(Boolean).map(withoutPossessive).join(" ");
+    if (!this.allowlist.terms.has(key)) return false;
+    if (this.allowlist.rule === "every") return true;
+    let answer = this.answers.get(key);
+    if (answer === undefined) {
+      answer = !this.allowlist.frontOnly.has(key) && !this.isTiedToTheWriter(key);
+      this.answers.set(key, answer);
+    }
+    return answer;
+  }
+
+  private isTiedToTheWriter(key: string): boolean {
+    // A key holds only letters, spaces, apostrophes and hyphens, so nothing to escape.
+    const mention = new RegExp(`(?<![${LETTER}])${key}(?![${LETTER}])`, "gi");
+    for (const match of this.text.matchAll(mention)) {
+      const start = match.index;
+      const end = start + match[0].length;
+      const before = this.text
+        .slice(Math.max(0, start - CONTEXT), start).toLowerCase().replaceAll("’", "'");
+      const after = this.text.slice(end, end + CONTEXT).toLowerCase();
+      if (
+        WITH_WRITER_BEFORE.test(before) || WITH_WRITER_AFTER.test(after) ||
+        WRITERS_HOME.test(before) || this.knows(this.text, start, end)
+      ) return true;
+      if (this.isAssociated(start, end, before, after)) return true;
+    }
+    return false;
+  }
+
+  /** Whether an association type on for this allowlist ties `start..end` to the writer. */
+  private isAssociated(start: number, end: number, before: string, after: string): boolean {
+    const { interactionPatterns, compiled, vocabulary, companions } = this.allowlist;
+    let sentence: { text: string; head: number } | undefined;
+    if (interactionPatterns !== undefined) {
+      if (interactionPatterns.writerActs.test(before.slice(-70))) return true;
+      if (interactionPatterns.actsOnWriter.test(after)) {
+        // "Don asked me" retells the source when Don is a companion it names and the
+        // sentence shares a word with the source's sentences on him.
+        const echo = companions.get(this.text.slice(start, end).split(/\s+/)[0]!.toLowerCase());
+        if (echo === undefined) return true;
+        sentence = this.sentence(start, end);
+        if (![...(sentence.text.match(new RegExp(`[${LETTER}]+`, "g")) ?? [])].some((w) => echo.has(w))) {
+          return true;
+        }
+      }
+    }
+    // A full name ("Jim Garvin") is the source's; only a cue beside it ties it to the writer.
+    const fullName = this.text.slice(start, end).trim().includes(" ");
+    for (const association of compiled) {
+      if (association.cue === "role") {
+        if (association.before!.test(before)) return true;
+        const role = association.after!.exec(after);
+        // "Venus, our sister planet": a source word after the term makes it a description.
+        if (role && !this.describes(after.slice(role[0].length))) return true;
+      }
+      if (fullName) continue;
+      sentence ??= this.sentence(start, end);
+      const span = association.proximity === PROXIMITY_SENTENCE
+        ? sentence.text : this.window(sentence, start, end, association.proximity as number);
+      for (const match of span.matchAll(association.near)) {
+        // "my best friend" with "best friend" ignored: the filler words took "best", so
+        // an ignored phrase is checked against the match's tail.
+        const words = match[0].split(/[ \t\r\n\f\v]+/);
+        const ignored = association.ignore.some((entry) => {
+          const tail = words.slice(-entry.length);
+          return tail.length === entry.length && tail.every((word, i) => word === entry[i]);
+        });
+        if (!vocabulary.has(words.at(-1)!) && !ignored) return true;
+      }
+    }
+    return false;
+  }
+
+  /** Whether `rest` opens with a source content word, not a function word or verb. */
+  private describes(rest: string): boolean {
+    const match = new RegExp(`^${S}+([a-z]+)`).exec(rest);
+    if (match === null) return false;
+    const word = match[1]!;
+    const { vocabulary, verbs } = this.allowlist;
+    return vocabulary.has(word) && !(FUNCTION_WORDS.has(word) || verbs.has(word));
+  }
+
+  /** The lower-cased sentence holding `start..end`, and where it begins. */
+  private sentence(start: number, end: number): { text: string; head: number } {
+    const head = Math.max(...[".", "!", "?", "\n"].map((mark) =>
+      start > 0 ? this.text.lastIndexOf(mark, start - 1) : -1)) + 1;
+    SENTENCE_END.lastIndex = end;
+    const tail = SENTENCE_END.exec(this.text);
+    SENTENCE_END.lastIndex = 0;
+    return { text: this.text.slice(head, tail ? tail.index + 1 : this.text.length).toLowerCase(), head };
+  }
+
+  /** Up to `words` words either side of `start..end`, inside its sentence. */
+  private window(
+    sentence: { text: string; head: number }, start: number, end: number, words: number,
+  ): string {
+    const split = (text: string): string[] => text.split(/\s+/).filter(Boolean);
+    const left = split(sentence.text.slice(0, start - sentence.head));
+    const right = split(sentence.text.slice(end - sentence.head));
+    return (words < left.length ? left.slice(left.length - words) : left).join(" ") + " " +
+      sentence.text.slice(start - sentence.head, end - sentence.head) + " " +
+      right.slice(0, words).join(" ");
+  }
+}

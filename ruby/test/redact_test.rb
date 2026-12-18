@@ -276,6 +276,53 @@ class RedactTest < Minitest::Test
     assert_equal Vicary.redact(joined, IDENTITY), masked.join(Vicary::BATCH_SEPARATOR)
   end
 
+  def test_the_assignments_sources_keep_their_names_unless_the_essay_ties_one_to_the_writer
+    sources = ["The Story of Thor tells how Thor lost his hammer."]
+    essay = "Thor carried a hammer. Yesterday Thor and I walked home."
+    refute_includes Vicary.redact("Thor carried a hammer.", IDENTITY), "Thor"
+    assert_includes Vicary.redact("Thor carried a hammer.", IDENTITY, sources: sources), "Thor"
+    refute_includes Vicary.redact(essay, IDENTITY, sources: sources), "Thor"
+    assert_includes Vicary.redact(essay, IDENTITY, sources: sources, source_rule: "every"), "Thor"
+    built = Vicary::Sources::Allowlist.new(sources, "every")
+    assert_equal Vicary.redact(essay, IDENTITY, sources: sources, source_rule: "every"),
+                 Vicary.redact(essay, IDENTITY, sources: built)
+    assert_raises(ArgumentError) { Vicary.redact(essay, IDENTITY, sources: sources, source_rule: "loose") }
+  end
+
+  def test_the_source_associations_are_off_by_default_and_refuse_what_they_cannot_read
+    sources = ["The Story of Thor tells how Thor lost his hammer."]
+    lent = "I lent my calculator to Thor before the test."
+    assert_includes Vicary.redact(lent, IDENTITY, sources: sources), "Thor"
+    refute_includes Vicary.redact(lent, IDENTITY, sources: sources, source_associations: ["social"]), "Thor"
+    refute_includes Vicary.redact(lent, IDENTITY, sources: sources, source_associations: ["setting"]), "Thor"
+    assert_includes Vicary.redact("Thor lost his hammer again.", IDENTITY, sources: sources, source_associations: ["setting"]), "Thor"
+    ["relationship", "school_life", "loose"].each do |name|
+      assert_raises(ArgumentError) { Vicary.redact(lent, IDENTITY, sources: sources, source_associations: [name]) }
+    end
+    assert_raises(ArgumentError) { Vicary.redact(lent, IDENTITY, sources: sources, source_associations: "social") }
+    assert_raises(ArgumentError) do
+      Vicary.redact(lent, IDENTITY, sources: sources, source_rule: "every", source_associations: ["social"])
+    end
+    sidekick = "My sidekick Thor came."
+    assert_includes Vicary.redact(sidekick, IDENTITY, sources: sources, source_associations: ["social"]), "Thor"
+    refute_includes Vicary.redact(sidekick, IDENTITY, sources: sources, source_associations: ["social"],
+                                            source_association_settings: { social: { terms: ["sidekick"] } }), "Thor"
+    far = "Thor fought the giants far from the lunch."
+    kwargs = { sources: sources, source_associations: ["setting"] }
+    assert_includes Vicary.redact(far, IDENTITY, **kwargs, source_association_settings: { setting: { proximity: 2 } }), "Thor"
+    refute_includes Vicary.redact(far, IDENTITY, **kwargs, source_association_settings: { setting: { proximity: 7 } }), "Thor"
+    [["social"], { relationship: { terms: ["pal"] } }, { social: ["pal"] }, { social: { words: ["pal"] } },
+     { social: { terms: "pal" } }, { social: { terms: ["Pal"] } }, { social: { terms: [] } },
+     { social: { terms: ["aa … bb"] } }, { social: { cue: "nearby" } }, { setting: { proximity: 0 } },
+     { setting: { proximity: 51 } }, { setting: { proximity: true } }, { setting: { proximity: "paragraph" } },
+     { setting: { ignore: ["Lunch"] } }, { interaction: { actions_on_writer: ["aa … bb"] } },
+     { interaction: { relation_words: ["pal"] } }].each do |settings|
+      assert_raises(ArgumentError, settings.inspect) do
+        Vicary.redact(sidekick, IDENTITY, sources: sources, source_association_settings: settings)
+      end
+    end
+  end
+
   def test_the_caller_sets_how_near_a_genre_word_must_be
     text = "We read a novel in class last week and then Thor and I walked home."
     refute_includes Vicary.redact(text, IDENTITY), "Thor"

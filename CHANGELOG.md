@@ -2,6 +2,42 @@
 
 ## Unreleased
 
+### Names from the assignment's sources are kept
+
+Redaction can now read the texts the assignment gave the student and keep the names they use (option `sources`). The default rule, `strict`, still masks a listed name the essay ties to the writer ("my friend Thor", "Thor and I", "I live in Akron") or that the sources only use as the front of a longer name. `every` keeps them all. `SourceAllowlist(...).terms` is the explicit list.
+
+Measured on 700 ASAP 2.0 essays read with their own sources, cue window 4:
+
+| | masks per essay | characters masked (30 in the source) | classmate leaked, same name as a source person | classmate leaked, other name | p95 |
+|---|---|---|---|---|---|
+| no sources | 6.17 | 17 | 29 / 700 | 5 / 700 | 8.40 ms |
+| `every` | 1.56 | 0 | 699 / 700 | 4 / 700 | 8.29 ms |
+| `strict` | 1.62 | 0 | 197 / 700 | 4 / 700 | 8.71 ms |
+
+The same-name column is a forced worst case: every essay had a classmate given a source person's first name. In real essays it is rare: of 1,711 real mentions of source names across the ASAP 2.0 prompts, none was a classmate sharing the name (the closest were Cowboy-prompt essays written as Luke, "my aunt Katie's farm"), which puts it under about 0.7% of essays.
+
+- **New option**, `source_associations` in Python and Ruby and `sourceAssociations` in TypeScript: six association types that make `strict` mask more listed names the essay ties to the writer, all off by default. Four are `role` types, which fire on *my*/*our* before one of their terms anywhere in the name's sentence and on the shared writer-action cues ("I lent my calculator to Thor", "Thor helped me"): `familial` ("My uncle and Thor went fishing"), `social` ("My best friend thinks Thor is funny"), `academic` ("My lab partner Thor was late") and `professional` ("I told my manager about Thor"). Two are `context` types, which fire on one of their terms near the name: `organizational` (teams, clubs, faith groups, scouts: "Thor joined the chess club") and `setting` (everyday school and home words: "Thor sat with me at lunch"). No type fires on a term the sources themselves use. An unknown type, a single string, or any type with rule `every` raises.
+- **New option**, `source_association_settings` in Python and Ruby and `sourceAssociationSettings` in TypeScript: replaces any type's `terms`, `cue` (`role` or `context`), `proximity` (`"sentence"` or 1–50 words) or `ignore` phrases, and under the key `interaction` the shared `writer_actions` and `actions_on_writer` cues; whatever it leaves out keeps its default. An unknown type or setting, one string, an empty `terms` list, a proximity outside 1–50 or an entry that is not lower-case words raises.
+- The defaults are named constants in each port's sources file (`DEFAULT_SOURCE_RULE`, `DEFAULT_SOURCE_ASSOCIATIONS`, `DEFAULT_ASSOCIATION_SETTINGS`, one `<TYPE>_TERMS` list per type, `WRITER_ACTIONS`, `ACTIONS_ON_WRITER`), and `conformance/primitives.json` pins them so the three ports cannot drift.
+
+Measured with the types on, same 700 essays with 89 classmate sentences the word lists were not drawn from; the sentence rule was picked among six variants on this same set, so the gain is measured on the tuning set (so `strict` leaks 221 here against 197 above). "Source names masked" counts real source names newly masked out of 828 real (essay, name) pairs; "literary masked" counts how many of 45 character and author names in literary-analysis essays were masked:
+
+| `source_associations` | classmate leaked, same name | source names masked | literary masked | masks per essay | p95 |
+|---|---|---|---|---|---|
+| none (default) | 221 / 700 | 0 | 15 / 45 | 1.61 | 7.23 ms |
+| `familial` | 172 / 700 | 0 | 15 / 45 | 1.62 | 8.89 ms |
+| `social` | 183 / 700 | 0 | 15 / 45 | 1.62 | 7.67 ms |
+| `academic` | 179 / 700 | 0 | 15 / 45 | 1.62 | 6.09 ms |
+| `professional` | 183 / 700 | 0 | 15 / 45 | 1.62 | 7.11 ms |
+| `organizational` | 201 / 700 | 0 | 18 / 45 | 1.62 | 6.35 ms |
+| `setting` | 167 / 700 | 0 | 15 / 45 | 1.78 | 5.96 ms |
+| the four role types | 168 / 700 | 0 | 15 / 45 | 1.62 | 5.95 ms |
+| all six | 121 / 700 | 0 | 18 / 45 | 1.79 | 5.97 ms |
+
+p95 is one run per arm; the 6–9 ms spread is run-to-run noise. `setting` costs the most masks, chiefly a source name such as Venus in an essay that mentions a test or class.
+
+- **No source name is lost to a role or interaction cue.** Three readings keep a source person the essay retells: a relation word followed by a description from the sources keeps ("Venus our sister planet"); a full name ("Jim Garvin") answers only a cue right beside it; and a person the sources tie to someone else ("his friend Don") keeps when they act on the writer in a sentence that shares a content word with the sources' sentences about them ("Don asked me to go"). "I showed Don", a possessive ("Katie's") and an unrelated sentence still mask. On the 700 essays this takes the source names masked from 5 to 0 with all six types on, leaks unchanged (121 test, 81 dev, 324 on a held-out three-seed set).
+
 ### A classmate named for a god or a hero is masked again
 
 0.3.2 kept a single literary-tier name on the bare name, so "Yesterday Krishna and I walked home" leaked Krishna, and with it Lakshmi, Rama, Sita, Min, Juno, Thor, Apollo and about 60 more of 138 probed figure names (0.3.1 leaked 6). A bare literary name now keeps only when the document vouches for it.

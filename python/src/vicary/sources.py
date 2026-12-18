@@ -1,0 +1,538 @@
+"""Read an assignment's sources into an explicit list of names redaction should keep.
+
+A student asked to write about "The Story of Thor" will write "Thor", and nothing in
+the essay alone separates him from a classmate. The source does. The list holds every
+capitalised name the sources use, and :class:`DocumentSources` decides, for one essay,
+which of those names to honour.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Iterable, Mapping
+from typing import cast
+
+#: Keep a listed name unless the essay ties it to the writer, or the sources only
+#: ever use it as the front of a longer name.
+RULE_STRICT = "strict"
+#: Keep every listed name, whoever the essay says it is.
+RULE_EVERY = "every"
+SOURCE_RULES = (RULE_STRICT, RULE_EVERY)
+DEFAULT_SOURCE_RULE = RULE_STRICT
+
+# ---- Associations: more ways strict ties a source name to the writer -------------
+# Every type is off by default. Each names a kind of tie a student has to someone they
+# write about, and fires when one of its terms stands near a source name, unless the
+# sources themselves use that term. Turn types on where a leak costs more than a lost name.
+
+#: A type fires on "my"/"our" before one of its terms ("my cousin Luke", "my coach
+#: called Luke"), and on the shared writer-action cues ("I lent my notes to Luke",
+#: "Luke told me").
+CUE_ROLE = "role"
+#: A type fires on one of its terms anywhere near the name ("Luke sat with us at lunch").
+CUE_CONTEXT = "context"
+ASSOCIATION_CUES = (CUE_ROLE, CUE_CONTEXT)
+#: How near a term must stand: anywhere in the name's sentence, or a number of words.
+PROXIMITY_SENTENCE = "sentence"
+_MAX_PROXIMITY = 50
+
+FAMILIAL = "familial"
+SOCIAL = "social"
+ACADEMIC = "academic"
+PROFESSIONAL = "professional"
+ORGANIZATIONAL = "organizational"
+SETTING = "setting"
+ASSOCIATION_TYPES = (FAMILIAL, SOCIAL, ACADEMIC, PROFESSIONAL, ORGANIZATIONAL, SETTING)
+DEFAULT_SOURCE_ASSOCIATIONS: frozenset[str] = frozenset()
+
+#: The word lists of the shared writer-action cues, read whenever a role type is on.
+INTERACTION = "interaction"
+
+FAMILIAL_TERMS = (
+    "mom", "mother", "mommy", "dad", "father", "daddy", "parent", "parents", "stepmom",
+    "stepmother", "stepdad", "stepfather", "stepbrother", "stepsister", "brother",
+    "brothers", "sister", "sisters", "sibling", "siblings", "twin", "cousin", "cousins",
+    "aunt", "auntie", "uncle", "niece", "nephew", "grandma", "grandmother", "granny",
+    "nana", "grandpa", "grandfather", "grandparent", "grandparents", "godmother",
+    "godfather", "abuela", "abuelo", "tia", "tio", "husband", "wife", "son", "daughter",
+)
+SOCIAL_TERMS = (
+    "friend", "friends", "best friend", "bestie", "bff", "buddy", "pal", "neighbor",
+    "neighbour", "neighbors", "neighbours", "roommate", "bunkmate", "pen pal",
+    "girlfriend", "boyfriend", "crush", "ex",
+)
+ACADEMIC_TERMS = (
+    "classmate", "classmates", "lab partner", "study partner", "partner", "deskmate",
+    "seatmate", "tutor", "teacher", "teachers", "principal", "counselor", "counsellor",
+    "librarian", "bus driver",
+)
+#: "work" is left out: "my work" in an essay is nearly always the essay itself.
+PROFESSIONAL_TERMS = (
+    "boss", "manager", "supervisor", "coworker", "coworkers", "colleague", "colleagues",
+    "employer", "customer", "client", "doctor", "dentist", "nurse", "therapist",
+    "babysitter", "nanny", "company", "job", "workplace", "office", "shift", "store",
+    "business", "firm", "agency", "internship", "intern", "mentor",
+)
+ORGANIZATIONAL_TERMS = (
+    "teammate", "teammates", "coach", "captain", "team", "club", "band", "orchestra",
+    "choir", "squad", "crew", "league", "tournament", "practice", "rehearsal",
+    "rehearsals", "concert", "game", "games", "theater", "theatre", "drama", "church",
+    "youth group", "pastor", "priest", "rabbi", "imam", "temple", "synagogue", "mosque",
+    "congregation", "scouts", "troop", "scoutmaster", "camp", "gym", "ymca",
+)
+SETTING_TERMS = (
+    "homeroom", "lunch", "recess", "cafeteria", "hallway", "playground", "locker",
+    "backpack", "bus", "library", "class", "period", "homework", "quiz", "quizzes",
+    "test", "exam", "midterm", "project", "notes", "markers", "calculator", "charger",
+    "phone", "hoodie", "hoodies", "sleepover", "birthday", "weekend", "summer", "mall",
+    "movie", "movies", "party", "house", "yard", "backyard", "porch", "bedroom",
+    "dinner", "pizza",
+)
+#: "I ___ Luke": what the writer does with someone they know. "…" stands for up to
+#: four words ("I borrowed my old textbook from Luke").
+WRITER_ACTIONS = (
+    "met", "saw", "asked", "told", "helped", "thanked", "called", "texted", "visited",
+    "invited", "hugged", "beat", "lent", "gave", "showed", "borrowed … from",
+    "traded … with", "argued with", "sat next to", "sat with", "sat beside",
+    "went … with", "played … with", "hung out with", "talked to", "talked with",
+    "studied with", "worked with", "walked with", "grew up with", "shared … with",
+    "waved … to", "owe", "miss", "love", "hate", "trust",
+)
+#: "Luke ___ me": what someone the writer knows does to them.
+ACTIONS_ON_WRITER = (
+    "told", "asked", "helped", "showed", "gave", "lent", "texted", "called", "invited",
+    "taught", "reminded", "convinced", "bet", "owes", "owed", "let", "made", "sent",
+    "bought", "handed", "dared", "teased", "beat", "joined", "met", "hugged",
+    "thanked", "saved", "drove", "picked", "walked", "ignored", "bugs", "annoys",
+    "understands", "understood",
+)
+
+#: Each type's settings: ``terms``, ``cue``, ``proximity`` and ``ignore``.
+DEFAULT_ASSOCIATION_SETTINGS: dict[str, dict] = {
+    FAMILIAL: {"terms": FAMILIAL_TERMS, "cue": CUE_ROLE},
+    SOCIAL: {"terms": SOCIAL_TERMS, "cue": CUE_ROLE},
+    ACADEMIC: {"terms": ACADEMIC_TERMS, "cue": CUE_ROLE},
+    PROFESSIONAL: {"terms": PROFESSIONAL_TERMS, "cue": CUE_ROLE},
+    ORGANIZATIONAL: {"terms": ORGANIZATIONAL_TERMS, "cue": CUE_CONTEXT},
+    SETTING: {"terms": SETTING_TERMS, "cue": CUE_CONTEXT},
+}
+for _settings in DEFAULT_ASSOCIATION_SETTINGS.values():
+    _settings.update(proximity=PROXIMITY_SENTENCE, ignore=())
+DEFAULT_INTERACTION = {"writer_actions": WRITER_ACTIONS, "actions_on_writer": ACTIONS_ON_WRITER}
+
+_LETTER = "A-Za-zÀ-ÿ"
+_WORD = rf"[A-Z][{_LETTER}]*(?:['’\-][{_LETTER}]+)*"
+_RUN = re.compile(rf"{_WORD}(?: {_WORD}){{0,4}}")
+_LOWER_WORD = re.compile(rf"(?<![{_LETTER}])[a-z][a-z'’\-]*(?![{_LETTER}])")
+#: Text that ends this way leaves the next capital to grammar, not to a name.
+_SENTENCE_START = re.compile(r"(?:^|[.!?:\n])[ \"“‘'(\[]*\Z")
+#: Words that never begin or end a name, however they are capitalised.
+FUNCTION_WORDS = frozenset(
+    "the a an and or but of in on at to for from by with as it he she they we i you "
+    "his her their this that these those when where what who why how if then so not "
+    "no is was are were be do does did after before while since because during "
+    "despite although however one two my our your its there here all some many most"
+    .split()
+)
+#: "me and Daniel", "Daniel and I".
+_WITH_WRITER_BEFORE = re.compile(r"(?<![a-z])(?:me|i) and \Z")
+_WITH_WRITER_AFTER = re.compile(r" and (?:i|me)(?![a-z])")
+#: "I live in Akron", "my family moved to Akron", "we're from Akron".
+_WRITERS_HOME = re.compile(
+    r"(?<![a-z])(?:i|we|my|our)(?![a-z])[^.!?\n]{0,40}(?:(?<![a-z])(?:"
+    r"(?:live|lives|lived|living|born|raised|grew up|moved|moving|stay|stayed)"
+    r" (?:in|to|near|from|around)"
+    r"|(?:am|are|is|was|were|come|comes|came) from"
+    r"|hometown(?: of| is|,)?)|'(?:m|re) from) \Z"
+)
+_CONTEXT = 90
+
+
+#: Spelled out rather than ``\\s``/``\\w`` so the three ports read the same characters.
+_S = r"[ \t\r\n\f\v]"
+_W = r"[a-z0-9_]"
+
+
+def _phrase(words: str) -> str:
+    """One entry of :data:`WRITER_ACTIONS` as a pattern; "…" allows up to four words."""
+    gap = rf"{_S}+(?:{_W}+{_S}+){{0,4}}"
+    return gap.join(f"{_S}+".join(part.split()) for part in words.split("…"))
+
+
+#: One entry of a list, as its cue reads it: lower-case words separated by single
+#: spaces; only ``writer_actions`` takes "…" between two of them.
+_PHRASE = re.compile(r"[a-z0-9_]+(?: [a-z0-9_]+)*\Z")
+_ACTION = re.compile(r"[a-z0-9_]+(?: (?:… )?[a-z0-9_]+)*\Z")
+_SETTING_KEYS = ("terms", "cue", "proximity", "ignore")
+
+
+def _entries(
+    where: str, entries: object, shape: re.Pattern[str], *, empty: bool
+) -> tuple[str, ...]:
+    if isinstance(entries, str) or not isinstance(entries, Iterable):
+        raise TypeError(f"{where} must be a list of words, not {type(entries).__name__}")
+    entries = tuple(entries)
+    bad = [entry for entry in entries if not isinstance(entry, str) or not shape.match(entry)]
+    if bad or not (entries or empty):
+        raise ValueError(
+            f"{where} must be a {'' if empty else 'non-empty '}list matching "
+            f"{shape.pattern!r}, got {bad or entries}"
+        )
+    return entries
+
+
+def check_association_settings(
+    settings: Mapping[str, Mapping[str, object]] | None,
+) -> tuple[dict[str, dict], dict[str, tuple[str, ...]]]:
+    """Each type's settings and the interaction cues, with ``settings``' keys in place.
+
+    ``settings`` maps a type of :data:`ASSOCIATION_TYPES` to any of ``terms``, ``cue``,
+    ``proximity`` and ``ignore``, or :data:`INTERACTION` to ``writer_actions`` and
+    ``actions_on_writer``; whatever it leaves out keeps its default.
+    """
+    types = {name: dict(value) for name, value in DEFAULT_ASSOCIATION_SETTINGS.items()}
+    interaction = dict(DEFAULT_INTERACTION)
+    if settings is None:
+        return types, interaction
+    if not isinstance(settings, Mapping):
+        raise TypeError("source_association_settings must map type names to settings")
+    unknown = sorted(set(settings) - set(ASSOCIATION_TYPES) - {INTERACTION})
+    if unknown:
+        raise ValueError(
+            f"source_association_settings keys must be drawn from "
+            f"{ASSOCIATION_TYPES + (INTERACTION,)}, got {unknown}"
+        )
+    for name, given in settings.items():
+        if not isinstance(given, Mapping):
+            raise TypeError(f"source_association_settings[{name!r}] must be a mapping")
+        keys = tuple(DEFAULT_INTERACTION) if name == INTERACTION else _SETTING_KEYS
+        extra = sorted(set(given) - set(keys))
+        if extra:
+            raise ValueError(
+                f"source_association_settings[{name!r}] keys must be drawn from {keys}, got {extra}"
+            )
+        where = f"source_association_settings[{name!r}]"
+        if name == INTERACTION:
+            for key, entries in given.items():
+                shape = _ACTION if key == "writer_actions" else _PHRASE
+                interaction[key] = _entries(f"{where}[{key!r}]", entries, shape, empty=False)
+            continue
+        chosen = types[name]
+        for key, value in given.items():
+            if key in ("terms", "ignore"):
+                chosen[key] = _entries(f"{where}[{key!r}]", value, _PHRASE, empty=key == "ignore")
+            elif key == "cue":
+                if value not in ASSOCIATION_CUES:
+                    raise ValueError(
+                        f"{where}['cue'] must be one of {ASSOCIATION_CUES}, got {value!r}"
+                    )
+                chosen[key] = value
+            elif value != PROXIMITY_SENTENCE and not (
+                type(value) is int and 1 <= value <= _MAX_PROXIMITY
+            ):
+                raise ValueError(
+                    f"{where}['proximity'] must be {PROXIMITY_SENTENCE!r} or a whole number "
+                    f"of words from 1 to {_MAX_PROXIMITY}, got {value!r}"
+                )
+            else:
+                chosen[key] = value
+    return types, interaction
+
+
+def _alternation(terms: Iterable[str]) -> str:
+    """Longest first, so "best friend" is tried before "friend"."""
+    return "|".join(f"{_S}+".join(term.split()) for term in sorted(terms, key=len, reverse=True))
+
+
+class _Association:
+    """One type's settings, compiled."""
+
+    def __init__(self, settings: Mapping[str, object]) -> None:
+        # check_association_settings has already validated every value's shape.
+        self.cue = cast(str, settings["cue"])
+        self.proximity = cast("str | int", settings["proximity"])
+        self.ignore = frozenset(cast("tuple[str, ...]", settings["ignore"]))
+        terms = _alternation(cast("tuple[str, ...]", settings["terms"]))
+        #: The term is group 1.
+        if self.cue == CUE_ROLE:
+            self.near = re.compile(
+                rf"(?<![a-z])(?:my|our){_S}+(?:{_W}+{_S}+){{0,2}}({terms})(?![a-z])"
+            )
+            #: "my cousin Luke", "Luke, my coach": a term right beside the name
+            #: fires whatever the sources say.
+            self.before = re.compile(
+                rf"(?<![a-z])(?:my|our){_S}+(?:{_W}+{_S}+){{0,2}}(?:{terms})"
+                rf"{_S}*,?{_S}*(?:named{_S}+)?\Z"
+            )
+            self.after = re.compile(
+                rf"\A{_S}*(?:,{_S}*)?(?:who{_S}+is{_S}+|was{_S}+)?(?:my|our){_S}+"
+                rf"(?:{_W}+{_S}+){{0,2}}(?:{terms})(?![a-z])"
+            )
+            #: In a source, "his friend Don" or "Don, her coach": a companion the
+            #: source names (group 1 or 2), not an owner ("his aunt Katie's farm").
+            role = rf"(?:{_W}+{_S}+){{0,2}}(?:{terms})"
+            self.companion = re.compile(
+                rf"(?<![a-zA-Z])(?i:his|her|their|my|our){_S}+(?i:{role})(?![a-z]){_S}*,?{_S}*"
+                rf"([A-Z][a-z]+)(?![a-zA-Z'’])"
+                rf"|(?<![a-zA-Z])([A-Z][a-z]+),?{_S}+(?i:his|her|their){_S}+(?i:{role})(?![a-z])"
+            )
+        else:
+            self.near = re.compile(rf"(?<![a-z])({terms})(?![a-z])")
+
+
+class _InteractionPatterns:
+    """The shared writer-action cues, read whenever a role type is on."""
+
+    def __init__(self, words: Mapping[str, tuple[str, ...]]) -> None:
+        self.writer_acts = re.compile(
+            rf"(?<![a-z])(?:i|we){_S}+(?:{_W}+{_S}+){{0,3}}?(?:"
+            + "|".join(_phrase(action) for action in words["writer_actions"])
+            + rf"){_S}+(?:{_W}+{_S}+){{0,4}}\Z"
+        )
+        self.acts_on_writer = re.compile(
+            rf"\A[^a-z0-9_]*(?:{_W}+{_S}+){{0,2}}?(?:"
+            + "|".join(f"{_S}+".join(word.split()) for word in words["actions_on_writer"])
+            + rf"){_S}+(?:me|us)(?![a-z])"
+        )
+
+
+_SENTENCE_END = re.compile(r"[.!?\n]")
+_SOURCE_SENTENCE = re.compile(r"(?<=[.!?])[ \t\r\n\f\v]+")
+#: Not evidence that an essay sentence retells a source one.
+_PRONOUNS = frozenset(
+    "i me my mine you your he him his she her hers we us our they them their it its up s"
+    .split()
+)
+
+
+def check_source_associations(types: Iterable[str], rule: str = RULE_STRICT) -> frozenset[str]:
+    """``types`` as a set, if each is one of :data:`ASSOCIATION_TYPES` and ``rule`` uses them."""
+    if isinstance(types, str):
+        raise TypeError("source_associations must be a list of type names, not one string")
+    chosen = frozenset(types)
+    unknown = sorted(chosen - set(ASSOCIATION_TYPES))
+    if unknown:
+        raise ValueError(
+            f"source_associations must be drawn from {ASSOCIATION_TYPES}, got {unknown}"
+        )
+    if chosen and rule != RULE_STRICT:
+        raise ValueError(f"source_associations only apply to source_rule {RULE_STRICT!r}")
+    return chosen
+
+
+def check_source_rule(rule: str) -> str:
+    """``rule`` if it is one of :data:`SOURCE_RULES`."""
+    if rule not in SOURCE_RULES:
+        raise ValueError(f"source_rule must be one of {SOURCE_RULES}, got {rule!r}")
+    return rule
+
+
+def _without_possessive(word: str) -> str:
+    return re.sub(r"['’]s?\Z", "", word)
+
+
+class SourceAllowlist:
+    """The names one assignment's sources supply.
+
+    ``terms`` is the explicit list, lower-cased, so a host can log or review it: it is
+    the assignment's vocabulary and holds nothing a student wrote. ``front_only`` is
+    the part of it the sources never use alone ("Daniel" where they write "Daniel
+    Boone" and then "Boone"), which :data:`RULE_STRICT` does not honour.
+    """
+
+    def __init__(
+        self,
+        sources: Iterable[str],
+        rule: str = DEFAULT_SOURCE_RULE,
+        associations: Iterable[str] = DEFAULT_SOURCE_ASSOCIATIONS,
+        association_settings: Mapping[str, Mapping[str, object]] | None = None,
+    ) -> None:
+        if isinstance(sources, str):
+            raise TypeError("sources must be a list of texts, not one string")
+        self.rule = check_source_rule(rule)
+        #: Which of :data:`ASSOCIATION_TYPES` are on.
+        self.associations = check_source_associations(associations, self.rule)
+        #: Every type's settings and the interaction cues, defaults unless replaced.
+        self.settings, self.interaction = check_association_settings(association_settings)
+        self._types = {
+            name: _Association(self.settings[name]) for name in sorted(self.associations)
+        }
+        self._interaction = (
+            _InteractionPatterns(self.interaction)
+            if any(t.cue == CUE_ROLE for t in self._types.values()) else None
+        )
+        terms: set[str] = set()
+        front: set[str] = set()
+        alone: set[str] = set()
+        texts = [text for text in sources if text]
+        lower = {word for text in texts for word in _LOWER_WORD.findall(text)}
+        for text in texts:
+            for match in _RUN.finditer(text):
+                raw = match.group(0).split(" ")
+                words = [_without_possessive(word).lower() for word in raw]
+                first = 0
+                if _SENTENCE_START.search(text[max(0, match.start() - 8):match.start()]):
+                    while first < len(words) and (
+                        words[first] in FUNCTION_WORDS or words[first] in lower
+                    ):
+                        first += 1
+                for i in range(first, len(words)):
+                    if i + 1 < len(words) and raw[i].lower() == words[i]:
+                        front.add(words[i])
+                    else:
+                        alone.add(words[i])
+                    for j in range(i + 1, len(words) + 1):
+                        if words[i] in FUNCTION_WORDS or words[j - 1] in FUNCTION_WORDS:
+                            continue
+                        if j == i + 1 and (len(words[i]) < 2 or words[i] in lower):
+                            continue
+                        terms.add(" ".join(words[i:j]))
+        self.terms = frozenset(terms)
+        self.front_only = frozenset((front - alone) & terms)
+        #: Every word the sources use, lower-cased; a term whose last word is here never fires.
+        self.vocabulary = frozenset(
+            word.lower() for text in texts for word in re.findall(rf"[{_LETTER}]+", text)
+        ) if self.associations else frozenset()
+        #: One-word interaction verbs: "our sister told" is a role, "our sister planet" is not.
+        self._verbs = frozenset(
+            action for actions in self.interaction.values() for action in actions
+            if " " not in action
+        )
+        #: A companion's first name -> the words of the source sentences naming them.
+        self._companions = self._find_companions(texts)
+
+    def _find_companions(self, texts: list[str]) -> dict[str, frozenset[str]]:
+        # Every role type's terms, on or off: who the sources call a companion is a fact about them.
+        if self._interaction is None:
+            return {}
+        roles = [
+            (self._types.get(name) or _Association(settings)).companion
+            for name, settings in self.settings.items() if settings["cue"] == CUE_ROLE
+        ]
+        names = {
+            (match.group(1) or match.group(2)).lower()
+            for text in texts for role in roles for match in role.finditer(text)
+        }
+        echoes: dict[str, set[str]] = {name: set() for name in names}
+        for text in texts:
+            for sentence in _SOURCE_SENTENCE.split(text):
+                words = {word.lower() for word in re.findall(rf"[{_LETTER}]+", sentence)}
+                for name in names & words:
+                    echoes[name] |= words - FUNCTION_WORDS - _PRONOUNS - {name}
+        return {name: frozenset(words) for name, words in echoes.items()}
+
+
+class DocumentSources:
+    """Which of an allowlist's names to keep in one essay.
+
+    A name is answered once for the whole essay. Under :data:`RULE_STRICT`, one
+    "my friend Daniel" is enough to mask every "Daniel" in it.
+    """
+
+    def __init__(self, allowlist: SourceAllowlist, text: str) -> None:
+        self._allowlist = allowlist
+        self._text = text
+        self._answers: dict[str, bool] = {}
+
+    def keeps(self, name: str) -> bool:
+        """Whether the sources vouch for ``name`` here."""
+        key = " ".join(_without_possessive(word) for word in name.lower().split())
+        if key not in self._allowlist.terms:
+            return False
+        if self._allowlist.rule == RULE_EVERY:
+            return True
+        if key not in self._answers:
+            self._answers[key] = (
+                key not in self._allowlist.front_only
+                and not self._is_tied_to_the_writer(key)
+            )
+        return self._answers[key]
+
+    def _is_tied_to_the_writer(self, key: str) -> bool:
+        from vicary.name_candidates import names_someone_the_writer_knows
+
+        mention = re.compile(
+            rf"(?<![{_LETTER}]){re.escape(key)}(?![{_LETTER}])", re.IGNORECASE
+        )
+        for match in mention.finditer(self._text):
+            start, end = match.span()
+            before = self._text[max(0, start - _CONTEXT):start].lower().replace("’", "'")
+            after = self._text[end:end + _CONTEXT].lower()
+            if (_WITH_WRITER_BEFORE.search(before) or _WITH_WRITER_AFTER.match(after)
+                    or _WRITERS_HOME.search(before)
+                    or names_someone_the_writer_knows(self._text, start, end)):
+                return True
+            if self._is_associated(start, end, before, after):
+                return True
+        return False
+
+    def _is_associated(self, start: int, end: int, before: str, after: str) -> bool:
+        """Whether an association type on for this allowlist ties ``start:end`` to the writer."""
+        allowlist = self._allowlist
+        sentence = None
+        interaction = allowlist._interaction
+        if interaction is not None:
+            if interaction.writer_acts.search(before[-70:]):
+                return True
+            if interaction.acts_on_writer.match(after):
+                # "Don asked me" retells the source when Don is a companion it names
+                # and the sentence shares a word with the source's sentences on him.
+                echo = allowlist._companions.get(self._text[start:end].split()[0].lower())
+                if echo is None:
+                    return True
+                sentence = self._sentence(start, end)
+                if not echo & set(re.findall(rf"[{_LETTER}]+", sentence[0])):
+                    return True
+        # A full name ("Jim Garvin") is the source's; only a cue beside it ties it to the writer.
+        full_name = " " in self._text[start:end].strip()
+        for association in allowlist._types.values():
+            if association.cue == CUE_ROLE:
+                if association.before.search(before):
+                    return True
+                role = association.after.match(after)
+                # "Venus, our sister planet": a source word after the term makes it a description.
+                if role and not self._describes(after[role.end():]):
+                    return True
+            if full_name:
+                continue
+            if sentence is None:
+                sentence = self._sentence(start, end)
+            proximity = association.proximity
+            span = sentence[0] if isinstance(proximity, str) else self._window(
+                sentence, start, end, proximity
+            )
+            for match in association.near.finditer(span):
+                # "my best friend" with "best friend" ignored: the filler words took
+                # "best", so an ignored phrase is checked against the match's tail.
+                words = match.group(0).split()
+                if words[-1] not in allowlist.vocabulary and not any(
+                    words[-len(phrase.split()):] == phrase.split() for phrase in association.ignore
+                ):
+                    return True
+        return False
+
+    def _describes(self, rest: str) -> bool:
+        """Whether ``rest`` opens with a source content word, not a function word or verb."""
+        match = re.match(rf"{_S}+([a-z]+)", rest)
+        if match is None:
+            return False
+        word = match.group(1)
+        allowlist = self._allowlist
+        return word in allowlist.vocabulary and not (
+            word in FUNCTION_WORDS or word in allowlist._verbs
+        )
+
+    def _sentence(self, start: int, end: int) -> tuple[str, int]:
+        """The lower-cased sentence holding ``start:end``, and where it begins."""
+        head = max(self._text.rfind(mark, 0, start) for mark in ".!?\n") + 1
+        tail = _SENTENCE_END.search(self._text, end)
+        return self._text[head:tail.end() if tail else len(self._text)].lower(), head
+
+    @staticmethod
+    def _window(sentence: tuple[str, int], start: int, end: int, words: int) -> str:
+        """Up to ``words`` words either side of ``start:end``, inside its sentence."""
+        text, head = sentence
+        left = text[:start - head].split()
+        right = text[end - head:].split()
+        return " ".join(left[len(left) - words:] if words < len(left) else left) + " " + \
+            text[start - head:end - head] + " " + " ".join(right[:words])

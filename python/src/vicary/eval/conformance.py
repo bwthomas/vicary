@@ -53,6 +53,19 @@ from pathlib import Path
 from typing import Any
 
 from vicary.eval import fixture as fx
+from vicary.sources import (
+    ASSOCIATION_CUES,
+    ASSOCIATION_TYPES,
+    DEFAULT_ASSOCIATION_SETTINGS,
+    DEFAULT_INTERACTION,
+    DEFAULT_SOURCE_ASSOCIATIONS,
+    DEFAULT_SOURCE_RULE,
+    FUNCTION_WORDS,
+    PROXIMITY_SENTENCE,
+    SOURCE_RULES,
+    DocumentSources,
+    SourceAllowlist,
+)
 
 #: Schema version of the emitted document. Bumped when a *reader* would have to
 #: change; a port refuses an unknown major rather than guessing, exactly as
@@ -712,6 +725,181 @@ PRIMITIVE_LITERARY_QUESTIONS: tuple[tuple[str, str, int | None], ...] = (
     ("The myth is old.", "Thor", 4),
     ("", "Thor", 4),
 )
+#: Sources the allowlist cases below read. "Daniel" is only ever the front of a longer
+#: name, "Boone" also stands alone, "hope" is an ordinary word, "Ra" is two letters.
+PRIMITIVE_SOURCES: tuple[str, ...] = (
+    "Thor’s hammer was made by dwarves in a house. The giants feared Thor, and Ra never "
+    "met him.",
+    "Daniel Boone walked to Kentucky. Boone had hope. Hope is free. Zoë O'Brien "
+    "wrote the poem.\nAkron, Ohio makes tires, and Akron is on the Cuyahoga River.",
+    # A companion ("his mentor Don"), an owner ("godmother Katie’s farm"), a planet
+    # and a full name, for the association cases that keep a source's own people.
+    "His mentor Don Reist invited him to go to Europe. Luke and Don signed up. "
+    "Her godmother Katie’s farm had cattle. Venus is a sister planet. Jim Garvin studied it.",
+)
+
+def _source_question(row: tuple) -> tuple:
+    """A :data:`PRIMITIVE_SOURCE_QUESTIONS` row with its associations and settings filled in."""
+    text, name, rule, *rest = row
+    return text, name, rule, rest[0] if rest else (), rest[1] if len(rest) > 1 else {}
+
+
+#: ``(essay, name, rule)``, then optionally ``associations``, then optionally ``settings``.
+_ROLE = ("familial", "social", "academic", "professional")
+
+PRIMITIVE_SOURCE_QUESTIONS: tuple[tuple, ...] = (
+    ("Thor is brave.", "Thor", "strict"),
+    ("Thor's brave.", "Thor's", "strict"),
+    ("i like thor", "thor", "strict"),
+    ("Ra is the sun.", "Ra", "strict"),
+    ("Loki is sly.", "Loki", "strict"),
+    ("Loki is sly.", "Loki", "every"),
+    ("Hope is free.", "Hope", "every"),
+    ("Daniel was brave.", "Daniel", "strict"),
+    ("Daniel was brave.", "Daniel", "every"),
+    ("Daniel Boone was brave.", "Daniel Boone", "strict"),
+    ("Boone was brave.", "Boone", "strict"),
+    ("Zoë O'Brien wrote it.", "Zoë O'Brien", "strict"),
+    ("Thor is brave. My friend Thor left.", "Thor", "strict"),
+    ("Thor is brave. My friend Thor left.", "Thor", "every"),
+    ("Thor and I walked home.", "Thor", "strict"),
+    ("Thor and icicles.", "Thor", "strict"),
+    ("Me and Thor walked home.", "Thor", "strict"),
+    ("Some and Thor walked home.", "Thor", "strict"),
+    ("Akron makes tires.", "Akron", "strict"),
+    ("I live in Akron.", "Akron", "strict"),
+    ("My family moved to Akron.", "Akron", "strict"),
+    ("We’re from Akron.", "Akron", "strict"),
+    ("People live in Akron.", "Akron", "strict"),
+    ("I read it. People live in Akron.", "Akron", "strict"),
+    # The associations: each case once without the type and once with it.
+    ("I lent my calculator to Thor.", "Thor", "strict"),
+    ("I lent my calculator to Thor.", "Thor", "strict", _ROLE),
+    ("I borrowed my old notes from Thor.", "Thor", "strict", _ROLE),
+    ("Thor told me a joke.", "Thor", "strict"),
+    ("Thor told me a joke.", "Thor", "strict", _ROLE),
+    ("Thor, my lab partner, left.", "Thor", "strict", _ROLE),
+    ("My older brother, Thor, left.", "Thor", "strict", _ROLE),
+    ("I read about Thor.", "Thor", "strict", _ROLE),
+    ("Thor told the giants.", "Thor", "strict", _ROLE),
+    ("Thor sat at lunch.", "Thor", "strict"),
+    ("Thor sat at lunch.", "Thor", "strict", ("setting",)),
+    ("Thor sat at lunch.", "Thor", "strict", _ROLE),
+    ("Thor fought the giants.", "Thor", "strict", ("setting",)),
+    ("Thor’s house was big.", "Thor", "strict", ("setting",)),
+    ("Thor fought. We ate lunch.", "Thor", "strict", ("setting",)),
+    ("Thor told me at lunch.", "Thor", "strict", _ROLE + ("setting",)),
+    # The school-life sentence starts after the previous one ends.
+    ("We ate lunch. Thor fought.", "Thor", "strict", ("setting",)),
+    # A relation term right beside the name fires even when the sources use the term
+    # ("mentor" is in the third source), where only the sentence-wide cue would not.
+    ("My mentor Thor came.", "Thor", "strict"),
+    ("My mentor Thor came.", "Thor", "strict", _ROLE),
+    ("Thor, my mentor, left.", "Thor", "strict"),
+    ("Thor, my mentor, left.", "Thor", "strict", _ROLE),
+    ("My mentor saw that Thor came.", "Thor", "strict", _ROLE),
+    # A companion the source names acts on the writer in a retelling when the sentence
+    # shares a word with the source's sentences about them; not otherwise.
+    ("I was excited when Don asked me to go with him.", "Don", "strict", _ROLE),
+    # The source's "mentor" is professional; the companion holds with only familial on.
+    ("I was excited when Don asked me to go with him.", "Don", "strict", ("familial",)),
+    ("Don called me about the math homework.", "Don", "strict", _ROLE),
+    ("I showed Don my outline.", "Don", "strict", _ROLE),
+    # An owner ("godmother Katie’s farm") is not a companion.
+    ("Katie asked me to go to the farm.", "Katie", "strict", _ROLE),
+    # A source word after the relation term makes it a description, not a relation.
+    ("We are exploring Venus our sister planet.", "Venus", "strict"),
+    ("We are exploring Venus our sister planet.", "Venus", "strict", _ROLE),
+    ("We are exploring Venus our sister now.", "Venus", "strict", _ROLE),
+    ("We are exploring Venus our sister, who glows.", "Venus", "strict", _ROLE),
+    # A full name answers only to the cues beside it, not to a relation in its sentence.
+    ("My friend says it is fake, from Jim Garvin.", "Jim Garvin", "strict", _ROLE),
+    ("Jim Garvin asked me.", "Jim Garvin", "strict", _ROLE),
+    ("My friend says Don is wrong.", "Don", "strict", _ROLE),
+    # "named", and a relation after the name with "was".
+    ("My friend named Thor came.", "Thor", "strict", _ROLE),
+    ("Thor was my cousin.", "Thor", "strict"),
+    ("Thor was my cousin.", "Thor", "strict", _ROLE),
+    # Up to two words between the name and what it does to the writer, not three.
+    ("Thor really quickly helped me.", "Thor", "strict", _ROLE),
+    ("Thor very really quickly helped me.", "Thor", "strict", _ROLE),
+    # The writer's action is read in the last 70 characters before the name: the
+    # same four words after "lent" are caught at 68 characters and missed at 71.
+    (
+        "I lent indistinguishably incomprehensible counterrevolutionaries to Thor.",
+        "Thor",
+        "strict",
+        _ROLE,
+    ),
+    (
+        "I lent indistinguishably incomprehensibility counterrevolutionaries to Thor.",
+        "Thor",
+        "strict",
+        _ROLE,
+    ),
+    # A caller's word list replaces that one list and leaves the others.
+    ("My sidekick Thor came.", "Thor", "strict", _ROLE),
+    ("My sidekick Thor came.", "Thor", "strict", _ROLE, {"social": {"terms": ("sidekick",)}}),
+    (
+        "I lent my calculator to Thor.", "Thor", "strict", _ROLE,
+        {"social": {"terms": ("sidekick",)}},
+    ),
+    (
+        "I zapped my notes to Thor.", "Thor", "strict", _ROLE,
+        {"interaction": {"writer_actions": ("zapped … to",)}},
+    ),
+    (
+        "Thor zapped me.", "Thor", "strict", _ROLE,
+        {"interaction": {"actions_on_writer": ("zapped",)}},
+    ),
+    ("Thor sat at lunch.", "Thor", "strict", ("setting",), {"setting": {"terms": ("recess",)}}),
+    ("Thor sat at recess.", "Thor", "strict", ("setting",), {"setting": {"terms": ("recess",)}}),
+    # "my" + a relation word anywhere in the sentence, unless the sources use that word.
+    ("My teacher called Thor a legend.", "Thor", "strict"),
+    ("My teacher called Thor a legend.", "Thor", "strict", _ROLE),
+    # Up to two words between "my" and the relation word, not three.
+    ("My dear old teacher called Thor a legend.", "Thor", "strict", _ROLE),
+    ("My dear old wise teacher called Thor a legend.", "Thor", "strict", _ROLE),
+    # A caller's multi-word action on the writer allows any run of spaces between its words.
+    (
+        "Thor stood  up\tfor me.", "Thor", "strict", _ROLE,
+        {"interaction": {"actions_on_writer": ("stood up for",)}},
+    ),
+    ("The group had my best friend, a teacher, and Thor.", "Thor", "strict", _ROLE),
+    ("My teacher left. Thor came.", "Thor", "strict", _ROLE),
+    ("A teacher called Thor a legend.", "Thor", "strict", _ROLE),
+    (
+        "My dwarves called Thor home.", "Thor", "strict", _ROLE,
+        {"social": {"terms": ("dwarves",)}},
+    ),
+    (
+        "My elves called Thor home.", "Thor", "strict", _ROLE,
+        {"social": {"terms": ("elves",)}},
+    ),
+    ("Our teacher said Thor won.", "Thor", "strict", ("setting",)),
+    ("Thor and my brother came.", "Thor", "strict", ("setting",)),
+    # Organizational and professional terms, and the knobs every type shares.
+    ("Thor came to practice.", "Thor", "strict", ("organizational",)),
+    ("Thor came to our church.", "Thor", "strict", ("organizational",)),
+    ("My coach called Thor a legend.", "Thor", "strict", ("organizational",)),
+    ("Thor stopped by my job.", "Thor", "strict", ("professional",)),
+    ("Thor stopped by my job.", "Thor", "strict", ("social",)),
+    ("Thor fought the giants far from the lunch.", "Thor", "strict", ("setting",),
+     {"setting": {"proximity": 2}}),
+    ("Thor fought the giants far from the lunch.", "Thor", "strict", ("setting",),
+     {"setting": {"proximity": 7}}),
+    # The same window to the left of the name.
+    ("At lunch the giants were far from Thor.", "Thor", "strict", ("setting",),
+     {"setting": {"proximity": 2}}),
+    ("At lunch the giants were far from Thor.", "Thor", "strict", ("setting",),
+     {"setting": {"proximity": 7}}),
+    ("Thor sat at lunch.", "Thor", "strict", ("setting",), {"setting": {"ignore": ("lunch",)}}),
+    ("Thor sat at lunch.", "Thor", "strict", ("setting",), {"setting": {"cue": "role"}}),
+    ("Thor sat at my lunch.", "Thor", "strict", ("setting",), {"setting": {"cue": "role"}}),
+    ("Thor met my best friend.", "Thor", "strict", ("social",),
+     {"social": {"ignore": ("best friend",)}}),
+)
+
 PRIMITIVE_LITERARY_TIERS: dict[str, str] = {
     "the great gatsby": "title", "jay gatsby": "full_name",
 }
@@ -888,6 +1076,34 @@ def build_primitives_document() -> dict[str, Any]:
         # nothing and pass every case above, because a corroboration that never
         # fires is invisible in output that was already going to be masked.
         "corroboration": {"tier": nc.CORROBORATING_TIER},
+        # What an assignment's sources let an essay keep.
+        "source_allowlist": {
+            "rules": list(SOURCE_RULES),
+            "sources": list(PRIMITIVE_SOURCES),
+            "terms": sorted(SourceAllowlist(PRIMITIVE_SOURCES).terms),
+            "front_only": sorted(SourceAllowlist(PRIMITIVE_SOURCES).front_only),
+            "function_words": sorted(FUNCTION_WORDS),
+            "default_rule": DEFAULT_SOURCE_RULE,
+            "association_types": list(ASSOCIATION_TYPES),
+            "default_associations": sorted(DEFAULT_SOURCE_ASSOCIATIONS),
+            "cues": list(ASSOCIATION_CUES),
+            "proximity_sentence": PROXIMITY_SENTENCE,
+            "association_settings": {
+                name: {key: list(value) if isinstance(value, tuple) else value
+                       for key, value in settings.items()}
+                for name, settings in DEFAULT_ASSOCIATION_SETTINGS.items()
+            },
+            "interaction": {key: list(value) for key, value in DEFAULT_INTERACTION.items()},
+            "cases": [
+                {"text": text, "name": name, "rule": rule, "associations": list(checks),
+                 **({"settings": dict(words)} if words else {}),
+                 "keeps": DocumentSources(
+                     SourceAllowlist(PRIMITIVE_SOURCES, rule, checks, words or None), text
+                 ).keeps(name)}
+                for text, name, rule, checks, words
+                in map(_source_question, PRIMITIVE_SOURCE_QUESTIONS)
+            ],
+        },
         # A bare literary name's evidence, outside `cases` because each question
         # carries its own window rather than sharing the corpus.
         "literary_evidence": {

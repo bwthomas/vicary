@@ -49,6 +49,7 @@ from vicary.name_candidates import (
     check_literary_cue_window,
     mask_candidates,
 )
+from vicary.sources import SourceAllowlist
 
 # ---------------------------------------------------------------------------
 # Structured entities — syntax, so regex is the right tool and scores 100%.
@@ -428,6 +429,7 @@ class LocalNameClassifier:
         relation_refusal: bool = True,
         title_relation_refusal: bool = True,
         literary_cue_window: int | None = DEFAULT_LITERARY_CUE_WINDOW,
+        sources: SourceAllowlist | None = None,
     ) -> None:
         self.identity = identity or StudentIdentity()
         self.candidates = candidates
@@ -459,6 +461,7 @@ class LocalNameClassifier:
         #: How near a genre word must be to keep a bare literary name, in words;
         #: ``None`` accepts one anywhere in the document.
         self.literary_cue_window = check_literary_cue_window(literary_cue_window)
+        self.sources = sources
         #: Turns on the lowercase route through candidate generation, which is
         #: the only one that reaches a student who writes without capitals.
         self.given_name = given_name
@@ -578,6 +581,7 @@ class LocalNameClassifier:
                 relation_refusal=self.relation_refusal,
                 title_relation_refusal=self.title_relation_refusal,
                 literary_cue_window=self.literary_cue_window,
+                sources=self.sources,
             )
             n += extra
 

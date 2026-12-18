@@ -2360,6 +2360,7 @@ module Vicary
       #   collide across them.
       # * `:relation_refusal` — refuse corroboration for a bare surname whose
       #   local context marks it as someone in the writer's life.
+      # * `:sources` — a {Sources::Allowlist} of the names the assignment's sources use.
       def mask_candidates(text, options = {})
         notable = options[:notable]
         keep = options[:keep] || Set.new
@@ -2392,8 +2393,11 @@ module Vicary
         # `sort_by` is not stable, so the original position rides along as the
         # tiebreaker.
         ordered = candidates.each_with_index.sort_by { |c, i| [-c.start, i] }.map(&:first)
+        from_sources = options[:sources] && Sources::Document.new(options[:sources], text)
         ordered.each do |candidate|
           name = candidate.text
+          next if from_sources&.keeps?(name)
+
           # The possessive folds into the keep, for the same reason it folds into
           # corroboration: literary analysis writes "Wright's" far more often
           # than "Wright", and a keep list that only matched the citation form

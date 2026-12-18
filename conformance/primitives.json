@@ -13078,6 +13078,1490 @@
       "in my neighbourhood"
     ]
   },
+  "source_allowlist": {
+    "association_settings": {
+      "academic": {
+        "cue": "role",
+        "ignore": [],
+        "proximity": "sentence",
+        "terms": [
+          "classmate",
+          "classmates",
+          "lab partner",
+          "study partner",
+          "partner",
+          "deskmate",
+          "seatmate",
+          "tutor",
+          "teacher",
+          "teachers",
+          "principal",
+          "counselor",
+          "counsellor",
+          "librarian",
+          "bus driver"
+        ]
+      },
+      "familial": {
+        "cue": "role",
+        "ignore": [],
+        "proximity": "sentence",
+        "terms": [
+          "mom",
+          "mother",
+          "mommy",
+          "dad",
+          "father",
+          "daddy",
+          "parent",
+          "parents",
+          "stepmom",
+          "stepmother",
+          "stepdad",
+          "stepfather",
+          "stepbrother",
+          "stepsister",
+          "brother",
+          "brothers",
+          "sister",
+          "sisters",
+          "sibling",
+          "siblings",
+          "twin",
+          "cousin",
+          "cousins",
+          "aunt",
+          "auntie",
+          "uncle",
+          "niece",
+          "nephew",
+          "grandma",
+          "grandmother",
+          "granny",
+          "nana",
+          "grandpa",
+          "grandfather",
+          "grandparent",
+          "grandparents",
+          "godmother",
+          "godfather",
+          "abuela",
+          "abuelo",
+          "tia",
+          "tio",
+          "husband",
+          "wife",
+          "son",
+          "daughter"
+        ]
+      },
+      "organizational": {
+        "cue": "context",
+        "ignore": [],
+        "proximity": "sentence",
+        "terms": [
+          "teammate",
+          "teammates",
+          "coach",
+          "captain",
+          "team",
+          "club",
+          "band",
+          "orchestra",
+          "choir",
+          "squad",
+          "crew",
+          "league",
+          "tournament",
+          "practice",
+          "rehearsal",
+          "rehearsals",
+          "concert",
+          "game",
+          "games",
+          "theater",
+          "theatre",
+          "drama",
+          "church",
+          "youth group",
+          "pastor",
+          "priest",
+          "rabbi",
+          "imam",
+          "temple",
+          "synagogue",
+          "mosque",
+          "congregation",
+          "scouts",
+          "troop",
+          "scoutmaster",
+          "camp",
+          "gym",
+          "ymca"
+        ]
+      },
+      "professional": {
+        "cue": "role",
+        "ignore": [],
+        "proximity": "sentence",
+        "terms": [
+          "boss",
+          "manager",
+          "supervisor",
+          "coworker",
+          "coworkers",
+          "colleague",
+          "colleagues",
+          "employer",
+          "customer",
+          "client",
+          "doctor",
+          "dentist",
+          "nurse",
+          "therapist",
+          "babysitter",
+          "nanny",
+          "company",
+          "job",
+          "workplace",
+          "office",
+          "shift",
+          "store",
+          "business",
+          "firm",
+          "agency",
+          "internship",
+          "intern",
+          "mentor"
+        ]
+      },
+      "setting": {
+        "cue": "context",
+        "ignore": [],
+        "proximity": "sentence",
+        "terms": [
+          "homeroom",
+          "lunch",
+          "recess",
+          "cafeteria",
+          "hallway",
+          "playground",
+          "locker",
+          "backpack",
+          "bus",
+          "library",
+          "class",
+          "period",
+          "homework",
+          "quiz",
+          "quizzes",
+          "test",
+          "exam",
+          "midterm",
+          "project",
+          "notes",
+          "markers",
+          "calculator",
+          "charger",
+          "phone",
+          "hoodie",
+          "hoodies",
+          "sleepover",
+          "birthday",
+          "weekend",
+          "summer",
+          "mall",
+          "movie",
+          "movies",
+          "party",
+          "house",
+          "yard",
+          "backyard",
+          "porch",
+          "bedroom",
+          "dinner",
+          "pizza"
+        ]
+      },
+      "social": {
+        "cue": "role",
+        "ignore": [],
+        "proximity": "sentence",
+        "terms": [
+          "friend",
+          "friends",
+          "best friend",
+          "bestie",
+          "bff",
+          "buddy",
+          "pal",
+          "neighbor",
+          "neighbour",
+          "neighbors",
+          "neighbours",
+          "roommate",
+          "bunkmate",
+          "pen pal",
+          "girlfriend",
+          "boyfriend",
+          "crush",
+          "ex"
+        ]
+      }
+    },
+    "association_types": [
+      "familial",
+      "social",
+      "academic",
+      "professional",
+      "organizational",
+      "setting"
+    ],
+    "cases": [
+      {
+        "associations": [],
+        "keeps": true,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "Thor is brave."
+      },
+      {
+        "associations": [],
+        "keeps": true,
+        "name": "Thor's",
+        "rule": "strict",
+        "text": "Thor's brave."
+      },
+      {
+        "associations": [],
+        "keeps": true,
+        "name": "thor",
+        "rule": "strict",
+        "text": "i like thor"
+      },
+      {
+        "associations": [],
+        "keeps": true,
+        "name": "Ra",
+        "rule": "strict",
+        "text": "Ra is the sun."
+      },
+      {
+        "associations": [],
+        "keeps": false,
+        "name": "Loki",
+        "rule": "strict",
+        "text": "Loki is sly."
+      },
+      {
+        "associations": [],
+        "keeps": false,
+        "name": "Loki",
+        "rule": "every",
+        "text": "Loki is sly."
+      },
+      {
+        "associations": [],
+        "keeps": false,
+        "name": "Hope",
+        "rule": "every",
+        "text": "Hope is free."
+      },
+      {
+        "associations": [],
+        "keeps": false,
+        "name": "Daniel",
+        "rule": "strict",
+        "text": "Daniel was brave."
+      },
+      {
+        "associations": [],
+        "keeps": true,
+        "name": "Daniel",
+        "rule": "every",
+        "text": "Daniel was brave."
+      },
+      {
+        "associations": [],
+        "keeps": true,
+        "name": "Daniel Boone",
+        "rule": "strict",
+        "text": "Daniel Boone was brave."
+      },
+      {
+        "associations": [],
+        "keeps": true,
+        "name": "Boone",
+        "rule": "strict",
+        "text": "Boone was brave."
+      },
+      {
+        "associations": [],
+        "keeps": true,
+        "name": "Zoë O'Brien",
+        "rule": "strict",
+        "text": "Zoë O'Brien wrote it."
+      },
+      {
+        "associations": [],
+        "keeps": false,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "Thor is brave. My friend Thor left."
+      },
+      {
+        "associations": [],
+        "keeps": true,
+        "name": "Thor",
+        "rule": "every",
+        "text": "Thor is brave. My friend Thor left."
+      },
+      {
+        "associations": [],
+        "keeps": false,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "Thor and I walked home."
+      },
+      {
+        "associations": [],
+        "keeps": true,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "Thor and icicles."
+      },
+      {
+        "associations": [],
+        "keeps": false,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "Me and Thor walked home."
+      },
+      {
+        "associations": [],
+        "keeps": true,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "Some and Thor walked home."
+      },
+      {
+        "associations": [],
+        "keeps": true,
+        "name": "Akron",
+        "rule": "strict",
+        "text": "Akron makes tires."
+      },
+      {
+        "associations": [],
+        "keeps": false,
+        "name": "Akron",
+        "rule": "strict",
+        "text": "I live in Akron."
+      },
+      {
+        "associations": [],
+        "keeps": false,
+        "name": "Akron",
+        "rule": "strict",
+        "text": "My family moved to Akron."
+      },
+      {
+        "associations": [],
+        "keeps": false,
+        "name": "Akron",
+        "rule": "strict",
+        "text": "We’re from Akron."
+      },
+      {
+        "associations": [],
+        "keeps": true,
+        "name": "Akron",
+        "rule": "strict",
+        "text": "People live in Akron."
+      },
+      {
+        "associations": [],
+        "keeps": true,
+        "name": "Akron",
+        "rule": "strict",
+        "text": "I read it. People live in Akron."
+      },
+      {
+        "associations": [],
+        "keeps": true,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "I lent my calculator to Thor."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": false,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "I lent my calculator to Thor."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": false,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "I borrowed my old notes from Thor."
+      },
+      {
+        "associations": [],
+        "keeps": true,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "Thor told me a joke."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": false,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "Thor told me a joke."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": false,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "Thor, my lab partner, left."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": false,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "My older brother, Thor, left."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": true,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "I read about Thor."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": true,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "Thor told the giants."
+      },
+      {
+        "associations": [],
+        "keeps": true,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "Thor sat at lunch."
+      },
+      {
+        "associations": [
+          "setting"
+        ],
+        "keeps": false,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "Thor sat at lunch."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": true,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "Thor sat at lunch."
+      },
+      {
+        "associations": [
+          "setting"
+        ],
+        "keeps": true,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "Thor fought the giants."
+      },
+      {
+        "associations": [
+          "setting"
+        ],
+        "keeps": true,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "Thor’s house was big."
+      },
+      {
+        "associations": [
+          "setting"
+        ],
+        "keeps": true,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "Thor fought. We ate lunch."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional",
+          "setting"
+        ],
+        "keeps": false,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "Thor told me at lunch."
+      },
+      {
+        "associations": [
+          "setting"
+        ],
+        "keeps": true,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "We ate lunch. Thor fought."
+      },
+      {
+        "associations": [],
+        "keeps": true,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "My mentor Thor came."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": false,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "My mentor Thor came."
+      },
+      {
+        "associations": [],
+        "keeps": true,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "Thor, my mentor, left."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": false,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "Thor, my mentor, left."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": true,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "My mentor saw that Thor came."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": true,
+        "name": "Don",
+        "rule": "strict",
+        "text": "I was excited when Don asked me to go with him."
+      },
+      {
+        "associations": [
+          "familial"
+        ],
+        "keeps": true,
+        "name": "Don",
+        "rule": "strict",
+        "text": "I was excited when Don asked me to go with him."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": false,
+        "name": "Don",
+        "rule": "strict",
+        "text": "Don called me about the math homework."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": false,
+        "name": "Don",
+        "rule": "strict",
+        "text": "I showed Don my outline."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": false,
+        "name": "Katie",
+        "rule": "strict",
+        "text": "Katie asked me to go to the farm."
+      },
+      {
+        "associations": [],
+        "keeps": true,
+        "name": "Venus",
+        "rule": "strict",
+        "text": "We are exploring Venus our sister planet."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": true,
+        "name": "Venus",
+        "rule": "strict",
+        "text": "We are exploring Venus our sister planet."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": false,
+        "name": "Venus",
+        "rule": "strict",
+        "text": "We are exploring Venus our sister now."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": false,
+        "name": "Venus",
+        "rule": "strict",
+        "text": "We are exploring Venus our sister, who glows."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": true,
+        "name": "Jim Garvin",
+        "rule": "strict",
+        "text": "My friend says it is fake, from Jim Garvin."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": false,
+        "name": "Jim Garvin",
+        "rule": "strict",
+        "text": "Jim Garvin asked me."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": false,
+        "name": "Don",
+        "rule": "strict",
+        "text": "My friend says Don is wrong."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": false,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "My friend named Thor came."
+      },
+      {
+        "associations": [],
+        "keeps": true,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "Thor was my cousin."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": false,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "Thor was my cousin."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": false,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "Thor really quickly helped me."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": true,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "Thor very really quickly helped me."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": false,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "I lent indistinguishably incomprehensible counterrevolutionaries to Thor."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": true,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "I lent indistinguishably incomprehensibility counterrevolutionaries to Thor."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": true,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "My sidekick Thor came."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": false,
+        "name": "Thor",
+        "rule": "strict",
+        "settings": {
+          "social": {
+            "terms": [
+              "sidekick"
+            ]
+          }
+        },
+        "text": "My sidekick Thor came."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": false,
+        "name": "Thor",
+        "rule": "strict",
+        "settings": {
+          "social": {
+            "terms": [
+              "sidekick"
+            ]
+          }
+        },
+        "text": "I lent my calculator to Thor."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": false,
+        "name": "Thor",
+        "rule": "strict",
+        "settings": {
+          "interaction": {
+            "writer_actions": [
+              "zapped … to"
+            ]
+          }
+        },
+        "text": "I zapped my notes to Thor."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": false,
+        "name": "Thor",
+        "rule": "strict",
+        "settings": {
+          "interaction": {
+            "actions_on_writer": [
+              "zapped"
+            ]
+          }
+        },
+        "text": "Thor zapped me."
+      },
+      {
+        "associations": [
+          "setting"
+        ],
+        "keeps": true,
+        "name": "Thor",
+        "rule": "strict",
+        "settings": {
+          "setting": {
+            "terms": [
+              "recess"
+            ]
+          }
+        },
+        "text": "Thor sat at lunch."
+      },
+      {
+        "associations": [
+          "setting"
+        ],
+        "keeps": false,
+        "name": "Thor",
+        "rule": "strict",
+        "settings": {
+          "setting": {
+            "terms": [
+              "recess"
+            ]
+          }
+        },
+        "text": "Thor sat at recess."
+      },
+      {
+        "associations": [],
+        "keeps": true,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "My teacher called Thor a legend."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": false,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "My teacher called Thor a legend."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": false,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "My dear old teacher called Thor a legend."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": true,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "My dear old wise teacher called Thor a legend."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": false,
+        "name": "Thor",
+        "rule": "strict",
+        "settings": {
+          "interaction": {
+            "actions_on_writer": [
+              "stood up for"
+            ]
+          }
+        },
+        "text": "Thor stood  up\tfor me."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": false,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "The group had my best friend, a teacher, and Thor."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": true,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "My teacher left. Thor came."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": true,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "A teacher called Thor a legend."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": true,
+        "name": "Thor",
+        "rule": "strict",
+        "settings": {
+          "social": {
+            "terms": [
+              "dwarves"
+            ]
+          }
+        },
+        "text": "My dwarves called Thor home."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": false,
+        "name": "Thor",
+        "rule": "strict",
+        "settings": {
+          "social": {
+            "terms": [
+              "elves"
+            ]
+          }
+        },
+        "text": "My elves called Thor home."
+      },
+      {
+        "associations": [
+          "setting"
+        ],
+        "keeps": true,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "Our teacher said Thor won."
+      },
+      {
+        "associations": [
+          "setting"
+        ],
+        "keeps": true,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "Thor and my brother came."
+      },
+      {
+        "associations": [
+          "organizational"
+        ],
+        "keeps": false,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "Thor came to practice."
+      },
+      {
+        "associations": [
+          "organizational"
+        ],
+        "keeps": false,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "Thor came to our church."
+      },
+      {
+        "associations": [
+          "organizational"
+        ],
+        "keeps": false,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "My coach called Thor a legend."
+      },
+      {
+        "associations": [
+          "professional"
+        ],
+        "keeps": false,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "Thor stopped by my job."
+      },
+      {
+        "associations": [
+          "social"
+        ],
+        "keeps": true,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "Thor stopped by my job."
+      },
+      {
+        "associations": [
+          "setting"
+        ],
+        "keeps": true,
+        "name": "Thor",
+        "rule": "strict",
+        "settings": {
+          "setting": {
+            "proximity": 2
+          }
+        },
+        "text": "Thor fought the giants far from the lunch."
+      },
+      {
+        "associations": [
+          "setting"
+        ],
+        "keeps": false,
+        "name": "Thor",
+        "rule": "strict",
+        "settings": {
+          "setting": {
+            "proximity": 7
+          }
+        },
+        "text": "Thor fought the giants far from the lunch."
+      },
+      {
+        "associations": [
+          "setting"
+        ],
+        "keeps": true,
+        "name": "Thor",
+        "rule": "strict",
+        "settings": {
+          "setting": {
+            "proximity": 2
+          }
+        },
+        "text": "At lunch the giants were far from Thor."
+      },
+      {
+        "associations": [
+          "setting"
+        ],
+        "keeps": false,
+        "name": "Thor",
+        "rule": "strict",
+        "settings": {
+          "setting": {
+            "proximity": 7
+          }
+        },
+        "text": "At lunch the giants were far from Thor."
+      },
+      {
+        "associations": [
+          "setting"
+        ],
+        "keeps": true,
+        "name": "Thor",
+        "rule": "strict",
+        "settings": {
+          "setting": {
+            "ignore": [
+              "lunch"
+            ]
+          }
+        },
+        "text": "Thor sat at lunch."
+      },
+      {
+        "associations": [
+          "setting"
+        ],
+        "keeps": true,
+        "name": "Thor",
+        "rule": "strict",
+        "settings": {
+          "setting": {
+            "cue": "role"
+          }
+        },
+        "text": "Thor sat at lunch."
+      },
+      {
+        "associations": [
+          "setting"
+        ],
+        "keeps": false,
+        "name": "Thor",
+        "rule": "strict",
+        "settings": {
+          "setting": {
+            "cue": "role"
+          }
+        },
+        "text": "Thor sat at my lunch."
+      },
+      {
+        "associations": [
+          "social"
+        ],
+        "keeps": true,
+        "name": "Thor",
+        "rule": "strict",
+        "settings": {
+          "social": {
+            "ignore": [
+              "best friend"
+            ]
+          }
+        },
+        "text": "Thor met my best friend."
+      }
+    ],
+    "cues": [
+      "role",
+      "context"
+    ],
+    "default_associations": [],
+    "default_rule": "strict",
+    "front_only": [
+      "cuyahoga",
+      "daniel",
+      "jim",
+      "zoë"
+    ],
+    "function_words": [
+      "a",
+      "after",
+      "all",
+      "although",
+      "an",
+      "and",
+      "are",
+      "as",
+      "at",
+      "be",
+      "because",
+      "before",
+      "but",
+      "by",
+      "despite",
+      "did",
+      "do",
+      "does",
+      "during",
+      "for",
+      "from",
+      "he",
+      "her",
+      "here",
+      "his",
+      "how",
+      "however",
+      "i",
+      "if",
+      "in",
+      "is",
+      "it",
+      "its",
+      "many",
+      "most",
+      "my",
+      "no",
+      "not",
+      "of",
+      "on",
+      "one",
+      "or",
+      "our",
+      "she",
+      "since",
+      "so",
+      "some",
+      "that",
+      "the",
+      "their",
+      "then",
+      "there",
+      "these",
+      "they",
+      "this",
+      "those",
+      "to",
+      "two",
+      "was",
+      "we",
+      "were",
+      "what",
+      "when",
+      "where",
+      "while",
+      "who",
+      "why",
+      "with",
+      "you",
+      "your"
+    ],
+    "interaction": {
+      "actions_on_writer": [
+        "told",
+        "asked",
+        "helped",
+        "showed",
+        "gave",
+        "lent",
+        "texted",
+        "called",
+        "invited",
+        "taught",
+        "reminded",
+        "convinced",
+        "bet",
+        "owes",
+        "owed",
+        "let",
+        "made",
+        "sent",
+        "bought",
+        "handed",
+        "dared",
+        "teased",
+        "beat",
+        "joined",
+        "met",
+        "hugged",
+        "thanked",
+        "saved",
+        "drove",
+        "picked",
+        "walked",
+        "ignored",
+        "bugs",
+        "annoys",
+        "understands",
+        "understood"
+      ],
+      "writer_actions": [
+        "met",
+        "saw",
+        "asked",
+        "told",
+        "helped",
+        "thanked",
+        "called",
+        "texted",
+        "visited",
+        "invited",
+        "hugged",
+        "beat",
+        "lent",
+        "gave",
+        "showed",
+        "borrowed … from",
+        "traded … with",
+        "argued with",
+        "sat next to",
+        "sat with",
+        "sat beside",
+        "went … with",
+        "played … with",
+        "hung out with",
+        "talked to",
+        "talked with",
+        "studied with",
+        "worked with",
+        "walked with",
+        "grew up with",
+        "shared … with",
+        "waved … to",
+        "owe",
+        "miss",
+        "love",
+        "hate",
+        "trust"
+      ]
+    },
+    "proximity_sentence": "sentence",
+    "rules": [
+      "strict",
+      "every"
+    ],
+    "sources": [
+      "Thor’s hammer was made by dwarves in a house. The giants feared Thor, and Ra never met him.",
+      "Daniel Boone walked to Kentucky. Boone had hope. Hope is free. Zoë O'Brien wrote the poem.\nAkron, Ohio makes tires, and Akron is on the Cuyahoga River.",
+      "His mentor Don Reist invited him to go to Europe. Luke and Don signed up. Her godmother Katie’s farm had cattle. Venus is a sister planet. Jim Garvin studied it."
+    ],
+    "terms": [
+      "akron",
+      "boone",
+      "cuyahoga",
+      "cuyahoga river",
+      "daniel",
+      "daniel boone",
+      "don",
+      "don reist",
+      "europe",
+      "garvin",
+      "jim",
+      "jim garvin",
+      "katie",
+      "kentucky",
+      "luke",
+      "o'brien",
+      "ohio",
+      "ra",
+      "reist",
+      "river",
+      "thor",
+      "venus",
+      "zoë",
+      "zoë o'brien"
+    ]
+  },
   "span_cases": {
     "attachment-alone-keeps": {
       "end": 13,

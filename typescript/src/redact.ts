@@ -51,6 +51,10 @@ import {
 import { PlaceholderMinter, restore } from "./minter.js";
 import { maskStructured, type StudentIdentity } from "./structured.js";
 import { renderAdlib, type Seed } from "./adlib.js";
+import {
+  DEFAULT_SOURCE_ASSOCIATIONS, DEFAULT_SOURCE_RULE, SourceAllowlist, type AssociationType,
+  type SourceAssociationSettings, type SourceRule,
+} from "./sources.js";
 import type { RedactionSpan } from "./spans.js";
 
 /**
@@ -250,6 +254,20 @@ export interface RedactOptions {
   /** How near a genre word must be, in words, to keep a bare literary name
    * ("Thor"). Default 4; `null` accepts one anywhere in the document. */
   readonly literaryCueWindow?: number | null;
+  /** The texts the assignment gave the student, whose names are kept. For many
+   * essays on one assignment, build one {@link SourceAllowlist} and pass that. */
+  readonly sources?: readonly string[] | SourceAllowlist;
+  /** `"strict"` (default) still masks a name the essay ties to the writer; `"every"`
+   * keeps every name the sources use. A built allowlist carries its own rule. */
+  readonly sourceRule?: SourceRule;
+  /** More ways `"strict"` ties a source name to the writer, by type: `"familial"`,
+   * `"social"`, `"academic"`, `"professional"`, `"organizational"`, `"setting"`. All are
+   * off by default (see `sources.ts`). */
+  readonly sourceAssociations?: readonly AssociationType[];
+  /** Replaces any type's `terms`, `cue`, `proximity` or `ignore`, or the shared
+   * `interaction` cues (`writer_actions`, `actions_on_writer`); whatever it leaves out
+   * keeps its default (see `DEFAULT_ASSOCIATION_SETTINGS` in `sources.ts`). */
+  readonly sourceAssociationSettings?: SourceAssociationSettings;
   /** `"placeholder"` (default) or `"adlib"`: invented values in place of every
    * placeholder (see `adlib.ts`). Adlib needs numbered placeholders. */
   readonly render?: "placeholder" | "adlib";
@@ -285,6 +303,10 @@ export function redactWithReport(
     relationRefusal = true,
     titleRelationRefusal = true,
     literaryCueWindow = DEFAULT_LITERARY_CUE_WINDOW,
+    sources = [],
+    sourceRule = DEFAULT_SOURCE_RULE,
+    sourceAssociations = DEFAULT_SOURCE_ASSOCIATIONS,
+    sourceAssociationSettings,
     render = "placeholder",
     adlibSeed = 0,
   } = options;
@@ -298,6 +320,9 @@ export function redactWithReport(
   const placeholders = redactPlaceholders(text, identity, {
     names, keep, numberPlaceholders, headingsAreOrthographic, corroborate,
     relationRefusal, titleRelationRefusal, literaryCueWindow,
+    sources: sources instanceof SourceAllowlist ? sources : new SourceAllowlist(
+      sources, sourceRule, sourceAssociations, sourceAssociationSettings,
+    ),
   });
   if (render !== "adlib") return placeholders;
   return renderAdlib(placeholders, text, {
@@ -314,11 +339,12 @@ function redactPlaceholders(
     headingsAreOrthographic: boolean; corroborate: boolean; relationRefusal: boolean;
     titleRelationRefusal: boolean;
     literaryCueWindow: number | null;
+    sources: SourceAllowlist;
   },
 ): RedactionResult {
   const {
     names, keep, numberPlaceholders, headingsAreOrthographic, corroborate,
-    relationRefusal, titleRelationRefusal, literaryCueWindow,
+    relationRefusal, titleRelationRefusal, literaryCueWindow, sources,
   } = resolved;
   const minter = new PlaceholderMinter({ number: numberPlaceholders });
   if (!text) return { text, nMasked: 0, restoreMap: minter.assigned };
@@ -340,6 +366,7 @@ function redactPlaceholders(
       relationRefusal,
       titleRelationRefusal,
       literaryCueWindow,
+      sources,
     });
     masked = found.text;
     n += found.count;

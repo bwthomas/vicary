@@ -90,6 +90,7 @@ from dataclasses import dataclass
 from typing import NamedTuple
 
 from vicary import lexicon
+from vicary.sources import DocumentSources, SourceAllowlist
 
 #: Answers "is this a public figure, or otherwise topical?" ``True`` means keep.
 #: Injected rather than hardcoded so the inbound pass (recall-biased) and the
@@ -2687,6 +2688,7 @@ def mask_candidates(
     relation_refusal: bool = True,
     title_relation_refusal: bool = True,
     literary_cue_window: int | None = DEFAULT_LITERARY_CUE_WINDOW,
+    sources: SourceAllowlist | None = None,
     headings_are_orthographic: bool = True,
     mid_sentence_corroboration: bool = True,
 ) -> tuple[str, int]:
@@ -2732,6 +2734,8 @@ def mask_candidates(
         literary_cue_window: How near a genre word must be, in words, to keep a
             bare literary name. ``None`` accepts one anywhere. See
             :class:`LiteraryEvidence`.
+        sources: Names the assignment's sources supply. See
+            :class:`~vicary.sources.DocumentSources`.
         mid_sentence_corroboration: Forwarded to :func:`find_candidates`. A
             measurement control rather than a host knob — it is deliberately not
             exposed on :class:`~vicary.redaction.Redactor`, because a flag that
@@ -2763,6 +2767,7 @@ def mask_candidates(
         LiteraryEvidence(text, notability_tier, literary_cue_window)
         if notability_tier is not None else None
     )
+    from_sources = DocumentSources(sources, text) if sources is not None else None
     # Right to left so earlier offsets stay valid as the text shrinks.
     for candidate in sorted(candidates, key=lambda c: c.start, reverse=True):
         name = candidate.text
@@ -2774,6 +2779,8 @@ def mask_candidates(
         # already rescued its bare neighbour two sentences earlier.
         if (name.lower() in lowered_keep
                 or " ".join(_surname_tokens(name)) in lowered_keep):
+            continue
+        if from_sources is not None and from_sources.keeps(name):
             continue
         # The table decides keep-or-mask, and it is the only thing that does.
         # Before 2026-08-11 this line was a bare `is_public_landmark(name)`, which

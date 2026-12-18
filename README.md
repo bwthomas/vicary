@@ -656,6 +656,123 @@ writing: a wider window keeps more characters and leaks more classmates.
 | TypeScript | `literaryCueWindow` | `4` | `null` | `0` |
 | Ruby | `literary_cue_window` | `4` | `nil` | `0` |
 
+### Names from the assignment's sources
+
+An essay about a source names the people and places in it, and an essay alone
+cannot tell its Thor from a classmate. Pass the texts the assignment gave the
+student, and every name they use is kept:
+
+```
+sources: "The Story of Thor tells how Thor lost his hammer."
+Thor carried a hammer.                 -> keep
+Yesterday Thor and I walked home.      -> {NAME_1}   (strict)
+```
+
+The list is explicit: `SourceAllowlist(sources).terms` (Python, TypeScript) or
+`Vicary::Sources::Allowlist.new(sources).terms` (Ruby) holds every name, lower-cased,
+and nothing a student wrote. Under the default rule, `strict`, a listed name is
+still masked when the essay ties it to the writer ("my friend Thor", "Thor and I",
+"I live in Akron"), or when the sources only use it as the front of a longer name
+("Daniel" where they write "Daniel Boone" and then "Boone"). One such mention masks
+the name everywhere in that essay. `every` keeps every listed name. The rule is the
+caller's choice: a class whose students share names with the reading needs `strict`.
+
+| | sources | rule | rules |
+|---|---|---|---|
+| Python | `sources=[...]` | `source_rule=` | `"strict"` (default), `"every"` |
+| TypeScript | `sources: [...]` or a built `SourceAllowlist` | `sourceRule:` | same |
+| Ruby | `sources: [...]` or a built `Vicary::Sources::Allowlist` | `source_rule:` | same |
+
+`strict` can also mask a listed name by how the essay associates it with the writer.
+There are six association types, all **off by default**. Each masks more classmates
+who share a source's name, and some mask names that were the source's. Turn them on
+with `source_associations` (Python, Ruby) or `sourceAssociations` (TypeScript), a list
+of type names:
+
+| type | cue | masks a listed name when | example masked |
+|---|---|---|---|
+| `familial` | role | its sentence has *my*/*our* before a family term (*cousin*, *grandma*, *abuela*, ...) | `My uncle and Thor went fishing.` |
+| `social` | role | its sentence has *my*/*our* before a friendship term (*best friend*, *neighbor*, *roommate*, ...) | `My best friend thinks Thor is funny.` |
+| `academic` | role | its sentence has *my*/*our* before a school role (*lab partner*, *tutor*, *teacher*, ...) | `My lab partner Thor was late.` |
+| `professional` | role | its sentence has *my*/*our* before a work role or place (*boss*, *babysitter*, *job*, ...) | `I told my manager about Thor.` |
+| `organizational` | context | a team, club, faith or scouting term stands near the name (*coach*, *club*, *practice*, *troop*, ...) | `Thor joined the chess club.` |
+| `setting` | context | an everyday place, thing or event from school or home (*lunch*, *homework*, *locker*, *sleepover*, *backyard*, ...) stands near the name | `Thor sat with me at lunch.` |
+
+`strict` alone already masks a name the writer introduces as someone they know ("my
+cousin Thor", "Thor and I"); a `role` type reaches the rest of the sentence, and the
+multi-word roles its list adds ("my lab partner Thor"). It also fires on the shared
+writer-action cues: the writer does something to the name ("I lent my calculator to
+Thor") or the name does something to the writer ("Thor helped me"). A `context` type
+fires on one of its terms anywhere near the name. No type fires on a term the sources
+themselves use.
+
+Measured on 700 ASAP 2.0 essays with a classmate given a source person's name, cue
+window 4, with 89 classmate sentences the word lists were not drawn from (the sentence
+rule was picked among six variants on this same set, so read the gain as measured on
+the tuning set); "source names masked" counts real source names newly masked in 828
+real (essay, name) pairs, and "literary masked" counts how many of 45 character and
+author names in literary-analysis essays, read with the work's Wikipedia article as the
+source (`names="gazetteer-lowercase"`), were masked:
+
+| `source_associations` | classmate leaked | source names masked | literary masked | masks per essay | p95 |
+|---|---|---|---|---|---|
+| none (default) | 221 / 700 | 0 | 15 / 45 | 1.61 | 9.29 ms |
+| `familial` | 172 / 700 | 3 | 15 / 45 | 1.62 | 9.85 ms |
+| `social` | 183 / 700 | 3 | 15 / 45 | 1.62 | 12.19 ms |
+| `academic` | 179 / 700 | 2 | 15 / 45 | 1.62 | 12.10 ms |
+| `professional` | 183 / 700 | 2 | 15 / 45 | 1.62 | 10.36 ms |
+| `organizational` | 201 / 700 | 0 | 18 / 45 | 1.62 | 10.16 ms |
+| `setting` | 167 / 700 | 1 | 15 / 45 | 1.80 | 9.57 ms |
+| the four role types | 168 / 700 | 4 | 15 / 45 | 1.62 | 9.49 ms |
+| all six | 121 / 700 | 5 | 18 / 45 | 1.82 | 9.50 ms |
+
+p95 is one run per arm, and the 9–12 ms spread is run-to-run noise. `setting` costs
+the most on topics whose sources lack school words: an essay on Venus that mentions a
+test masks Venus. In 1,711 real mentions of source names, none was a classmate sharing
+the name, so the types are there for a class where that happens, not by default. They
+need rule `strict`; with `every`, an unknown type name, or a single string, the call
+raises.
+
+All the source and window options in one place:
+
+| what | Python / Ruby | TypeScript | default |
+|---|---|---|---|
+| the source texts | `sources` | `sources` | none |
+| which listed names to keep | `source_rule` | `sourceRule` | `"strict"` |
+| association types under `strict` | `source_associations` | `sourceAssociations` | none |
+| each type's settings | `source_association_settings` | `sourceAssociationSettings` | the built-in settings |
+| words between a literary name and a genre word | `literary_cue_window` | `literaryCueWindow` | `4` |
+
+`source_association_settings` maps a type name to any of its four settings; whatever
+it leaves out keeps its default. The key `interaction` instead replaces the shared
+writer-action cues.
+
+| setting | what | default |
+|---|---|---|
+| `terms` | the type's words and phrases | the port's `<TYPE>_TERMS` list |
+| `cue` | `"role"` (after *my*/*our*, plus writer-action cues) or `"context"` (anywhere near) | per the table above |
+| `proximity` | how near: `"sentence"`, or a number of words from 1 to 50 | `"sentence"` |
+| `ignore` | phrases that never fire, checked on the end of the match | none |
+| `interaction` → `writer_actions`, `actions_on_writer` | "I *lent* my notes *to* Thor", "Thor *helped* me"; "…" between two words stands for up to four more | `WRITER_ACTIONS`, `ACTIONS_ON_WRITER` |
+
+```python
+build_redactor_if_enabled("guard-native", sources=texts,
+                          source_associations=["familial", "setting"],
+                          source_association_settings={"setting": {"proximity": 8}})
+```
+
+Each entry is lower-case words separated by single spaces. An unknown type or setting,
+a single string where a list belongs, an empty `terms` list, a proximity outside 1–50
+or an entry with capitals or punctuation raises. The defaults are
+`DEFAULT_SOURCE_RULE`, `DEFAULT_SOURCE_ASSOCIATIONS` and `DEFAULT_ASSOCIATION_SETTINGS`
+in each port's sources file. To change a default for everyone, edit Python's list (the
+reference), run `just sync-conformance`, and copy the change to the other two ports;
+their tests fail until their lists match `conformance/primitives.json`.
+
+For many essays on one assignment, build the list once and pass it. Python's
+`Redactor` builds it once when constructed. Sources are read in `guard-native`
+mode only; other modes ignore them.
+
 ### Carrying a keep across the two passes
 
 Feedback about a memoir by Narciso Rodriguez reads *"introducing who Narciso

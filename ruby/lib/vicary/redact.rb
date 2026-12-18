@@ -149,6 +149,21 @@ module Vicary
       title_relation_refusal = options.fetch(:title_relation_refusal, true)
       # How near a genre word must be, in words, to keep a bare literary name; nil is anywhere.
       literary_cue_window = options.fetch(:literary_cue_window, Candidates::DEFAULT_LITERARY_CUE_WINDOW)
+      # The assignment's texts, whose names are kept, or one Sources::Allowlist built from
+      # them. `:source_rule` is "strict" (default) or "every"; `:source_associations` turns
+      # on more ways strict ties a name to the writer, by type (Sources::ASSOCIATION_TYPES,
+      # all off; see sources.rb); `:source_association_settings` replaces any type's
+      # "terms", "cue", "proximity" or "ignore", or the shared "interaction" cues, and
+      # whatever it leaves out keeps its default. A built list carries its own.
+      sources = options[:sources] || []
+      unless sources.is_a?(Sources::Allowlist)
+        sources = Sources::Allowlist.new(
+          sources,
+          options.fetch(:source_rule, Sources::DEFAULT_RULE),
+          options.fetch(:source_associations, Sources::DEFAULT_ASSOCIATIONS),
+          options[:source_association_settings]
+        )
+      end
 
       # Adlib renders over the numbered restore map, so it refuses without one
       # rather than ship placeholders under a setting that promised prose.
@@ -176,6 +191,7 @@ module Vicary
             relation_refusal: relation_refusal,
             title_relation_refusal: title_relation_refusal,
             literary_cue_window: literary_cue_window,
+            sources: sources,
           ),
         )
         n += count

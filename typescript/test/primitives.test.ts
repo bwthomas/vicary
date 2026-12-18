@@ -23,6 +23,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { loadPrimitives } from "../src/conformance.js";
+import {
+  ASSOCIATION_CUES, ASSOCIATION_TYPES, DEFAULT_ASSOCIATION_SETTINGS, DEFAULT_INTERACTION,
+  DEFAULT_SOURCE_ASSOCIATIONS, DEFAULT_SOURCE_RULE, DocumentSources, FUNCTION_WORDS,
+  PROXIMITY_SENTENCE, SOURCE_RULES, SourceAllowlist,
+} from "../src/sources.js";
 import { PlaceholderMinter } from "../src/minter.js";
 import {
   ALLCAPS_RUN,
@@ -385,6 +390,57 @@ test("the spec's corroborating tier is this build's", () => {
   // corpus entry still passes because the spans involved were being masked
   // either way. The failure is silent in output and visible only here.
   assert.equal(CORROBORATING_TIER, spec.corroboration.tier);
+});
+
+test("an assignment's sources give the reference's list and answers", () => {
+  const { rules, sources, terms, frontOnly, functionWords, cases } = spec.sourceAllowlist;
+  const table = spec.sourceAllowlist;
+  assert.deepEqual([...SOURCE_RULES], rules);
+  assert.equal(DEFAULT_SOURCE_RULE, table.defaultRule);
+  assert.deepEqual([...ASSOCIATION_TYPES], table.associationTypes);
+  assert.deepEqual([...DEFAULT_SOURCE_ASSOCIATIONS].sort(), table.defaultAssociations);
+  assert.deepEqual([...ASSOCIATION_CUES], table.cues);
+  assert.equal(PROXIMITY_SENTENCE, table.proximitySentence);
+  assert.deepEqual(JSON.parse(JSON.stringify(DEFAULT_ASSOCIATION_SETTINGS)), table.associationSettings);
+  assert.deepEqual(JSON.parse(JSON.stringify(DEFAULT_INTERACTION)), table.interaction);
+  assert.deepEqual([...FUNCTION_WORDS].sort(), functionWords);
+  const allowlist = new SourceAllowlist(sources);
+  assert.deepEqual([...allowlist.terms].sort(), terms);
+  assert.deepEqual([...allowlist.frontOnly].sort(), frontOnly);
+  for (const row of cases) {
+    const document = new DocumentSources(
+      new SourceAllowlist(sources, row.rule, row.associations, row.settings), row.text, namesSomeoneTheWriterKnows,
+    );
+    assert.equal(document.keeps(row.name), row.keeps, JSON.stringify(row));
+  }
+  assert.throws(() => new SourceAllowlist(sources, "loose" as never), RangeError);
+  assert.throws(() => new SourceAllowlist("Thor" as never), TypeError);
+  assert.throws(() => new SourceAllowlist(sources, "strict", ["kinship" as never]), RangeError);
+  assert.throws(() => new SourceAllowlist(sources, "every", ["social"]), RangeError);
+  assert.throws(() => new SourceAllowlist(sources, "strict", "social" as never), TypeError);
+  // Each setting takes only what its cue can match.
+  for (const settings of [
+    { social: { terms: ["aa … bb"] } },
+    { social: { terms: [] } },
+    { social: { ignore: ["Aa"] } },
+    { social: { cue: "near" } },
+    { social: { proximity: 0 } },
+    { social: { proximity: 51 } },
+    { social: { proximity: 2.5 } },
+    { social: { proximity: "paragraph" } },
+    { social: { terms: ["pal"], extra: 1 } },
+    { kinship: { terms: ["pal"] } },
+    { interaction: { actions_on_writer: ["aa … bb"] } },
+    { interaction: { writer_actions: [] } },
+    { interaction: { terms: ["pal"] } },
+  ]) {
+    assert.throws(() => new SourceAllowlist(sources, "strict", [], settings as never), RangeError, JSON.stringify(settings));
+  }
+  for (const settings of [["social"], { social: ["pal"] }, { social: { terms: "pal" } }]) {
+    assert.throws(() => new SourceAllowlist(sources, "strict", [], settings as never), TypeError, JSON.stringify(settings));
+  }
+  // An empty ignore list and a numeric proximity are valid.
+  new SourceAllowlist(sources, "strict", ["setting"], { setting: { ignore: [], proximity: 50 } });
 });
 
 test("a bare literary name's evidence matches the reference, window by window", () => {

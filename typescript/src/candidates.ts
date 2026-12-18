@@ -39,6 +39,7 @@
  * travel with the constants.
  */
 
+import { DocumentSources, type SourceAllowlist } from "./sources.js";
 import {
   load as loadLexicon,
   NEVER_CAPITALISED as NEVER_CAPITALISED_LIST,
@@ -2783,6 +2784,8 @@ export interface MaskOptions extends CandidateOptions {
   /** How near a genre word must be, in words, to keep a bare literary name.
    * Default 4; `null` accepts one anywhere in the document. */
   readonly literaryCueWindow?: number | null;
+  /** Names the assignment's sources supply. See `sources.ts`. */
+  readonly sources?: SourceAllowlist;
 }
 
 /**
@@ -2810,6 +2813,7 @@ export function maskCandidates(
     relationRefusal = true,
     titleRelationRefusal = true,
     literaryCueWindow = DEFAULT_LITERARY_CUE_WINDOW,
+    sources,
   } = options;
 
   checkLiteraryCueWindow(literaryCueWindow);
@@ -2831,8 +2835,11 @@ export function maskCandidates(
   // stable in both languages and ties are NOT reversed, which is what keeps the
   // minter handing out the same indices as the reference.
   const ordered = [...candidates].sort((a, b) => b.start - a.start);
+  const fromSources =
+    sources && new DocumentSources(sources, text, namesSomeoneTheWriterKnows);
   for (const candidate of ordered) {
     const name = candidate.text;
+    if (fromSources?.keeps(name)) continue;
     // The possessive folds into the keep, for the same reason it folds into
     // corroboration: literary analysis writes "Wright's" far more often than
     // "Wright", and a keep list that only matched the citation form would miss the

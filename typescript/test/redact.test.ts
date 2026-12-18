@@ -25,6 +25,7 @@ import {
   restore,
   splitJoinedRestoreMap,
 } from "../src/redact.js";
+import { SourceAllowlist } from "../src/sources.js";
 
 const IDENTITY = {
   firstName: "Marguerite",
@@ -294,6 +295,42 @@ test("the batch's masked bytes equal one pass over the joined document", () => {
     r.texts.join(BATCH_SEPARATOR),
     redact(texts.join(BATCH_SEPARATOR), IDENTITY),
   );
+});
+
+test("the assignment's sources keep their names, unless the essay ties one to the writer", () => {
+  const sources = ["The Story of Thor tells how Thor lost his hammer."];
+  const essay = "Thor carried a hammer. Yesterday Thor and I walked home.";
+  assert.ok(!redact("Thor carried a hammer.", IDENTITY).includes("Thor"));
+  assert.ok(redact("Thor carried a hammer.", IDENTITY, { sources }).includes("Thor"));
+  assert.ok(!redact(essay, IDENTITY, { sources }).includes("Thor"));
+  assert.ok(redact(essay, IDENTITY, { sources, sourceRule: "every" }).includes("Thor"));
+  const built = new SourceAllowlist(sources, "every");
+  assert.equal(redact(essay, IDENTITY, { sources: built }), redact(essay, IDENTITY, { sources, sourceRule: "every" }));
+  assert.throws(() => redact(essay, IDENTITY, { sources, sourceRule: "loose" as never }), RangeError);
+});
+
+test("the optional source associations are off by default, and refuse what they cannot read", () => {
+  const sources = ["The Story of Thor tells how Thor lost his hammer."];
+  const lent = "I lent my calculator to Thor before the test.";
+  assert.ok(redact(lent, IDENTITY, { sources }).includes("Thor"));
+  assert.ok(!redact(lent, IDENTITY, { sources, sourceAssociations: ["social"] }).includes("Thor"));
+  assert.ok(!redact(lent, IDENTITY, { sources, sourceAssociations: ["setting"] }).includes("Thor"));
+  assert.ok(redact("Thor lost his hammer again.", IDENTITY, { sources, sourceAssociations: ["setting"] }).includes("Thor"));
+  assert.throws(() => redact(lent, IDENTITY, { sources, sourceAssociations: ["loose" as never] }), RangeError);
+  assert.throws(() => redact(lent, IDENTITY, { sources, sourceAssociations: "social" as never }), TypeError);
+  assert.throws(() => redact(lent, IDENTITY, { sources, sourceRule: "every", sourceAssociations: ["social"] }), RangeError);
+  const pal = "My sidekick Thor came.";
+  assert.ok(redact(pal, IDENTITY, { sources, sourceAssociations: ["social"] }).includes("Thor"));
+  assert.ok(!redact(pal, IDENTITY, {
+    sources, sourceAssociations: ["social"], sourceAssociationSettings: { social: { terms: ["sidekick"] } },
+  }).includes("Thor"));
+  for (const [settings, error] of [
+    [["social"], TypeError], [{ socials: { terms: ["pal"] } }, RangeError],
+    [{ social: { terms: "pal" } }, TypeError], [{ social: { terms: ["Pal"] } }, RangeError],
+    [{ social: { terms: [] } }, RangeError], [{ social: { proximity: 0 } }, RangeError],
+  ] as const) {
+    assert.throws(() => redact(pal, IDENTITY, { sources, sourceAssociationSettings: settings as never }), error);
+  }
 });
 
 test("the caller sets how near a genre word must be", () => {

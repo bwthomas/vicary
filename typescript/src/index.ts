@@ -134,4 +134,14 @@ export type {
   Seed,
 } from "./adlib.js";
 
+export {
+  ACTIONS_ON_WRITER, ASSOCIATION_CUES, ASSOCIATION_TYPES, DEFAULT_ASSOCIATION_SETTINGS,
+  DEFAULT_INTERACTION, DEFAULT_SOURCE_ASSOCIATIONS, DEFAULT_SOURCE_RULE, INTERACTION,
+  PROXIMITY_SENTENCE, SOURCE_RULES, SourceAllowlist, WRITER_ACTIONS,
+} from "./sources.js";
+export type {
+  AssociationCue, AssociationSettings, AssociationType, InteractionSettings,
+  SourceAssociationSettings, SourceRule,
+} from "./sources.js";
+
 export { VERSION } from "./version.js";

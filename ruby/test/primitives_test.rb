@@ -214,6 +214,40 @@ class PrimitivesTest < Minitest::Test
     end
   end
 
+  def test_an_assignments_sources_give_the_references_list_and_answers
+    spec = SPEC["source_allowlist"]
+    assert_equal spec["rules"], Vicary::Sources::RULES
+    assert_equal spec["function_words"], Vicary::Sources::FUNCTION_WORDS.to_a.sort
+    assert_equal spec["default_rule"], Vicary::Sources::DEFAULT_RULE
+    assert_equal spec["association_types"], Vicary::Sources::ASSOCIATION_TYPES
+    assert_equal spec["default_associations"], Vicary::Sources::DEFAULT_ASSOCIATIONS.sort
+    assert_equal spec["cues"], Vicary::Sources::ASSOCIATION_CUES
+    assert_equal spec["proximity_sentence"], Vicary::Sources::PROXIMITY_SENTENCE
+    assert_equal spec["association_settings"], Vicary::Sources::DEFAULT_ASSOCIATION_SETTINGS
+    assert_equal spec["interaction"], Vicary::Sources::DEFAULT_INTERACTION
+    allowlist = Vicary::Sources::Allowlist.new(spec["sources"])
+    assert_equal spec["terms"], allowlist.terms.to_a.sort
+    assert_equal spec["front_only"], allowlist.front_only.to_a.sort
+    spec["cases"].each do |row|
+      document = Vicary::Sources::Document.new(
+        Vicary::Sources::Allowlist.new(spec["sources"], row["rule"], row["associations"], row["settings"]), row["text"]
+      )
+      assert_equal row["keeps"], document.keeps?(row["name"]), row.inspect
+    end
+    assert_raises(ArgumentError) { Vicary::Sources::Allowlist.new(spec["sources"], "loose") }
+    assert_raises(ArgumentError) { Vicary::Sources::Allowlist.new("Thor") }
+    ["kinship", "relationship", "school_life"].each do |name|
+      assert_raises(ArgumentError) { Vicary::Sources::Allowlist.new(spec["sources"], "strict", [name]) }
+    end
+    assert_raises(ArgumentError) { Vicary::Sources::Allowlist.new(spec["sources"], "every", ["social"]) }
+    assert_raises(ArgumentError) { Vicary::Sources::Allowlist.new(spec["sources"], "strict", "social") }
+    # Each list takes only entries its cue can match.
+    [{ "social" => { "terms" => ["aa … bb"] } }, { "interaction" => { "actions_on_writer" => ["aa … bb"] } },
+     { "setting" => { "proximity" => 51 } }, { "social" => { "words" => ["pal"] } }].each do |settings|
+      assert_raises(ArgumentError) { Vicary::Sources::Allowlist.new(spec["sources"], "strict", [], settings) }
+    end
+  end
+
   def test_a_window_that_is_not_a_count_of_words_is_refused
     [-1, 1.5, "4", true].each do |bad|
       assert_raises(ArgumentError) { C.mask_candidates("Thor left.", literary_cue_window: bad) }

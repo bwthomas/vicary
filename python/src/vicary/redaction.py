@@ -75,7 +75,7 @@ from __future__ import annotations
 
 import logging
 import re
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
@@ -93,6 +93,7 @@ from vicary.name_candidates import (
     find_candidates,
 )
 from vicary.placeholders import placeholder_kind
+from vicary.sources import DEFAULT_SOURCE_ASSOCIATIONS, DEFAULT_SOURCE_RULE, SourceAllowlist
 
 logger = logging.getLogger(__name__)
 
@@ -731,6 +732,10 @@ class Redactor:
         relation_refusal: bool = True,
         title_relation_refusal: bool = True,
         literary_cue_window: int | None = DEFAULT_LITERARY_CUE_WINDOW,
+        sources: Iterable[str] = (),
+        source_rule: str = DEFAULT_SOURCE_RULE,
+        source_associations: Iterable[str] = DEFAULT_SOURCE_ASSOCIATIONS,
+        source_association_settings: Mapping[str, Mapping[str, object]] | None = None,
         outbound_oracles: dict | None = None,
         carry_notable_keeps: bool = True,
         render: str = RENDER_PLACEHOLDER,
@@ -757,6 +762,10 @@ class Redactor:
         self.local = local
         self.identity = identity
         self.carry_notable_keeps = carry_notable_keeps
+        #: What the assignment's sources vouch for; ``.terms`` is the explicit list.
+        self.source_allowlist = SourceAllowlist(
+            sources, source_rule, source_associations, source_association_settings
+        )
         #: Bare tokens of the notable full names the inbound pass kept, so the
         #: outbound pass can recognise them. Populated by ``redact_inbound``.
         self._carried_keeps: frozenset[str] = frozenset()
@@ -781,6 +790,7 @@ class Redactor:
                 relation_refusal=relation_refusal,
                 title_relation_refusal=title_relation_refusal,
                 literary_cue_window=literary_cue_window,
+                sources=self.source_allowlist,
             )
             if local
             else None
@@ -806,6 +816,7 @@ class Redactor:
                 relation_refusal=relation_refusal,
                 title_relation_refusal=title_relation_refusal,
                 literary_cue_window=literary_cue_window,
+                sources=self.source_allowlist,
                 **{k: v for k, v in outbound_oracles.items()
                    if k != "local_candidates"},
             )
@@ -1281,6 +1292,10 @@ def build_redactor_if_enabled(
     render: str | None = None,
     adlib_seed: int | str | None = None,
     literary_cue_window: int | None = DEFAULT_LITERARY_CUE_WINDOW,
+    sources: Iterable[str] = (),
+    source_rule: str = DEFAULT_SOURCE_RULE,
+    source_associations: Iterable[str] = DEFAULT_SOURCE_ASSOCIATIONS,
+    source_association_settings: Mapping[str, Mapping[str, object]] | None = None,
 ) -> Redactor | None:
     """Return a :class:`Redactor` for the resolved mode, or ``None`` (off).
 
@@ -1297,6 +1312,15 @@ def build_redactor_if_enabled(
 
     ``literary_cue_window`` is how many words may separate a bare literary name
     ("Thor") from the genre word that keeps it; ``None`` accepts one anywhere.
+
+    ``sources`` are the texts the assignment gave the student. Names they use are kept
+    in ``guard-native`` mode. ``source_rule`` is ``strict`` (default), which still masks
+    a name the essay ties to the writer, or ``every``. ``source_associations`` turns on
+    more ways strict ties a name to the writer, by type (``familial``, ``social``,
+    ``academic``, ``professional``, ``organizational``, ``setting``); all are off by
+    default. ``source_association_settings`` replaces any type's ``terms``, ``cue``,
+    ``proximity`` or ``ignore``, or the shared ``interaction`` cues; whatever it leaves
+    out keeps its default. See :mod:`vicary.sources`.
 
     ``names`` selects how hard ``guard-native`` mode looks for names it was not handed
     — see :func:`name_detection`. It is a second dial rather than a fourth mode
@@ -1332,6 +1356,8 @@ def build_redactor_if_enabled(
                               if outbound != level else None),
             render=rendering, adlib_seed=seed,
             literary_cue_window=literary_cue_window,
+            sources=sources, source_rule=source_rule, source_associations=source_associations,
+            source_association_settings=source_association_settings,
         )
     if mode == MODE_STUB:
         return Redactor(client=client, simulate=True)

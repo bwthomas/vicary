@@ -20,6 +20,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import type { PrecedenceRow } from "./candidates.js";
+import type { AssociationType, SourceAssociationSettings } from "./sources.js";
 
 export const DOCUMENT_VERSION = 1;
 
@@ -280,6 +281,28 @@ export interface Primitives {
     tiers: Record<string, string>;
     cases: { text: string; name: string; window: number | null; vouches: boolean }[];
   };
+  /** What an assignment's sources let an essay keep. */
+  sourceAllowlist: {
+    rules: string[];
+    sources: string[];
+    terms: string[];
+    frontOnly: string[];
+    functionWords: string[];
+    defaultRule: string;
+    associationTypes: string[];
+    defaultAssociations: string[];
+    cues: string[];
+    proximitySentence: string;
+    associationSettings: Record<string, {
+      terms: string[]; cue: string; proximity: string | number; ignore: string[];
+    }>;
+    interaction: Record<string, string[]>;
+    cases: {
+      text: string; name: string; rule: "strict" | "every";
+      associations: AssociationType[];
+      settings?: SourceAssociationSettings; keeps: boolean;
+    }[];
+  };
   constants: Record<string, number>;
   cases: Record<string, Record<string, unknown>>;
 }
@@ -322,6 +345,21 @@ export function loadPrimitives(directory?: string): Primitives {
       overridableTiers: raw.relation.overridable_tiers as string[],
     },
     corroboration: { tier: raw.corroboration.tier as string },
+    sourceAllowlist: {
+      rules: raw.source_allowlist.rules,
+      sources: raw.source_allowlist.sources,
+      terms: raw.source_allowlist.terms,
+      frontOnly: raw.source_allowlist.front_only,
+      functionWords: raw.source_allowlist.function_words,
+      defaultRule: raw.source_allowlist.default_rule,
+      associationTypes: raw.source_allowlist.association_types,
+      defaultAssociations: raw.source_allowlist.default_associations,
+      cues: raw.source_allowlist.cues,
+      proximitySentence: raw.source_allowlist.proximity_sentence,
+      associationSettings: raw.source_allowlist.association_settings,
+      interaction: raw.source_allowlist.interaction,
+      cases: raw.source_allowlist.cases,
+    },
     literaryEvidence: {
       defaultWindow: raw.literary_evidence.default_window,
       cues: raw.literary_evidence.cues,
