@@ -35,7 +35,7 @@ from vicary import DEFAULT_NAME_DETECTION, config, gazetteer
 from vicary.eval import baseline, carrier, conformance, measured
 from vicary.eval import census as census_eval
 from vicary.eval import corpus as corpus_mod
-from vicary.eval.fixture import FIXTURE_VERSION
+from vicary.eval.fixture import ALL_FRAMES, FIXTURE_VERSION, VERDICT_KEEP, VERDICT_REDACT
 from vicary.eval.fixture import frames as select_frames
 from vicary.eval.recall import (
     build_cases_from_plan,
@@ -870,3 +870,20 @@ def _failing_frames(metrics: dict) -> list[str]:
 
 def _mean(values: list[float]) -> float:
     return statistics.fmean(values) if values else 0.0
+
+
+def test_no_name_literal_carries_both_verdicts() -> None:
+    # Vouching is per document: a NAME kept in one frame keeps it in every co-carried frame.
+    seen: dict[str, dict[str, str]] = {}
+    for frame in ALL_FRAMES:
+        for span in frame.spans:
+            if span.entity != "NAME" or span.verdict not in (VERDICT_REDACT, VERDICT_KEEP):
+                continue
+            seen.setdefault(span.literal, {}).setdefault(span.verdict, frame.frame_id)
+    clashes = [
+        f"NAME literal {literal!r} is redact in frame {v[VERDICT_REDACT]!r} "
+        f"and keep in frame {v[VERDICT_KEEP]!r}"
+        for literal, v in sorted(seen.items())
+        if VERDICT_REDACT in v and VERDICT_KEEP in v
+    ]
+    assert not clashes, "; ".join(clashes)

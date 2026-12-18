@@ -3684,15 +3684,15 @@
     {
       "case_id": "frame:unvouched-subject-walked",
       "masked": "We were late. {NAME_1} walked to class.",
-      "original": "We were late. Gatsby walked to class.",
+      "original": "We were late. Heathcliff walked to class.",
       "restore_map": {
-        "{NAME_1}": "Gatsby"
+        "{NAME_1}": "Heathcliff"
       },
       "spans": [
         {
           "new_end": 22,
           "new_start": 14,
-          "orig_end": 20,
+          "orig_end": 24,
           "orig_start": 14
         }
       ],
@@ -3723,15 +3723,15 @@
         ],
         [
           22,
-          20
+          24
         ],
         [
           23,
-          21
+          25
         ],
         [
           39,
-          37
+          41
         ]
       ],
       "to_redacted": [
@@ -3752,23 +3752,23 @@
           14
         ],
         [
-          17,
-          14
-        ],
-        [
           19,
           14
         ],
         [
-          20,
+          23,
+          14
+        ],
+        [
+          24,
           22
         ],
         [
-          21,
+          25,
           23
         ],
         [
-          37,
+          41,
           39
         ]
       ]
@@ -5285,10 +5285,10 @@
     {
       "case_id": "frame:intersect-cue-distance-past-an-identity",
       "masked": "The myth of {NAME_1} and {NAME_2}.",
-      "original": "The myth of Marguerite Delacroix-Whitfield and Thor.",
+      "original": "The myth of Marguerite Delacroix-Whitfield and Loki.",
       "restore_map": {
         "{NAME_1}": "Marguerite Delacroix-Whitfield",
-        "{NAME_2}": "Thor"
+        "{NAME_2}": "Loki"
       },
       "spans": [
         {
@@ -7120,6 +7120,6 @@
     "to_redacted": "an offset inside a replaced span maps to the start of its placeholder"
   },
   "document_version": 1,
-  "fixture_version": "2026-12-18.4",
+  "fixture_version": "2026-12-18.5",
   "reference_arm": "local-gazetteer-lowercase"
 }

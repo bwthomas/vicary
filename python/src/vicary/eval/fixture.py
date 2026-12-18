@@ -51,7 +51,7 @@ from vicary.local_classifier import StudentIdentity
 #: Bump on any change to the frames. Recorded on every eval row and used in the
 #: resume key, because a resumed record built from a different fixture is a
 #: foreign record, not a consenting one.
-FIXTURE_VERSION: str = "2026-12-18.4"
+FIXTURE_VERSION: str = "2026-12-18.5"
 
 VERDICT_REDACT: str = "redact"
 VERDICT_KEEP: str = "keep"
@@ -529,8 +529,8 @@ RECALL_FRAMES: tuple[Frame, ...] = (
     ),
     Frame(
         frame_id="unvouched-subject-walked",
-        sentence='We were late. Gatsby walked to class.',
-        spans=(Span("NAME", "Gatsby", expect="{NAME}", redacted_by="context"),),
+        sentence='We were late. Heathcliff walked to class.',
+        spans=(Span("NAME", "Heathcliff", expect="{NAME}", redacted_by="context"),),
         note=_UNVOUCHED_SUBJECT,
     ),
     Frame(
@@ -890,13 +890,13 @@ INTERSECTION_FRAMES: tuple[Frame, ...] = (
     ),
     Frame(
         frame_id="intersect-cue-distance-past-an-identity",
-        sentence="The myth of Marguerite Delacroix-Whitfield and Thor.",
+        sentence="The myth of Marguerite Delacroix-Whitfield and Loki.",
         spans=(
             Span("NAME", "Marguerite Delacroix-Whitfield", expect="{NAME}"),
-            Span("NAME", "Thor", expect="{NAME}", redacted_by="context"),
+            Span("NAME", "Loki", expect="{NAME}", redacted_by="context"),
         ),
-        note="The cue is six of the writer's words from Thor, past a window of "
-             "four. Counted on the placeholder text it was four, and Thor kept: the "
+        note="The cue is six of the writer's words from Loki, past a window of "
+             "four. Counted on the placeholder text it was four, and Loki kept: the "
              "identity's three words had collapsed into one.",
     ),
     Frame(

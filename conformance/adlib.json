@@ -4941,82 +4941,82 @@
     {
       "adlib_map": [
         [
-          "Gatsby",
-          "Ansah"
+          "Heathcliff",
+          "Gutierrez"
         ]
       ],
       "adlib_tokens": [
         [
-          "Ansah",
-          "Gatsby"
+          "Gutierrez",
+          "Heathcliff"
         ]
       ],
       "case_id": "frame:unvouched-subject-walked@0",
-      "original": "We were late. Gatsby walked to class.",
+      "original": "We were late. Heathcliff walked to class.",
       "placeholder_restore_map": [
         [
           "{NAME_1}",
-          "Gatsby"
+          "Heathcliff"
         ]
       ],
       "placeholder_text": "We were late. {NAME_1} walked to class.",
       "restore_map": [
         [
-          "Ansah",
-          "Gatsby"
+          "Gutierrez",
+          "Heathcliff"
         ]
       ],
       "seed": 0,
       "spans": [
         [
           14,
-          20,
+          24,
           14,
-          19,
-          "Gatsby"
+          23,
+          "Heathcliff"
         ]
       ],
-      "text": "We were late. Ansah walked to class."
+      "text": "We were late. Gutierrez walked to class."
     },
     {
       "adlib_map": [
         [
-          "Gatsby",
-          "Jankowski"
+          "Heathcliff",
+          "Huang"
         ]
       ],
       "adlib_tokens": [
         [
-          "Jankowski",
-          "Gatsby"
+          "Huang",
+          "Heathcliff"
         ]
       ],
       "case_id": "frame:unvouched-subject-walked@7",
-      "original": "We were late. Gatsby walked to class.",
+      "original": "We were late. Heathcliff walked to class.",
       "placeholder_restore_map": [
         [
           "{NAME_1}",
-          "Gatsby"
+          "Heathcliff"
         ]
       ],
       "placeholder_text": "We were late. {NAME_1} walked to class.",
       "restore_map": [
         [
-          "Jankowski",
-          "Gatsby"
+          "Huang",
+          "Heathcliff"
         ]
       ],
       "seed": 7,
       "spans": [
         [
           14,
-          20,
+          24,
           14,
-          23,
-          "Gatsby"
+          19,
+          "Heathcliff"
         ]
       ],
-      "text": "We were late. Jankowski walked to class."
+      "text": "We were late. Huang walked to class."
     },
     {
       "adlib_map": [
@@ -6984,33 +6984,33 @@
       "adlib_map": [
         [
           "Marguerite Delacroix-Whitfield",
-          "Amiri Urquhart-Jaramillo"
+          "Cary Pacheco-Dutta"
         ],
         [
-          "Thor",
-          "Ari"
+          "Loki",
+          "Shiloh"
         ]
       ],
       "adlib_tokens": [
         [
-          "Amiri",
+          "Cary",
           "Marguerite"
         ],
         [
-          "Urquhart",
+          "Pacheco",
           "Delacroix"
         ],
         [
-          "Jaramillo",
+          "Dutta",
           "Whitfield"
         ],
         [
-          "Ari",
-          "Thor"
+          "Shiloh",
+          "Loki"
         ]
       ],
       "case_id": "frame:intersect-cue-distance-past-an-identity@0",
-      "original": "The myth of Marguerite Delacroix-Whitfield and Thor.",
+      "original": "The myth of Marguerite Delacroix-Whitfield and Loki.",
       "placeholder_restore_map": [
         [
           "{NAME_1}",
@@ -7018,18 +7018,18 @@
         ],
         [
           "{NAME_2}",
-          "Thor"
+          "Loki"
         ]
       ],
       "placeholder_text": "The myth of {NAME_1} and {NAME_2}.",
       "restore_map": [
         [
-          "Amiri Urquhart-Jaramillo",
+          "Cary Pacheco-Dutta",
           "Marguerite Delacroix-Whitfield"
         ],
         [
-          "Ari",
-          "Thor"
+          "Shiloh",
+          "Loki"
         ]
       ],
       "seed": 0,
@@ -7038,50 +7038,50 @@
           12,
           42,
           12,
-          36,
+          30,
           "Marguerite Delacroix-Whitfield"
         ],
         [
           47,
           51,
+          35,
           41,
-          44,
-          "Thor"
+          "Loki"
         ]
       ],
-      "text": "The myth of Amiri Urquhart-Jaramillo and Ari."
+      "text": "The myth of Cary Pacheco-Dutta and Shiloh."
     },
     {
       "adlib_map": [
         [
           "Marguerite Delacroix-Whitfield",
-          "Karol Bajwa-Bui"
+          "Skyler Hargrove-Qureshi"
         ],
         [
-          "Thor",
-          "Arie"
+          "Loki",
+          "Tegan"
         ]
       ],
       "adlib_tokens": [
         [
-          "Karol",
+          "Skyler",
           "Marguerite"
         ],
         [
-          "Bajwa",
+          "Hargrove",
           "Delacroix"
         ],
         [
-          "Bui",
+          "Qureshi",
           "Whitfield"
         ],
         [
-          "Arie",
-          "Thor"
+          "Tegan",
+          "Loki"
         ]
       ],
       "case_id": "frame:intersect-cue-distance-past-an-identity@7",
-      "original": "The myth of Marguerite Delacroix-Whitfield and Thor.",
+      "original": "The myth of Marguerite Delacroix-Whitfield and Loki.",
       "placeholder_restore_map": [
         [
           "{NAME_1}",
@@ -7089,18 +7089,18 @@
         ],
         [
           "{NAME_2}",
-          "Thor"
+          "Loki"
         ]
       ],
       "placeholder_text": "The myth of {NAME_1} and {NAME_2}.",
       "restore_map": [
         [
-          "Karol Bajwa-Bui",
+          "Skyler Hargrove-Qureshi",
           "Marguerite Delacroix-Whitfield"
         ],
         [
-          "Arie",
-          "Thor"
+          "Tegan",
+          "Loki"
         ]
       ],
       "seed": 7,
@@ -7109,18 +7109,18 @@
           12,
           42,
           12,
-          27,
+          35,
           "Marguerite Delacroix-Whitfield"
         ],
         [
           47,
           51,
-          32,
-          36,
-          "Thor"
+          40,
+          45,
+          "Loki"
         ]
       ],
-      "text": "The myth of Karol Bajwa-Bui and Arie."
+      "text": "The myth of Skyler Hargrove-Qureshi and Tegan."
     },
     {
       "adlib_map": [

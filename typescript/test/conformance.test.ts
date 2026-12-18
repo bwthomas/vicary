@@ -133,7 +133,7 @@ console.log(report(board, gates, reportGates(gateReport)));
 test("the spec loads with every frame and its golden output", () => {
   assert.equal(spec.frames.length, 84);
   assert.equal(spec.golden.size, 84);
-  assert.equal(spec.fixtureVersion, "2026-12-18.4");
+  assert.equal(spec.fixtureVersion, "2026-12-18.5");
   assert.equal(spec.referenceArm, "local-gazetteer-lowercase");
 });
 

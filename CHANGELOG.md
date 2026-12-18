@@ -50,6 +50,8 @@ Behaviour change in all three ports, pinned by new `source_allowlist` conformanc
 
 The cue window was counted on the text after identities, emails and phones became placeholders, so a placeholder moved names in and out of it. "The myth of Marguerite Delacroix-Whitfield and Thor" kept Thor, because the identity's three words had collapsed into one `{NAME}`. "The myth said call 555 867 5309 or Thor" masked Thor, because `{PHONE}` added a word that the digits never were. The distance is now counted on the writer's text, so the first masks Thor and the second keeps it. A structured span's words count toward the distance, but none of them is a cue, a mention or part of a longer name.
 
+Fixture 2026-12-18.5: no NAME literal is redact in one frame and keep in another. Literary vouching is per document, so the cue-distance frame's Thor (redact) and the phone frame's Thor (keep), co-carried in one essay, cost ASAP set 8 one all-span miss; the redact frames now carry Loki and Heathcliff, and a fixture test enforces it.
+
 ### A genre word's possessive vouches for a literary name
 
 "The poet's Thor" and "the author’s Thor" masked Thor, because the cue check compared the whole word, possessive and all, against the genre list. A genre word now counts with its possessive (`'s`, `’s`, `'`, `’`), as does lower-case "god's"; a name's own possessive still never vouches, so "Thor's mom and Krishna" masks Krishna. The read stays one set lookup per word. Same behaviour in all three ports; pinned by six new `literary_evidence` questions in `conformance/primitives.json`.

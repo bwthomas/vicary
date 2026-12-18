@@ -815,10 +815,10 @@ def test_a_literary_cue_distance_is_counted_in_the_writers_words() -> None:
     none = build_redactor_if_enabled("guard-native", names="gazetteer-lowercase")
     assert own is not None and none is not None
     run = lambda r, t: r.redact_inbound(t).text  # noqa: E731
-    assert run(own, "The myth of Marguerite Delacroix-Whitfield and Thor.") == (
+    assert run(own, "The myth of Marguerite Delacroix-Whitfield and Loki.") == (
         "The myth of {NAME_1} and {NAME_2}.")
     assert run(none, "The myth said call 555 867 5309 or Thor.") == (
         "The myth said call {PHONE_1} or Thor.")
     # Inside the name pass the text was already the writer's.
-    assert "Thor" not in run(none, "The myth said Terrence Okonkwo and Thor left.")
+    assert "Loki" not in run(none, "The myth said Terrence Okonkwo and Loki left.")
     assert "Thor" in run(none, "The myth of Terrence and Thor.")

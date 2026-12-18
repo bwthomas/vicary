@@ -1,6 +1,6 @@
 {
   "document_version": 1,
-  "fixture_version": "2026-12-18.4",
+  "fixture_version": "2026-12-18.5",
   "frames": [
     {
       "frame_id": "kinship-possessive",
@@ -412,12 +412,12 @@
       "frame_id": "unvouched-subject-walked",
       "group": "recall",
       "note": "Mask unless vouched: a lone sentence-initial capital before a person verb is a subject, and nothing here vouches for it.",
-      "sentence": "We were late. Gatsby walked to class.",
+      "sentence": "We were late. Heathcliff walked to class.",
       "spans": [
         {
           "entity": "NAME",
           "expect": "{NAME}",
-          "literal": "Gatsby",
+          "literal": "Heathcliff",
           "redacted_by": "context"
         }
       ]
@@ -957,8 +957,8 @@
     {
       "frame_id": "intersect-cue-distance-past-an-identity",
       "group": "intersect",
-      "note": "The cue is six of the writer's words from Thor, past a window of four. Counted on the placeholder text it was four, and Thor kept: the identity's three words had collapsed into one.",
-      "sentence": "The myth of Marguerite Delacroix-Whitfield and Thor.",
+      "note": "The cue is six of the writer's words from Loki, past a window of four. Counted on the placeholder text it was four, and Loki kept: the identity's three words had collapsed into one.",
+      "sentence": "The myth of Marguerite Delacroix-Whitfield and Loki.",
       "spans": [
         {
           "entity": "NAME",
@@ -968,7 +968,7 @@
         {
           "entity": "NAME",
           "expect": "{NAME}",
-          "literal": "Thor",
+          "literal": "Loki",
           "redacted_by": "context"
         }
       ]
@@ -1491,7 +1491,7 @@
         ],
         [
           "{NAME_2}",
-          "Thor"
+          "Loki"
         ]
       ],
       "masked": "The myth of {NAME_1} and {NAME_2}.",
@@ -2149,7 +2149,7 @@
       "mapping": [
         [
           "{NAME_1}",
-          "Gatsby"
+          "Heathcliff"
         ]
       ],
       "masked": "We were late. {NAME_1} walked to class.",

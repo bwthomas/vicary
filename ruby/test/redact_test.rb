@@ -412,11 +412,11 @@ class RedactTest < Minitest::Test
     none = Person.new(first_name: "", last_name: "", school_name: "")
     run = ->(t, who) { Vicary.redact(t, who, names: "gazetteer-lowercase") }
     assert_equal "The myth of {NAME_1} and {NAME_2}.",
-                 run.call("The myth of Marguerite Delacroix-Whitfield and Thor.", own)
+                 run.call("The myth of Marguerite Delacroix-Whitfield and Loki.", own)
     assert_equal "The myth said call {PHONE_1} or Thor.",
                  run.call("The myth said call 555 867 5309 or Thor.", none)
     # Inside the name pass the text was already the writer's.
-    refute_includes run.call("The myth said Terrence Okonkwo and Thor left.", none), "Thor"
+    refute_includes run.call("The myth said Terrence Okonkwo and Loki left.", none), "Loki"
     assert_includes run.call("The myth of Terrence and Thor.", none), "Thor"
   end
 end

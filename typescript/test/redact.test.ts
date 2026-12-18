@@ -432,11 +432,11 @@ test("mask unless vouched: an unvouched sentence-initial subject of a person ver
 test("a literary cue's distance is counted in the writer's words", () => {
   const o = { names: "gazetteer-lowercase" } as const;
   const own = { firstName: "Marguerite", lastName: "Delacroix-Whitfield", schoolName: "" };
-  assert.equal(redact("The myth of Marguerite Delacroix-Whitfield and Thor.", own, o),
+  assert.equal(redact("The myth of Marguerite Delacroix-Whitfield and Loki.", own, o),
     "The myth of {NAME_1} and {NAME_2}.");
   assert.equal(redact("The myth said call 555 867 5309 or Thor.", NO_IDENTITY, o),
     "The myth said call {PHONE_1} or Thor.");
   // Inside the name pass the text was already the writer's.
-  assert.ok(!redact("The myth said Terrence Okonkwo and Thor left.", NO_IDENTITY, o).includes("Thor"));
+  assert.ok(!redact("The myth said Terrence Okonkwo and Loki left.", NO_IDENTITY, o).includes("Loki"));
   assert.ok(redact("The myth of Terrence and Thor.", NO_IDENTITY, o).includes("Thor"));
 });

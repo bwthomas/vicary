@@ -1,14 +1,14 @@
 {
   "corpora": {
     "asap-aes-set8": {
-      "carrier_text_sha256": "6463127c2f2b9259131a0224868485f71f04e43e4a5b08b55a12a69613a5f1df",
+      "carrier_text_sha256": "e810e342aba99bb54d961777acc28a935ed5aabd0e3b1ceddd24c6d3ac0902cd",
       "corpus_gates": {
         "asap_rewrites_per_essay": 0.0,
         "essays": 23,
         "over_fire_spans_per_essay": 0.6086956521739131,
         "over_fire_spans_total": 14,
-        "recall_all_passed": 50,
-        "recall_all_pct": 98.03921568627452,
+        "recall_all_passed": 51,
+        "recall_all_pct": 100.0,
         "recall_all_total": 51,
         "recall_held_out_passed": 14,
         "recall_held_out_pct": 100.0,
@@ -23,12 +23,12 @@
           "name": "ASAP-AES",
           "selection": "Rows whose essay_set column is 8, in file order, first N. Recorded so a port cannot quietly measure a different slice of the corpus and report it under the same gate."
         },
-        "fixture_version": "2026-12-18.4",
+        "fixture_version": "2026-12-18.5",
         "reference": "python"
       }
     },
     "persuade-20": {
-      "carrier_text_sha256": "9b724ccde043e6140c7d46c1cfbca197306e2afa31fa3787642ffd68db745b03",
+      "carrier_text_sha256": "d9efd40a26d752ee145f5f01dc5298d1e9c7c4a9f667428bf04d4b7e6adbb421",
       "corpus_gates": {
         "asap_rewrites_per_essay": 0.0,
         "essays": 20,
@@ -50,7 +50,7 @@
           "name": "PERSUADE 2.0",
           "selection": "Essays whose character length falls within ASAP-AES set 8's own first-quartile-to-maximum band, ordered by id ascending, first N. The band holds essay length comparable to the ASAP-AES baseline so the latency bar keeps its meaning; the naive first-N rule yields a median of 1,607 characters against that baseline's 3,421 and would have weakened the one gate that constrains a port."
         },
-        "fixture_version": "2026-12-18.4",
+        "fixture_version": "2026-12-18.5",
         "reference": "python"
       }
     }

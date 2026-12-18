@@ -110,7 +110,7 @@ class ConformanceTest < Minitest::Test
   def test_the_spec_loads_with_every_frame_and_its_golden_output
     assert_equal 84, self.class.spec.frames.size
     assert_equal 84, self.class.spec.golden.size
-    assert_equal "2026-12-18.4", self.class.spec.fixture_version
+    assert_equal "2026-12-18.5", self.class.spec.fixture_version
     assert_equal "local-gazetteer-lowercase", self.class.spec.reference_arm
   end
 
