@@ -109,28 +109,30 @@ module Vicary
     def gazetteer_oracles(level)
       return { candidates: false } if level == NAMES_IDENTITY
 
+      # Built per call, so one Gazetteer.load serves the essay's every per-word lookup.
+      gaz = nil
       oracles = {
         candidates: true,
-        notable: ->(name) { Gazetteer.notable?(name) },
-        notability_tier: ->(name) { Gazetteer.notability(name) },
-        title: ->(name) { Gazetteer.title?(name) },
-        title_prefix: ->(key) { Gazetteer.title_prefix?(key) },
+        notable: ->(name) { (gaz ||= Gazetteer.load).notable?(name) },
+        notability_tier: ->(name) { (gaz ||= Gazetteer.load).notability(name) },
+        title: ->(name) { (gaz ||= Gazetteer.load).title?(name) },
+        title_prefix: ->(key) { (gaz ||= Gazetteer.load).title_prefix?(key) },
         # Wired at BOTH gazetteer levels, unlike `given_name` below. This one
         # decides a placeholder's type, not a verdict, so it has nothing to do
         # with which candidate routes are on.
-        settlement: ->(name) { Gazetteer.settlement?(name) },
+        settlement: ->(name) { (gaz ||= Gazetteer.load).settlement?(name) },
       }
       # The one difference between the two gazetteer levels. Absent rather than
       # nil, so `gazetteer` and `gazetteer-lowercase` differ by the presence of a
       # key rather than by a value the merge would have to strip.
       if level == NAMES_LOWERCASE
-        oracles[:given_name] = ->(token) { Gazetteer.common_given_name?(token) }
+        oracles[:given_name] = ->(token) { (gaz ||= Gazetteer.load).common_given_name?(token) }
         # Paired deliberately: the corroboration floor is inert without
         # `given_name` — every rule that could read it is gated on an oracle
         # being supplied — so wiring it at the bare level too would be a dial
         # that looks set and does nothing, which is worse than an absent one.
         oracles[:given_name_corroboration] = lambda { |token|
-          Gazetteer.vouches_for_a_given_name_in_corroboration?(token)
+          (gaz ||= Gazetteer.load).vouches_for_a_given_name_in_corroboration?(token)
         }
       end
       oracles

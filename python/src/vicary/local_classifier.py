@@ -40,6 +40,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 
 from vicary import categories
+from vicary.gazetteer import bound
 from vicary.name_candidates import (
     DEFAULT_LITERARY_CUE_WINDOW,
     Candidate,
@@ -615,15 +616,15 @@ class LocalNameClassifier:
         if self.candidates and skipped != _NAME_PASS_KINDS:
             names = candidates_to_mask(
                 reading,
-                notable=self.notable,
+                notable=bound(self.notable),
                 keep=self.topical | extra_keep,
-                given_name=self.given_name,
-                given_name_corroboration=self.given_name_corroboration,
-                title=self.title,
-                title_prefix=self.title_prefix,
-                settlement=self.settlement,
+                given_name=bound(self.given_name),
+                given_name_corroboration=bound(self.given_name_corroboration),
+                title=bound(self.title),
+                title_prefix=bound(self.title_prefix),
+                settlement=bound(self.settlement),
                 corroborate=self.corroborate,
-                notability_tier=self.notability_tier,
+                notability_tier=bound(self.notability_tier),
                 headings_are_orthographic=self.headings_are_orthographic,
                 relation_refusal=self.relation_refusal,
                 title_relation_refusal=self.title_relation_refusal,

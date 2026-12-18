@@ -521,8 +521,13 @@ def _is_stop(token: str) -> bool:
     request path to be safe; a build-time expansion is a pure set lookup that all
     three front doors inherit from the same bytes.
     """
+    return _fold(token) in _stop_words()
+
+
+def _stop_words() -> frozenset[str]:
+    """The stoplist in force: the bundled one, or this Redactor's swapped copy."""
     swapped = _lists.active()
-    return _fold(token) in (_STOP_WORDS if swapped is None else swapped.stop_words)
+    return _STOP_WORDS if swapped is None else swapped.stop_words
 
 
 def _fold(token: str) -> str:
@@ -1773,11 +1778,13 @@ def _find_lowercase_candidates(
     """
     tokens = [(m.group(0), m.start(), m.end()) for m in _LOWER_TOKEN.finditer(text)]
     particles = frozenset(_PARTICLES)
+    # Resolved once: this loop asks it of every lowercase word in the essay.
+    stop_words = _stop_words()
     out: list[Candidate] = []
     index = 0
     while index < len(tokens):
         word, start, _ = tokens[index]
-        if _is_stop(word) or word in phonetic or not is_given(word):
+        if _fold(word) in stop_words or word in phonetic or not is_given(word):
             index += 1
             continue
         if index and tokens[index - 1][0] in _DETERMINERS:
@@ -1794,7 +1801,7 @@ def _find_lowercase_candidates(
                 break
             next_word, next_start, _ = tokens[reach + 1]
             gap = text[tokens[reach][2] : next_start]
-            if not gap or gap.strip() or len(next_word) < 2 or _is_stop(next_word):
+            if not gap or gap.strip() or len(next_word) < 2 or _fold(next_word) in stop_words:
                 break
             reach += 1
         # A span may not end on a particle: "maria de," is the name plus a
@@ -2492,6 +2499,18 @@ _NOT_A_LITERARY_CUE = re.compile(
     re.IGNORECASE,
 )
 _LITERARY_WORD = re.compile(r"[A-Za-z][A-Za-z'’]*")
+_NON_CUE_WORDS: tuple[str, ...] = ("god", "character", "legend", "epic", "novel")
+
+
+def _may_hold_a_non_cue(text: str) -> bool:
+    """False only when :data:`_NOT_A_LITERARY_CUE` cannot match ``text``: its every
+    phrase spells one of these words, and dotless ı and dotted İ are the letters an
+    IGNORECASE ``i`` matches that ``lower()`` does not turn into one."""
+    lowered = text.lower()
+    return ("ı" in lowered or "\u0307" in lowered
+            or any(word in lowered for word in _NON_CUE_WORDS))
+
+
 #: How many words may separate a bare literary name from its cue. Measured
 #: 2026-12-16 on 599 held-out names: 4 leaks 48 classmates where 8 leaks 86.
 DEFAULT_LITERARY_CUE_WINDOW = 4
@@ -2544,7 +2563,9 @@ class LiteraryEvidence:
 
     def _read(self) -> list[tuple[int, int]]:
         # Blanked, not cut, so every offset still points into the writer's text.
-        text = _NOT_A_LITERARY_CUE.sub(lambda m: " " * len(m.group(0)), self._text)
+        text = self._text
+        if _may_hold_a_non_cue(text):
+            text = _NOT_A_LITERARY_CUE.sub(lambda m: " " * len(m.group(0)), text)
         # Whole-list passes, not a loop per word: every essay with a bare literary name runs it.
         found = _LITERARY_WORD.findall(text)
         self._lowered = lowered = [word.lower() for word in found]

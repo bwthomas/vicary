@@ -159,6 +159,9 @@ module Vicary
     end
 
     def self.normalize_uncached(name)
+      # The same key: ASCII has no smart quotes, decomposition or combining marks to fold.
+      return strip_clitic(name.downcase.tr("^a-z0-9'\\-", " ").split(" ").join(" ")) if name.ascii_only?
+
       folded = name.gsub(SMART_QUOTE_PATTERN) { |char| SMART_QUOTES.fetch(char, char) }
       folded = folded.unicode_normalize(:nfkd)
       folded = folded.gsub(/\p{M}/, "")
@@ -167,7 +170,11 @@ module Vicary
       key = folded.each_char.map { |char|
         ALNUM.match?(char) || char == "'" || char == "-" ? char : " "
       }.join.split(" ").reject(&:empty?).join(" ")
+      strip_clitic(key)
+    end
 
+    # +key+ without a trailing possessive, so a lookup never misses on the clitic.
+    def self.strip_clitic(key)
       ["'s", "s'"].each do |clitic|
         next unless key.end_with?(clitic) && key.length > clitic.length + 1
 

@@ -85,8 +85,10 @@ import json
 import logging
 import threading
 import unicodedata
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 from vicary import assets, config
 from vicary import lists as _lists
@@ -160,6 +162,9 @@ ROLE_TITLES = frozenset(
 #: — a word processor turns every apostrophe curly — and without this mapping
 #: "Lincoln’s" folds to "lincoln s" and misses every tier. Kept identical to
 #: ``vicary_build.gazetteer._SMART_QUOTES``; a unit test pins them together.
+#: Every ASCII character normalize() turns into a space: all but letters, digits, ' and -.
+_ASCII_PUNCTUATION = {c: " " for c in range(128) if not (chr(c).isalnum() or chr(c) in "'-")}
+
 _SMART_QUOTES = str.maketrans(
     {
         "‘": "'", "’": "'", "ʼ": "'", "′": "'",
@@ -192,12 +197,16 @@ def normalize(name: str) -> str:
     Must fold identically to ``vicary_build.gazetteer.normalize``; a unit
     test pins the two together over a shared vector set.
     """
-    folded = name.translate(_SMART_QUOTES)
-    folded = unicodedata.normalize("NFKD", folded)
-    folded = "".join(c for c in folded if not unicodedata.combining(c))
-    folded = folded.lower()
-    chars = [c if (c.isalnum() or c in "'-") else " " for c in folded]
-    key = " ".join("".join(chars).split())
+    if name.isascii():
+        # The same key: ASCII has no smart quotes, decomposition or combining marks to fold.
+        key = " ".join(name.lower().translate(_ASCII_PUNCTUATION).split())
+    else:
+        folded = name.translate(_SMART_QUOTES)
+        folded = unicodedata.normalize("NFKD", folded)
+        folded = "".join(c for c in folded if not unicodedata.combining(c))
+        folded = folded.lower()
+        chars = [c if (c.isalnum() or c in "'-") else " " for c in folded]
+        key = " ".join("".join(chars).split())
     for clitic in ("'s", "s'"):
         if key.endswith(clitic) and len(key) > len(clitic) + 1:
             key = key[: -len(clitic)].rstrip("'").strip()
@@ -642,3 +651,21 @@ def is_title_prefix(key: str) -> bool:
 def max_title_tokens() -> int:
     """Longest title in tokens — how far a title scanner must look ahead."""
     return load().max_title_tokens
+
+
+#: The per-word oracles above that only forward to :func:`load`'s gazetteer.
+_FORWARDERS: dict[Callable[[str], object], str] = {
+    f: f.__name__ for f in (is_notable, notability, is_common_given_name,
+                            vouches_for_a_given_name_in_corroboration,
+                            is_settlement, is_title, is_title_prefix)
+}
+
+
+def bound(oracle: Callable[[str], Any] | None) -> Callable[[str], Any] | None:
+    """``oracle`` as the active gazetteer's own method when it only forwards to one.
+
+    Resolved once per document so the name pass skips :func:`load` on each of its
+    ~600 lookups an essay; any other oracle is returned unchanged.
+    """
+    name = _FORWARDERS.get(oracle) if oracle is not None else None
+    return oracle if name is None else getattr(load(), name)

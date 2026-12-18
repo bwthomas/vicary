@@ -717,6 +717,10 @@ module Vicary
       protagonist antagonist character characters narrator
     ]).freeze
     LITERARY_WORD = /[A-Za-z][A-Za-z'’]*/
+    # LITERARY_WORD's matches, each with the run of non-letters before it.
+    GAP_THEN_LITERARY_WORD = /([^A-Za-z]*)([A-Za-z][A-Za-z'’]*)/
+    # Every NOT_A_LITERARY_CUE phrase spells one of these.
+    NON_CUE_WORDS = %w[god character legend epic novel].freeze
     # Everyday phrases that spell a cue word without being about literature.
     NOT_A_LITERARY_CUE = /
       (?<![A-Za-z])(?:
@@ -756,30 +760,37 @@ module Vicary
 
       def read
         # Blanked, not cut, so every offset still points into the writer's text.
-        text = @text.gsub(NOT_A_LITERARY_CUE) { |phrase| " " * phrase.length }
-        # Whole-array passes, not one block doing everything per word: this runs on every essay with a bare literary name.
-        found = text.scan(LITERARY_WORD)
-        @lowered = found.map(&:downcase)
-        # "god" counts only in lower case, so "God" in a church narrative is no cue.
-        @cues = @lowered.each_index.select { |i| LITERARY_CUES.include?(@lowered[i]) || found[i] == "god" }
-        words = []
-        text.scan(LITERARY_WORD) do
-          at = Regexp.last_match.begin(0)
-          words << [at, at + Regexp.last_match[0].length]
+        text = @text
+        text = text.gsub(NOT_A_LITERARY_CUE) { |phrase| " " * phrase.length } if Candidates.may_hold_a_non_cue?(text)
+        # One scan yields every word, its fold, its cue status and its offsets: a MatchData per word cost more than the rest of the read.
+        @lowered = []
+        @cues = []
+        @starts = []
+        @ends = []
+        at = 0
+        text.scan(GAP_THEN_LITERARY_WORD) do |gap, word|
+          at += gap.length
+          lowered = word.downcase
+          # "god" counts only in lower case, so "God" in a church narrative is no cue.
+          @cues << @lowered.length if LITERARY_CUES.include?(lowered) || word == "god"
+          @lowered << lowered
+          @starts << at
+          @ends << (at += word.length)
         end
-        words
+        true
       end
 
       # Only these five spellings can lose a possessive and leave `key`.
       def mentions(key)
         spellings = [key, "#{key}'s", "#{key}\u2019s", "#{key}'", "#{key}\u2019"]
         @lowered.each_index.select do |i|
-          spellings.include?(@lowered[i]) && Sources.without_possessive(@lowered[i]) == key
+          word = @lowered[i]
+          word.start_with?(key) && spellings.include?(word) && Sources.without_possessive(word) == key
         end
       end
 
       def decide(key)
-        @words ||= read
+        @read ||= read
         return true if @window.nil? && @cues.any?
 
         mentions(key).any? { |i| cue_near?(i) || inside_a_longer_name?(i) }
@@ -794,8 +805,8 @@ module Vicary
 
       def inside_a_longer_name?(index)
         ([0, index - 4].max..index).any? do |lo|
-          ([index, lo + 1].max...[@words.length, lo + 5].min).any? do |hi|
-            %w[title full_name].include?(@tier.call(@text[@words[lo][0]...@words[hi][1]]))
+          ([index, lo + 1].max...[@lowered.length, lo + 5].min).any? do |hi|
+            %w[title full_name].include?(@tier.call(@text[@starts[lo]...@ends[hi]]))
           end
         end
       end
@@ -1820,6 +1831,13 @@ module Vicary
         starts_upper && tokens[1, 2].to_a.any? { |token| lower?(token) }
       end
 
+      # False only when NOT_A_LITERARY_CUE cannot match +text+: dotless ı and dotted İ
+      # are the letters an /i "i" matches that downcase does not turn into one.
+      def may_hold_a_non_cue?(text)
+        lowered = text.downcase
+        lowered.include?("ı") || lowered.include?("̇") || NON_CUE_WORDS.any? { |word| lowered.include?(word) }
+      end
+
       # +window+ if it is usable: a count of words, or nil for the whole text.
       def check_literary_cue_window(window)
         return window if window.nil? || (window.is_a?(Integer) && window >= 0)
@@ -2059,6 +2077,8 @@ module Vicary
         tokens = each_match(text, LOWER_TOKEN).map do |m|
           [m[0], m.begin(0), m.begin(0) + m[0].length]
         end
+        # Resolved once: this loop asks it of every lowercase word in the essay.
+        stop_set = Lists.active&.stop_words || stop_words
         out = []
         index = 0
         while index < tokens.length
@@ -2066,7 +2086,7 @@ module Vicary
           # A phonetic spelling may not SEED a span ("sai ai smel"), but may
           # still be the token a real seed reaches ("jeni sai") — see the
           # reference.
-          if stop?(word) || phonetic.include?(word) || !is_given.call(word)
+          if stop_set.include?(fold(word)) || phonetic.include?(word) || !is_given.call(word)
             index += 1
             next
           end
@@ -2086,7 +2106,7 @@ module Vicary
 
             next_word, next_start, = tokens[reach + 1]
             gap = text[tokens[reach][2]...next_start]
-            break if gap.empty? || !gap.strip.empty? || next_word.length < 2 || stop?(next_word)
+            break if gap.empty? || !gap.strip.empty? || next_word.length < 2 || stop_set.include?(fold(next_word))
 
             reach += 1
           end
