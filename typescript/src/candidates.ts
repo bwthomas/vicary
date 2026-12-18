@@ -2823,6 +2823,8 @@ export type CandidateSource = (text: string) => Iterable<Candidate>;
  * only reach text native left alone. A span whose offsets do not hold its text is
  * a provider bug and throws rather than masking the wrong characters.
  */
+const SOURCE_KINDS: ReadonlySet<string> = new Set(["NAME", "ORGANIZATION", "LOCATION"]);
+
 export function joinCandidates(
   text: string,
   found: readonly Candidate[],
@@ -2830,6 +2832,10 @@ export function joinCandidates(
 ): Candidate[] {
   const joined = [...found];
   for (const c of contributed) {
+    // A kind no category setting governs would mask as {KIND_n} past every skip.
+    if (!SOURCE_KINDS.has(c.kind)) {
+      throw new RangeError(`candidate source span ${JSON.stringify(c)} has a kind other than NAME, ORGANIZATION or LOCATION`);
+    }
     if (!(0 <= c.start && c.start < c.end && c.end <= text.length) ||
         text.slice(c.start, c.end) !== c.text) {
       throw new RangeError(`candidate source span ${JSON.stringify(c)} does not match the text`);

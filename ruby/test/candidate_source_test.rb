@@ -72,4 +72,56 @@ class CandidateSourceTest < Minitest::Test
       end
     end
   end
+
+  def masked(text, options = {})
+    C.candidates_to_mask(text, options).map(&:text)
+  end
+
+  def test_a_contribution_faces_the_keep_list
+    assert_includes masked(TEXT, candidate_source: spans("kowalski")), "kowalski"
+    refute_includes masked(TEXT, candidate_source: spans("kowalski"), keep: Set["Kowalski"]), "kowalski"
+  end
+
+  def test_a_contribution_faces_the_assignment_sources
+    text = "We read what kowalski wrote about the farm."
+    sources = Vicary::Sources::Allowlist.new(["Kowalski wrote about the farm in 1931."])
+    assert_equal ["kowalski"], masked(text, candidate_source: spans("kowalski"))
+    assert_equal [], masked(text, candidate_source: spans("kowalski"), sources: sources)
+  end
+
+  def test_a_contribution_faces_skip_kinds
+    assert_equal [], masked(TEXT, candidate_source: spans("kowalski"), skip_kinds: Set["NAME"])
+  end
+
+  # A contributed notable full name, then each later bare surname.
+  ROBINSONS = lambda do |text|
+    full = text.index("jackie robinson")
+    out = [C::Candidate.new("jackie robinson", full, full + 15, "NAME")]
+    at = text.index("robinson", full + 15)
+    while at
+      out << C::Candidate.new("robinson", at, at + 8, "NAME")
+      at = text.index("robinson", at + 1)
+    end
+    out
+  end
+  NOTABLE = ->(n) { n.downcase == "jackie robinson" }
+
+  def test_a_contributed_notable_name_corroborates_its_bare_surname
+    text = "We studied jackie robinson. Later robinson retired from baseball."
+    refute_includes masked(text, candidate_source: ROBINSONS, notable: NOTABLE), "robinson"
+  end
+
+  def test_a_corroborated_contribution_still_faces_the_relation_refusal
+    text = "We studied jackie robinson. My neighbour robinson came over."
+    assert_equal ["robinson"], masked(text, candidate_source: ROBINSONS, notable: NOTABLE)
+    assert_equal [], masked(text, candidate_source: ROBINSONS, notable: NOTABLE, relation_refusal: false)
+  end
+
+  def test_a_kind_no_category_governs_raises
+    %w[PERSON ID name].each do |kind|
+      assert_raises(ArgumentError) do
+        C.join_candidates(TEXT, [], [C::Candidate.new("kowalski", 10, 18, kind)])
+      end
+    end
+  end
 end

@@ -112,7 +112,6 @@ export type {
   RedactOptions,
   RedactionResult,
 } from "./redact.js";
-export { joinCandidates } from "./candidates.js";
 export type { Candidate, CandidateKind, CandidateSource } from "./candidates.js";
 
 export {

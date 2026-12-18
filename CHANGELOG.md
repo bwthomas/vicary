@@ -7,7 +7,8 @@
 A host can now hand guard-native its own detector (an ONNX model, an LLM, a customer's list) as a candidate source. Its spans join the native candidates and then face every keep, source, notability and relation filter, so the detector adds recall without bypassing them. Native wins every overlap. Candidates carry a kind, so a source can contribute places and organisations as well as names.
 
 - **New option**, `candidate_source` (Python `Redactor` and `build_redactor_if_enabled`, Ruby `redact`), `candidateSource` (TypeScript `redact`). Unset, output is byte-identical to before. No port gains a dependency: the source is the host's callable.
-- A span whose offsets do not hold its text is refused, rather than masking the wrong characters. In Python a source needs `guard-native` mode.
+- A span whose offsets do not hold its text is refused, rather than masking the wrong characters, and so is a kind other than NAME, ORGANIZATION or LOCATION, which no category setting would govern.
+- In Python a source needs `guard-native` mode. With redaction off it is ignored, as adlib is, so a host can wire it unconditionally. A `Redactor` that is not local refuses one.
 
 ## 0.4.0 — 2026-12-17
 

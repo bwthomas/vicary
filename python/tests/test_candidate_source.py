@@ -7,6 +7,7 @@ import pytest
 from vicary import build_redactor_if_enabled
 from vicary.local_classifier import LocalNameClassifier, StudentIdentity
 from vicary.name_candidates import Candidate, candidates_to_mask, join_candidates
+from vicary.sources import SourceAllowlist
 
 
 def _spans(word: str, kind: str = "NAME"):
@@ -50,6 +51,61 @@ def test_a_contribution_still_faces_the_notability_filter() -> None:
                               notable=lambda n: n.lower() == "lincoln")
 
 
+def _masked(text: str, **kw) -> list[str]:
+    return [c.text for c in candidates_to_mask(text, **kw)]
+
+
+def test_a_contribution_faces_the_keep_list() -> None:
+    src = _spans("kowalski")
+    assert "kowalski" in _masked(TEXT, candidate_source=src)
+    assert "kowalski" not in _masked(TEXT, candidate_source=src, keep=frozenset({"Kowalski"}))
+
+
+def test_a_contribution_faces_the_assignment_sources() -> None:
+    text, src = "We read what kowalski wrote about the farm.", _spans("kowalski")
+    sources = SourceAllowlist(["Kowalski wrote about the farm in 1931."])
+    assert _masked(text, candidate_source=src) == ["kowalski"]
+    assert _masked(text, candidate_source=src, sources=sources) == []
+
+
+def test_a_contribution_faces_skip_kinds() -> None:
+    assert _masked(TEXT, candidate_source=_spans("kowalski"), skip_kinds=frozenset({"NAME"})) == []
+
+
+def _robinsons(text: str) -> list[Candidate]:
+    """A contributed notable full name, then each later bare surname."""
+    full = text.index("jackie robinson")
+    spans = [Candidate("jackie robinson", full, full + 15)]
+    at = text.find("robinson", full + 15)
+    while at >= 0:
+        spans.append(Candidate("robinson", at, at + 8))
+        at = text.find("robinson", at + 1)
+    return spans
+
+
+def _notable(name: str) -> bool:
+    return name.lower() == "jackie robinson"
+
+
+def test_a_contributed_notable_name_corroborates_its_bare_surname() -> None:
+    # Joined before corroboration runs, so a contribution can establish a surname.
+    text = "We studied jackie robinson. Later robinson retired from baseball."
+    assert "robinson" not in _masked(text, candidate_source=_robinsons, notable=_notable)
+
+
+def test_a_corroborated_contribution_still_faces_the_relation_refusal() -> None:
+    text = "We studied jackie robinson. My neighbour robinson came over."
+    assert _masked(text, candidate_source=_robinsons, notable=_notable) == ["robinson"]
+    assert _masked(text, candidate_source=_robinsons, notable=_notable,
+                   relation_refusal=False) == []
+
+
+@pytest.mark.parametrize("kind", ["PERSON", "ID", "name"])
+def test_a_kind_no_category_governs_raises(kind: str) -> None:
+    with pytest.raises(ValueError, match="kind"):
+        join_candidates(TEXT, [], [Candidate("kowalski", 10, 18, kind)])
+
+
 def test_a_contribution_carries_its_kind() -> None:
     masked = _mask("We drove to springfield on Sunday.",
                    candidate_source=_spans("springfield", "LOCATION"))
@@ -77,6 +133,24 @@ def test_the_host_entry_point_threads_the_source() -> None:
     assert "kowalski" not in redactor.redact_inbound(TEXT).text
 
 
+def test_the_source_reaches_a_separate_outbound_pass(monkeypatch: pytest.MonkeyPatch) -> None:
+    # A different outbound level builds a second classifier; it must get the source too.
+    monkeypatch.setenv("VICARY_NAME_DETECTION_OUTBOUND", "gazetteer")
+    redactor = build_redactor_if_enabled(True, candidate_source=_spans("kowalski"))
+    assert redactor is not None
+    assert "kowalski" not in redactor.redact_outbound(TEXT).text
+
+
+def test_a_source_with_redaction_off_builds_nothing() -> None:
+    assert build_redactor_if_enabled("off", candidate_source=_spans("kowalski")) is None
+
+
 def test_a_source_outside_guard_native_raises() -> None:
     with pytest.raises(ValueError, match="guard-native"):
-        build_redactor_if_enabled("off", candidate_source=_spans("kowalski"))
+        build_redactor_if_enabled("guard-bedrock", candidate_source=_spans("kowalski"))
+
+
+def test_a_redactor_off_the_local_classifier_refuses_a_source() -> None:
+    from vicary.redaction import Redactor
+    with pytest.raises(ValueError, match="guard-native"):
+        Redactor(candidate_source=_spans("kowalski"), simulate=True)

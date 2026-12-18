@@ -5,6 +5,7 @@ import {
   type Candidate, type CandidateKind, candidatesToMask, joinCandidates,
 } from "../src/candidates.js";
 import { redact } from "../src/redact.js";
+import { SourceAllowlist } from "../src/sources.js";
 
 const NOBODY = { firstName: "", lastName: "", schoolName: "" };
 const TEXT = "My friend kowalski and Maria Lopez went to the park.";
@@ -65,4 +66,53 @@ test("a span that does not hold its text throws", () => {
     { text: "ab", start: 7, end: 99, kind: "NAME" },
   ];
   for (const b of bad) assert.throws(() => joinCandidates("ab cd ef", [], [b]), RangeError);
+});
+
+const masked = (text: string, options: Parameters<typeof candidatesToMask>[1] = {}) =>
+  candidatesToMask(text, options).map((c) => c.text);
+
+test("a contribution faces the keep list", () => {
+  assert.ok(masked(TEXT, { candidateSource: spans("kowalski") }).includes("kowalski"));
+  assert.ok(!masked(TEXT, { candidateSource: spans("kowalski"), keep: new Set(["Kowalski"]) })
+    .includes("kowalski"));
+});
+
+test("a contribution faces the assignment sources", () => {
+  const text = "We read what kowalski wrote about the farm.";
+  const sources = new SourceAllowlist(["Kowalski wrote about the farm in 1931."]);
+  assert.deepEqual(masked(text, { candidateSource: spans("kowalski") }), ["kowalski"]);
+  assert.deepEqual(masked(text, { candidateSource: spans("kowalski"), sources }), []);
+});
+
+test("a contribution faces skip kinds", () => {
+  assert.deepEqual(masked(TEXT, { candidateSource: spans("kowalski"), skipKinds: new Set(["NAME"]) }), []);
+});
+
+/** A contributed notable full name, then each later bare surname. */
+function robinsons(text: string): Candidate[] {
+  const full = text.indexOf("jackie robinson");
+  const out: Candidate[] = [{ text: "jackie robinson", start: full, end: full + 15, kind: "NAME" }];
+  for (let at = text.indexOf("robinson", full + 15); at >= 0; at = text.indexOf("robinson", at + 1)) {
+    out.push({ text: "robinson", start: at, end: at + 8, kind: "NAME" });
+  }
+  return out;
+}
+const notable = (n: string) => n.toLowerCase() === "jackie robinson";
+
+test("a contributed notable name corroborates its bare surname", () => {
+  const text = "We studied jackie robinson. Later robinson retired from baseball.";
+  assert.ok(!masked(text, { candidateSource: robinsons, notable }).includes("robinson"));
+});
+
+test("a corroborated contribution still faces the relation refusal", () => {
+  const text = "We studied jackie robinson. My neighbour robinson came over.";
+  assert.deepEqual(masked(text, { candidateSource: robinsons, notable }), ["robinson"]);
+  assert.deepEqual(masked(text, { candidateSource: robinsons, notable, relationRefusal: false }), []);
+});
+
+test("a kind no category governs throws", () => {
+  for (const kind of ["PERSON", "ID", "name"]) {
+    const bad = { text: "kowalski", start: 10, end: 18, kind } as unknown as Candidate;
+    assert.throws(() => joinCandidates(TEXT, [], [bad]), RangeError);
+  }
 });

@@ -2408,6 +2408,8 @@ module Vicary
         [out, masked.length]
       end
 
+      SOURCE_KINDS = %w[NAME ORGANIZATION LOCATION].freeze
+
       # `found` plus each contributed candidate that overlaps none kept so far, by start.
       #
       # Native wins every overlap, and so does an earlier contribution, so a source can
@@ -2416,6 +2418,10 @@ module Vicary
       def join_candidates(text, found, contributed)
         joined = found.dup
         contributed.each do |c|
+          # A kind no category setting governs would mask as {KIND_n} past every skip.
+          unless SOURCE_KINDS.include?(c.kind)
+            raise ArgumentError, "candidate source span #{c.to_a.inspect} has a kind other than NAME, ORGANIZATION or LOCATION"
+          end
           unless c.start >= 0 && c.start < c.end && c.end <= text.length && text[c.start...c.end] == c.text
             raise ArgumentError, "candidate source span #{c.to_a.inspect} does not match the text"
           end

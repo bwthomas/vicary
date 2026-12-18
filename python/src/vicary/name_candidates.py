@@ -2711,6 +2711,9 @@ def corroborated_surnames(
     return frozenset(out)
 
 
+_SOURCE_KINDS = frozenset({"NAME", "ORGANIZATION", "LOCATION"})
+
+
 def join_candidates(
     text: str, found: list[Candidate], contributed: Iterable[Candidate],
 ) -> list[Candidate]:
@@ -2718,10 +2721,14 @@ def join_candidates(
 
     Native wins every overlap, and so does an earlier contribution, so a source can
     only reach text native left alone. A span whose offsets do not hold its text is
-    a provider bug and raises rather than masking the wrong characters.
+    a provider bug and raises rather than masking the wrong characters, and so does
+    a kind outside NAME/ORGANIZATION/LOCATION, which no category setting governs.
     """
     joined = list(found)
     for c in contributed:
+        if c.kind not in _SOURCE_KINDS:
+            raise ValueError(f"candidate source span {c!r} has kind {c.kind!r}; "
+                             f"expected one of {sorted(_SOURCE_KINDS)}")
         if not (0 <= c.start < c.end <= len(text)) or text[c.start:c.end] != c.text:
             raise ValueError(f"candidate source span {c!r} does not match the text")
         if not any(c.start < j.end and j.start < c.end for j in joined):

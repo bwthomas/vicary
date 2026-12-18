@@ -792,6 +792,11 @@ class Redactor:
                 "word lists apply to guard-native redaction only; guard-bedrock "
                 "detects on AWS's side"
             )
+        if not local and candidate_source is not None:
+            raise ValueError(
+                "a candidate source applies to guard-native redaction only; "
+                "guard-bedrock detects on AWS's side"
+            )
         self.render = render
         self.adlib_seed = adlib_seed
         self.simulate = simulate
@@ -1406,12 +1411,13 @@ def build_redactor_if_enabled(
 
     ``candidate_source`` lets a host's own detector contribute name, place or
     organisation spans that then face guard-native's filters — see
-    :data:`vicary.name_candidates.CandidateSource`. It needs ``guard-native`` mode.
+    :data:`vicary.name_candidates.CandidateSource`. It needs ``guard-native`` mode;
+    with redaction off it is ignored, like adlib, so a host can wire it always.
     """
     mode = redaction_mode(kwarg_value)
     rendering = render_mode(render)
     seed = resolve_adlib_seed(adlib_seed)
-    if candidate_source is not None and mode != MODE_GUARD_NATIVE:
+    if candidate_source is not None and mode not in (MODE_GUARD_NATIVE, MODE_OFF):
         raise ValueError(f"a candidate source needs guard-native mode, not {mode!r}")
     if rendering == RENDER_ADLIB and mode not in (MODE_GUARD_NATIVE, MODE_OFF):
         raise ValueError(
