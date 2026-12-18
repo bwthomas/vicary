@@ -261,34 +261,20 @@ ARM_MODES = {"A": NATIVE, "G": "ml-gliner-pii-edge", "G+A": "ml-gliner-pii-edge+
              "D": "ml-distilbert-ner-fp32", "D>A": "ml-distilbert-ner-fp32-cand",
              "Dq>A": "ml-distilbert-ner-int8-cand"}
 
-_ML_CANDIDATES = {"detector": None}
-_ORIGINAL_FIND = nc.find_candidates
-
-
-def _find_with_ml(text, *a, **k):
-    """native's candidates plus the active detector's NAME spans that overlap none of them."""
-    found = list(_ORIGINAL_FIND(text, *a, **k))
-    det = _ML_CANDIDATES["detector"]
-    if det is None:
-        return found
-    for s, e, kind in det(text):
-        if kind != "NAME" or any(s < c.end and c.start < e for c in found):
-            continue
-        found.append(nc.Candidate(text[s:e], s, e))
-    return sorted(found, key=lambda c: c.start)
-
-
-nc.find_candidates = _find_with_ml
+def names_only(detector):
+    """The detector's NAME spans as a vicary candidate source (BT-1763's core hook)."""
+    def source(text):
+        return [nc.Candidate(text[s:e], s, e) for s, e, kind in detector(text) if kind == "NAME"]
+    return source
 
 
 class CandidateArm:
-    """native, with an ML detector feeding its candidate list for the duration of a call."""
+    """native with an ML detector as its candidate source, under the per-call watchdog."""
 
-    def __init__(self, detector, native):
-        self.detector, self.native = detector, native
+    def __init__(self, native):
+        self.native = native
 
     def _apply(self, text: str, *, source: str = "INPUT"):
-        _ML_CANDIDATES["detector"] = self.detector
         signal.alarm(CALL_TIMEOUT_S)
         try:
             return self.native._apply(text, source=source)
@@ -298,7 +284,6 @@ class CandidateArm:
             raise
         finally:
             signal.alarm(0)
-            _ML_CANDIDATES["detector"] = None
 
 
 def patched_build_redactor(mode, guardrail_id, **kw):
@@ -307,7 +292,7 @@ def patched_build_redactor(mode, guardrail_id, **kw):
     det = _detector("G" if "gliner" in mode else "Dq" if "distilbert-ner-int8" in mode
                     else "D" if "distilbert" in mode else "R")
     if mode.endswith("-cand"):
-        return CandidateArm(det, _ORIGINAL_BUILD(NATIVE, None, **kw))
+        return CandidateArm(_ORIGINAL_BUILD(NATIVE, None, candidate_source=names_only(det), **kw))
     native = _ORIGINAL_BUILD(NATIVE, None, **kw) if mode.endswith("+native") else None
     return MLArm(det, native)
 
