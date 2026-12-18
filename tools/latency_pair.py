@@ -445,6 +445,10 @@ def main(argv: list[str] | None = None) -> int:
         try:
             worktree(root, ref, tree)
             prepare(args.impl, root, tree)
+            if args.impl == "typescript":
+                # Build this checkout too, so the pair times HEAD's dist, not a stale one.
+                check(["npm", "run", "--silent", "build"], root / "typescript",
+                      "building this checkout's dist")
 
             previous: list[float] = []
             current: list[float] = []
