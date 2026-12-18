@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import re
 import threading
 from pathlib import Path
@@ -283,6 +284,32 @@ def test_env_names_a_json_file_and_the_call_site_wins(tmp_path: Path,
     monkeypatch.setenv(config.LISTS_ENV_VAR, str(tmp_path / "absent.json"))
     with pytest.raises(ValueError, match=config.LISTS_ENV_VAR):
         _redactor()
+
+
+def test_env_path_relative_follows_the_cwd_and_a_symlink_reads_beside_the_link(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    for name, work in (("a", "Crimson Zorblax"), ("b", "Azure Quuxlebox")):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "works.txt").write_text(f"{work}\n", encoding="utf-8")
+        settings = json.dumps({"works": "works.txt"})
+        (tmp_path / name / "lists.json").write_text(settings, encoding="utf-8")
+        # Same sizes and mtimes in both dirs, so only the path can tell them apart.
+        for file in (tmp_path / name).iterdir():
+            os.utime(file, (1_700_000_000, 1_700_000_000))
+    crimson = lists.resolve({"works": ["Crimson Zorblax"]}).key
+    azure = lists.resolve({"works": ["Azure Quuxlebox"]}).key
+    # A relative variable is read against the cwd at each call, never a memo of the first one.
+    monkeypatch.setenv(config.LISTS_ENV_VAR, "lists.json")
+    monkeypatch.chdir(tmp_path / "a")
+    assert lists.resolve().key == crimson
+    monkeypatch.chdir(tmp_path / "b")
+    assert lists.resolve().key == azure
+    # A symlinked JSON names its list files beside the link, as in Ruby and TypeScript.
+    (tmp_path / "link").mkdir()
+    (tmp_path / "link" / "works.txt").write_text("Azure Quuxlebox\n", encoding="utf-8")
+    (tmp_path / "link" / "lists.json").symlink_to(tmp_path / "a" / "lists.json")
+    monkeypatch.setenv(config.LISTS_ENV_VAR, str(tmp_path / "link" / "lists.json"))
+    assert lists.resolve().key == azure
 
 
 def test_guard_bedrock_and_stub_refuse_swapped_lists() -> None:

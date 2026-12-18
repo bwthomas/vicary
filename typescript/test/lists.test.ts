@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
 import { renderAdlib, stopWords } from "../src/adlib.js";
-import { CANDIDATE_RE, isNeverCapitalised } from "../src/candidates.js";
+import { CANDIDATE_RE, isNeverCapitalised, trim } from "../src/candidates.js";
 import { conformanceDir } from "../src/conformance.js";
 import {
   isCommonGivenName, isTitle, isTitlePrefix, vouchesForAGivenNameInCorroboration,
@@ -255,6 +255,36 @@ test("an honorific keys capitalised whatever its case or stop", () => {
   }
 });
 
+test("a relative env path follows the cwd, and a symlinked JSON reads beside the link", () => {
+  const dir = mkdtempSync(join(tmpdir(), "vicary-lists-"));
+  for (const [name, work] of [["a", "Crimson Zorblax"], ["b", "Azure Quuxlebox"]] as const) {
+    fs.mkdirSync(join(dir, name));
+    writeFileSync(join(dir, name, "works.txt"), `${work}\n`, "utf8");
+    writeFileSync(join(dir, name, "lists.json"), JSON.stringify({ works: "works.txt" }), "utf8");
+    // Same sizes and mtimes in both dirs, so only the path can tell them apart.
+    for (const file of ["works.txt", "lists.json"]) utimesSync(join(dir, name, file), 1_700_000_000, 1_700_000_000);
+  }
+  const crimson = resolve({ works: ["Crimson Zorblax"] })!.key;
+  const azure = resolve({ works: ["Azure Quuxlebox"] })!.key;
+  const cwd = process.cwd();
+  try {
+    // A relative variable is read against the cwd at each call, never a memo of the first one.
+    process.env[LISTS_ENV_VAR] = "lists.json";
+    process.chdir(join(dir, "a"));
+    assert.deepEqual(resolve(undefined)!.key, crimson);
+    process.chdir(join(dir, "b"));
+    assert.deepEqual(resolve(undefined)!.key, azure);
+  } finally {
+    process.chdir(cwd);
+  }
+  // A symlinked JSON names its list files beside the link, as in Python and Ruby.
+  fs.mkdirSync(join(dir, "link"));
+  writeFileSync(join(dir, "link", "works.txt"), "Azure Quuxlebox\n", "utf8");
+  fs.symlinkSync(join(dir, "a", "lists.json"), join(dir, "link", "lists.json"));
+  process.env[LISTS_ENV_VAR] = join(dir, "link", "lists.json");
+  assert.deepEqual(resolve(undefined)!.key, azure);
+});
+
 test("entries sort by code point, so an astral letter follows a fullwidth one as in Python and Ruby", () => {
   // UTF-16 order puts U+1D433 (surrogate D835) before U+FF5A; the canonical key must match the other ports'.
   assert.deepEqual(parse({ stop_words_never_capitalised: ["\u{1D433}", "\uFF5A"] }), [
@@ -266,6 +296,25 @@ test("a bare Set of entries extends like an array", () => {
   assert.deepEqual(parse({ works: new Set(["Crimson Zorblax"]) }), parse({ works: ["Crimson Zorblax"] }));
   // A Map is the operation form's mistake, not an operation: its values are the entries, and must be strings.
   assert.throws(() => parse({ works: new Map([["replace", ["Crimson Zorblax"]]]) }), /values must all be strings/);
+});
+
+test("a swapped honorific list decides what trim keeps", () => {
+  // "Mrs." is a stop word kept only as an honorific; "My" is a stop word that isn't one.
+  assert.deepEqual(trim(["Mrs.", "Okonkwo"]), [["Mrs.", "Okonkwo"]]);
+  assert.deepEqual(trim(["My", "Okonkwo"]), [["Okonkwo"]]);
+  use(resolve({ honorifics: { replace: [] } }), () => {
+    assert.deepEqual(trim(["Mrs.", "Okonkwo"]), [["Okonkwo"]]);
+  });
+  use(resolve({ honorifics: ["My"] }), () => {
+    assert.deepEqual(trim(["My", "Okonkwo"]), [["My", "Okonkwo"]]);
+  });
+});
+
+test("comment lines are skipped, not read as entries", () => {
+  // Read as an entry, "# Harry Potter" would fold to "harry potter".
+  const works = join(mkdtempSync(join(tmpdir(), "vicary-lists-")), "works.txt");
+  writeFileSync(works, "# Harry Potter\n#\n\nCrimson Zorblax\n");
+  assert.deepEqual(parse({ works }), [["works", "extend", ["crimson zorblax"]]]);
 });
 
 test("a list file saved with a BOM reads as without", () => {

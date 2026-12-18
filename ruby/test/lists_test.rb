@@ -6,6 +6,7 @@
 require "minitest/autorun"
 require "json"
 require "tmpdir"
+require "fileutils"
 
 require "vicary"
 
@@ -289,10 +290,55 @@ class ListsTest < Minitest::Test
     end
   end
 
+  def test_env_path_relative_follows_the_cwd_and_a_symlink_reads_beside_the_link
+    Dir.mktmpdir do |dir|
+      { "a" => "Crimson Zorblax", "b" => "Azure Quuxlebox" }.each do |name, work|
+        FileUtils.mkdir_p(File.join(dir, name))
+        File.write(File.join(dir, name, "works.txt"), "#{work}\n")
+        File.write(File.join(dir, name, "lists.json"), JSON.generate("works" => "works.txt"))
+        # Same sizes and mtimes in both dirs, so only the path can tell them apart.
+        File.utime(Time.at(1_700_000_000), Time.at(1_700_000_000), *Dir[File.join(dir, name, "*")])
+      end
+      crimson = L.resolve("works" => ["Crimson Zorblax"]).key
+      azure = L.resolve("works" => ["Azure Quuxlebox"]).key
+      # A relative variable is read against the cwd at each call, never a memo of the first one.
+      ENV[Vicary::LISTS_ENV_VAR] = "lists.json"
+      Dir.chdir(File.join(dir, "a")) { assert_equal crimson, L.resolve.key }
+      Dir.chdir(File.join(dir, "b")) { assert_equal azure, L.resolve.key }
+      # A symlinked JSON names its list files beside the link, as in Python and TypeScript.
+      FileUtils.mkdir_p(File.join(dir, "link"))
+      File.write(File.join(dir, "link", "works.txt"), "Azure Quuxlebox\n")
+      File.symlink(File.join(dir, "a", "lists.json"), File.join(dir, "link", "lists.json"))
+      ENV[Vicary::LISTS_ENV_VAR] = File.join(dir, "link", "lists.json")
+      assert_equal azure, L.resolve.key
+    end
+  end
+
   def test_entries_sort_by_code_point_so_an_astral_letter_follows_a_fullwidth_one
     # The TS port once sorted by UTF-16 code unit; the canonical key must match across ports.
     assert_equal [["stop_words_never_capitalised", "extend", ["\uFF5A", "\u{1D433}"]]],
                  L.parse("stop_words_never_capitalised" => ["\u{1D433}", "\uFF5A"])
+  end
+
+  def test_a_swapped_honorific_list_decides_what_trim_keeps
+    # "Mrs." is a stop word kept only as an honorific; "My" is a stop word that isn't one.
+    assert_equal [["Mrs.", "Okonkwo"]], Vicary::Candidates.trim(["Mrs.", "Okonkwo"])
+    assert_equal [["Okonkwo"]], Vicary::Candidates.trim(["My", "Okonkwo"])
+    L.use(L.resolve("honorifics" => { "replace" => [] })) do
+      assert_equal [["Okonkwo"]], Vicary::Candidates.trim(["Mrs.", "Okonkwo"])
+    end
+    L.use(L.resolve("honorifics" => ["My"])) do
+      assert_equal [["My", "Okonkwo"]], Vicary::Candidates.trim(["My", "Okonkwo"])
+    end
+  end
+
+  def test_comment_lines_are_skipped_not_read_as_entries
+    # Read as an entry, "# Harry Potter" would fold to "harry potter".
+    Dir.mktmpdir do |dir|
+      works = File.join(dir, "works.txt")
+      File.write(works, "# Harry Potter\n#\n\nCrimson Zorblax\n")
+      assert_equal [["works", "extend", ["crimson zorblax"]]], L.parse("works" => works)
+    end
   end
 
   def test_a_list_file_saved_with_a_bom_reads_as_without
