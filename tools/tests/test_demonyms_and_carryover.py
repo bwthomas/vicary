@@ -211,3 +211,27 @@ def test_the_carry_can_be_turned_off() -> None:
     )
     redactor.redact_inbound(ESSAY)
     assert "Narciso" not in redactor.redact_outbound(FEEDBACK).text
+
+
+def test_the_carry_is_worked_out_only_when_an_outbound_pass_reads_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An inbound-only caller never pays for the carry; the outbound pass still gets it."""
+    from vicary.redaction import Redactor
+
+    calls: list[str] = []
+    real = Redactor.carried_keeps
+
+    def counting(self: Redactor, composition: str) -> frozenset[str]:
+        calls.append(composition)
+        return real(self, composition)
+
+    monkeypatch.setattr(Redactor, "carried_keeps", counting)
+    redactor = build_redactor_if_enabled("guard-native", names="gazetteer-lowercase")
+    assert redactor is not None
+    redactor.redact_inbound("an earlier essay")
+    redactor.redact_inbound(ESSAY)
+    assert calls == []
+    assert "Narciso" in redactor.redact_outbound(FEEDBACK).text
+    redactor.redact_outbound(FEEDBACK)
+    assert calls == [ESSAY]

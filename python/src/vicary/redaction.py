@@ -766,9 +766,11 @@ class Redactor:
         self.source_allowlist = SourceAllowlist(
             sources, source_rule, source_associations, source_association_settings
         )
-        #: Bare tokens of the notable full names the inbound pass kept, so the
-        #: outbound pass can recognise them. Populated by ``redact_inbound``.
-        self._carried_keeps: frozenset[str] = frozenset()
+        #: The essay ``redact_inbound`` last read, and the bare tokens of the notable
+        #: full names it kept, worked out from it on the first outbound pass that
+        #: needs them, so an inbound-only caller never pays for them.
+        self._keeps_essay: str | None = None
+        self._keeps: frozenset[str] = frozenset()
         # ``local_candidates`` turns on third-party name detection. Off by
         # default: without a notability oracle it masks every public figure a
         # student writes about, which is a visible product defect outbound.
@@ -941,12 +943,21 @@ class Redactor:
         changes; a 0% detector is invisible from every other vantage point.
         """
         if self.carry_notable_keeps and self._classifier is not None:
-            self._carried_keeps = self.carried_keeps(text)
+            self._keeps_essay = text
+            self._keeps = frozenset()
         result = self._apply(text, source="OUTPUT")
         if self.render == RENDER_ADLIB:
             return render_adlib(result, text, seed=self.adlib_seed,
                                 identity=self.identity)
         return result
+
+    @property
+    def _carried_keeps(self) -> frozenset[str]:
+        """What the outbound pass keeps from the last inbound essay, computed once."""
+        if self._keeps_essay is not None:
+            self._keeps = self.carried_keeps(self._keeps_essay)
+            self._keeps_essay = None
+        return self._keeps
 
     def carried_keeps(self, composition: str) -> frozenset[str]:
         """Bare tokens the outbound pass may keep, given what this essay named.
