@@ -29,6 +29,28 @@
       "text": "My friend kowalski and Maria Lopez went to the park."
     },
     {
+      "case_id": "kept_native_partial_overlap",
+      "contribute": [
+        {
+          "kind": "NAME",
+          "word": "Twain okafor"
+        }
+      ],
+      "masked": "We studied Mark {NAME_1}.",
+      "text": "We studied Mark Twain okafor."
+    },
+    {
+      "case_id": "kept_native_inside_source",
+      "contribute": [
+        {
+          "kind": "NAME",
+          "word": "Mark Twain okafor"
+        }
+      ],
+      "masked": "We studied {NAME_1}.",
+      "text": "We studied Mark Twain okafor."
+    },
+    {
       "case_id": "widest_wins_either_order",
       "contribute": [
         {

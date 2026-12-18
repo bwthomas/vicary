@@ -2806,9 +2806,9 @@ export interface MaskOptions extends CandidateOptions {
    * monkeypatched the way the reference's is, and no natural text yet makes
    * generation emit one span inside another of a different kind. */
   readonly generate?: (text: string, options: CandidateOptions) => Candidate[];
-  /** A caller's own detector. Its spans join generation's through
-   * {@link joinCandidates} and then face every filter here. Unset, nothing
-   * changes. */
+  /** A caller's own detector. Its spans face every filter here; overlaps resolve
+   * after the filters, so a source span loses only to a native span that is
+   * itself masked ({@link joinCandidates}). Unset, nothing changes. */
   readonly candidateSource?: CandidateSource;
 }
 
@@ -2828,22 +2828,20 @@ export interface MaskOptions extends CandidateOptions {
  *   A host that would rather degrade catches it and retries without the source. */
 export type CandidateSource = (text: string) => Iterable<Candidate>;
 
-/**
- * `found` plus each contributed candidate that overlaps none kept so far, by start.
- *
- * Native wins every overlap, and so does a wider (then leftmost) contribution, so a source can
- * only reach text native left alone. A span whose offsets do not hold its text is
- * a provider bug and throws rather than masking the wrong characters.
- */
 const SOURCE_KINDS: ReadonlySet<string> = new Set(["NAME", "ORGANIZATION", "LOCATION"]);
 
-export function joinCandidates(
+/**
+ * `contributed` as an array, after checking every span against `text`.
+ *
+ * A span whose offsets do not hold its text is a provider bug and throws rather
+ * than masking the wrong characters, and so does a kind no category setting
+ * governs. Every error names `source`, the callable that returned `contributed`.
+ */
+export function checkContributions(
   text: string,
-  found: readonly Candidate[],
   contributed: Iterable<Candidate>,
   source?: CandidateSource,
 ): Candidate[] {
-  // Every error names the source that returned `contributed`.
   const name = source ? `candidate source ${source.name || "anonymous"}` : "candidate source";
   const iterable = contributed as unknown;
   if (iterable == null || typeof (iterable as Iterable<unknown>)[Symbol.iterator] !== "function") {
@@ -2866,6 +2864,25 @@ export function joinCandidates(
     }
     valid.push(c);
   }
+  return valid;
+}
+
+/**
+ * `found` plus each contributed candidate that overlaps none kept so far, by start.
+ *
+ * `found` wins every overlap, and so does a wider (then leftmost) contribution.
+ * Contributions are checked as {@link checkContributions} checks them.
+ * {@link candidatesToMask} joins only after every filter has run, so `found` there
+ * is the native spans that survived: a native span a keep filter drops never
+ * blocks a source span.
+ */
+export function joinCandidates(
+  text: string,
+  found: readonly Candidate[],
+  contributed: Iterable<Candidate>,
+  source?: CandidateSource,
+): Candidate[] {
+  const valid = checkContributions(text, contributed, source);
   // Widest first, then leftmost, so the order a source returns spans in never
   // decides which of two overlapping contributions survives.
   valid.sort((a, b) => (a.start - a.end) - (b.start - b.end) || a.start - b.start ||
@@ -2912,10 +2929,13 @@ export function candidatesToMask(
       : new LiteraryEvidence(text, notabilityTier, literaryCueWindow);
   const loweredKeep = new Set([...keep].map((k) => k.toLowerCase()));
   const generated = generate(text, options);
-  const candidates =
+  const contributed =
     candidateSource === undefined
-      ? generated
-      : joinCandidates(text, generated, candidateSource(text), candidateSource);
+      ? []
+      : checkContributions(text, candidateSource(text), candidateSource);
+  const candidates = [...generated, ...contributed];
+  // By identity: a source span can equal a native one and must still lose to it.
+  const fromSource: ReadonlySet<Candidate> = new Set(contributed);
   const established =
     corroborate && notable !== undefined
       ? corroboratedSurnames(candidates, notable, keep, notabilityTier)
@@ -2993,14 +3013,17 @@ export function candidatesToMask(
   // Generation can emit a span twice, or one inside another ("TEENAGE GIRL" and
   // "AGE"). The widest wins, so no fragment of a masked span is left showing and
   // no placeholder is spliced into another.
-  const kept: Candidate[] = [];
-  const widest = [...masked].sort(
+  let kept: Candidate[] = [];
+  const widest = masked.filter((c) => !fromSource.has(c)).sort(
     (a, b) => a.start - a.end - (b.start - b.end) || a.start - b.start,
   );
   for (const candidate of widest) {
     if (!kept.some((k) => candidate.start < k.end && k.start < candidate.end)) {
       kept.push(candidate);
     }
+  }
+  if (fromSource.size > 0) {
+    kept = joinCandidates(text, kept, masked.filter((c) => fromSource.has(c)));
   }
   return kept.sort((a, b) => b.start - a.start);
 }

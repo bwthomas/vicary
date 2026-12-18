@@ -2417,14 +2417,12 @@ module Vicary
         loc ? "#{source.class.name}@#{File.basename(loc[0])}:#{loc[1]}" : source.class.name
       end
 
-      # `found` plus each contributed candidate that overlaps none kept so far, by start.
+      # `contributed` as an Array, after checking every span against `text`.
       #
-      # Native wins every overlap, and so does a wider contribution (then a leftmost
-      # one), so a source can
-      # only reach text native left alone. A span whose offsets do not hold its text is
-      # a provider bug and raises rather than masking the wrong characters. Every error
-      # names `source`, the callable that returned `contributed`.
-      def join_candidates(text, found, contributed, source = nil)
+      # A span whose offsets do not hold its text is a provider bug and raises rather
+      # than masking the wrong characters, and so does a kind no category setting
+      # governs. Every error names `source`, the callable that returned `contributed`.
+      def check_contributions(text, contributed, source = nil)
         name = source.nil? ? "candidate source" : "candidate source #{source_name(source)}"
         unless contributed.respond_to?(:each)
           raise TypeError, "#{name} returned #{contributed.class.name}; expected an Enumerable of Candidate"
@@ -2441,6 +2439,18 @@ module Vicary
           end
           valid << c
         end
+        valid
+      end
+
+      # `found` plus each contributed candidate that overlaps none kept so far, by start.
+      #
+      # `found` wins every overlap, and so does a wider contribution (then a leftmost
+      # one). Contributions are checked as {.check_contributions} checks them.
+      # {.candidates_to_mask} joins only after every filter has run, so `found` there
+      # is the native spans that survived: a native span a keep filter drops never
+      # blocks a source span.
+      def join_candidates(text, found, contributed, source = nil)
+        valid = check_contributions(text, contributed, source)
         # Widest first, then leftmost, so the order a source returns spans in never
         # decides which of two overlapping contributions survives.
         joined = found.dup
@@ -2457,8 +2467,9 @@ module Vicary
       # Reads `text` and never rewrites it, so a caller can resolve these spans
       # against other detectors' before rendering once. Options are as for
       # {.mask_candidates}, plus `:candidate_source`: a caller's own detector, called
-      # with the text, whose Candidates join generation's through {.join_candidates}
-      # and then face every filter here. Unset, nothing changes.
+      # with the text, whose Candidates face every filter here; overlaps resolve
+      # after the filters, so a source span loses only to a native span that is
+      # itself masked ({.join_candidates}). Unset, nothing changes.
       def candidates_to_mask(text, options = {})
         notable = options[:notable]
         keep = options[:keep] || Set.new
@@ -2479,7 +2490,10 @@ module Vicary
         lowered_keep = Set.new(keep.map(&:downcase))
         candidates = find_candidates(text, options)
         source = options[:candidate_source]
-        candidates = join_candidates(text, candidates, source.call(text), source) if source
+        contributed = source ? check_contributions(text, source.call(text), source) : []
+        candidates += contributed
+        # By identity: a source span can equal a native one and must still lose to it.
+        from_source = Set.new.compare_by_identity.merge(contributed)
         established =
           if corroborate && !notable.nil?
             corroborated_surnames(candidates, notable, keep, notability_tier)
@@ -2547,8 +2561,12 @@ module Vicary
         # and "AGE"). The widest wins, so no fragment of a masked span is left
         # showing and no placeholder is spliced into another.
         kept = []
-        masked.each_with_index.sort_by { |c, i| [c.start - c.end, c.start, i] }.map(&:first).each do |candidate|
+        native = masked.reject { |c| from_source.include?(c) }
+        native.each_with_index.sort_by { |c, i| [c.start - c.end, c.start, i] }.map(&:first).each do |candidate|
           kept << candidate unless kept.any? { |k| candidate.start < k.end && k.start < candidate.end }
+        end
+        unless from_source.empty?
+          kept = join_candidates(text, kept, masked.select { |c| from_source.include?(c) })
         end
         kept.sort_by { |c| -c.start }
       end

@@ -89,6 +89,24 @@ class CandidateSourceTest < Minitest::Test
     assert_equal [], masked(text, candidate_source: spans("kowalski"), sources: sources)
   end
 
+  def test_a_native_span_the_keep_list_drops_does_not_block_an_overlapping_contribution
+    # "Maria Lopez" is kept, so it no longer stands between "Lopez went" and the mask.
+    keep = Set["Maria Lopez"]
+    assert_equal [], masked(TEXT, keep: keep)
+    assert_equal ["Lopez went"], masked(TEXT, candidate_source: spans("Lopez went"), keep: keep)
+  end
+
+  def test_a_native_span_skip_kinds_drops_does_not_block_an_overlapping_contribution
+    out = C.candidates_to_mask(TEXT, candidate_source: spans("Lopez went", "LOCATION"), skip_kinds: Set["NAME"])
+    assert_equal [["Lopez went", "LOCATION"]], out.map { |c| [c.text, c.kind] }
+  end
+
+  def test_a_contribution_equal_to_a_masked_native_span_loses_to_it
+    # Equal by value, different kind: native's NAME must survive, not the contribution.
+    native = C.candidates_to_mask(TEXT)
+    assert_equal native, C.candidates_to_mask(TEXT, candidate_source: spans("Maria Lopez", "ORGANIZATION"))
+  end
+
   def test_a_contribution_faces_skip_kinds
     assert_equal [], masked(TEXT, candidate_source: spans("kowalski"), skip_kinds: Set["NAME"])
   end

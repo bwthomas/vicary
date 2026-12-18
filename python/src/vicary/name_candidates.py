@@ -2735,20 +2735,15 @@ def source_name(source: object) -> str:
     return getattr(source, "__qualname__", None) or type(source).__name__
 
 
-def join_candidates(
-    text: str, found: list[Candidate], contributed: Iterable[Candidate],
-    source: object = None,
+def check_contributions(
+    text: str, contributed: Iterable[Candidate], source: object = None,
 ) -> list[Candidate]:
-    """``found`` plus each contributed candidate that overlaps none kept so far, by start.
+    """``contributed`` as a list, after checking every span against ``text``.
 
-    Contributions are considered widest first, then leftmost. ``found`` comes back
-    unchanged when nothing is added.
-
-    Native wins every overlap, and so does a wider (then leftmost) contribution, so a source can
-    only reach text native left alone. A span whose offsets do not hold its text is
-    a provider bug and raises rather than masking the wrong characters, and so does
-    a kind outside NAME/ORGANIZATION/LOCATION, which no category setting governs.
-    Every error names ``source`` (the callable that returned ``contributed``).
+    A span whose offsets do not hold its text is a provider bug and raises rather
+    than masking the wrong characters, and so does a kind outside
+    NAME/ORGANIZATION/LOCATION, which no category setting governs. Every error
+    names ``source`` (the callable that returned ``contributed``).
     """
     name = f"candidate source {source_name(source)}" if source is not None else "candidate source"
     try:
@@ -2756,7 +2751,6 @@ def join_candidates(
     except TypeError:
         raise TypeError(f"{name} returned {type(contributed).__name__}; "
                         f"expected an iterable of Candidate") from None
-    joined = list(found)
     valid: list[Candidate] = []
     for c in items:
         if not isinstance(c, Candidate):
@@ -2767,6 +2761,26 @@ def join_candidates(
         if not (0 <= c.start < c.end <= len(text)) or text[c.start:c.end] != c.text:
             raise ValueError(f"{name} span {c!r} does not match the text")
         valid.append(c)
+    return valid
+
+
+def join_candidates(
+    text: str, found: list[Candidate], contributed: Iterable[Candidate],
+    source: object = None,
+) -> list[Candidate]:
+    """``found`` plus each contributed candidate that overlaps none kept so far, by start.
+
+    Contributions are considered widest first, then leftmost, then by kind.
+    ``found`` comes back unchanged when nothing is added. ``found`` wins every
+    overlap, and so does a wider (then leftmost) contribution. Contributions are
+    checked as :func:`check_contributions` checks them.
+
+    :func:`candidates_to_mask` joins only after every filter has run, so ``found``
+    there is the native spans that survived: a native span a keep filter drops
+    never blocks a source span.
+    """
+    valid = check_contributions(text, contributed, source)
+    joined = list(found)
     # Widest first, then leftmost, so the order a source returns spans in never
     # decides which of two overlapping contributions survives.
     added = False
@@ -2804,8 +2818,9 @@ def candidates_to_mask(
     against other detectors' before rendering once. Arguments are as for
     :func:`mask_candidates`, plus ``skip_kinds``: kinds whose detector is
     switched off, dropped before overlaps resolve so a name inside a skipped
-    organisation still masks. ``candidate_source`` contributes spans through
-    :func:`join_candidates` before any filter runs.
+    organisation still masks. ``candidate_source`` contributes spans that face
+    every filter native's do; overlaps resolve after the filters, so a source span
+    loses only to a native span that is itself masked (:func:`join_candidates`).
     """
     check_literary_cue_window(literary_cue_window)
     lowered_keep = {k.lower() for k in keep}
@@ -2818,8 +2833,12 @@ def candidates_to_mask(
         title_relation_refusal=title_relation_refusal,
         mid_sentence_corroboration=mid_sentence_corroboration,
     )
+    contributed: list[Candidate] = []
     if candidate_source is not None:
-        candidates = join_candidates(text, candidates, candidate_source(text), candidate_source)
+        contributed = check_contributions(text, candidate_source(text), candidate_source)
+        candidates = candidates + contributed
+    # By identity: a source span can equal a native one and must still lose to it.
+    from_source = {id(c) for c in contributed}
     established: frozenset[str] = frozenset()
     if corroborate and notable is not None:
         established = corroborated_surnames(
@@ -2893,7 +2912,11 @@ def candidates_to_mask(
         if candidate.kind in skip_kinds:
             continue
         masked.append(candidate)
-    return _widest_first(masked)
+    if not from_source:
+        return _widest_first(masked)
+    native = _widest_first([c for c in masked if id(c) not in from_source])
+    joined = join_candidates(text, native, [c for c in masked if id(c) in from_source])
+    return sorted(joined, key=lambda c: c.start, reverse=True)
 
 
 def _widest_first(masked: list[Candidate]) -> list[Candidate]:

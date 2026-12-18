@@ -85,6 +85,24 @@ test("a contribution faces the assignment sources", () => {
   assert.deepEqual(masked(text, { candidateSource: spans("kowalski"), sources }), []);
 });
 
+test("a native span the keep list drops does not block an overlapping contribution", () => {
+  // "Maria Lopez" is kept, so it no longer stands between "Lopez went" and the mask.
+  const keep = new Set(["Maria Lopez"]);
+  assert.deepEqual(masked(TEXT, { keep }), []);
+  assert.deepEqual(masked(TEXT, { candidateSource: spans("Lopez went"), keep }), ["Lopez went"]);
+});
+
+test("a native span skip kinds drops does not block an overlapping contribution", () => {
+  const out = candidatesToMask(TEXT, { candidateSource: spans("Lopez went", "LOCATION"), skipKinds: new Set(["NAME"]) });
+  assert.deepEqual(out.map((c) => [c.text, c.kind]), [["Lopez went", "LOCATION"]]);
+});
+
+test("a contribution equal to a masked native span loses to it", () => {
+  // Equal by value, different kind: native's NAME must survive, not the contribution.
+  assert.deepEqual(candidatesToMask(TEXT, { candidateSource: spans("Maria Lopez", "ORGANIZATION") }),
+    candidatesToMask(TEXT));
+});
+
 test("a contribution faces skip kinds", () => {
   assert.deepEqual(masked(TEXT, { candidateSource: spans("kowalski"), skipKinds: new Set(["NAME"]) }), []);
 });

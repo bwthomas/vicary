@@ -2123,6 +2123,12 @@ CANDIDATE_SOURCE_CASES: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
                       (("kowalski", "NAME"),)),
     "native_wins_overlap": ("My friend kowalski and Maria Lopez went to the park.",
                             (("Lopez went", "NAME"),)),
+    # Native's "Mark Twain" is kept as notable, so it must not block a source span
+    # it overlaps: overlaps resolve among the spans that survive the filters.
+    "kept_native_partial_overlap": ("We studied Mark Twain okafor.",
+                                    (("Twain okafor", "NAME"),)),
+    "kept_native_inside_source": ("We studied Mark Twain okafor.",
+                                  (("Mark Twain okafor", "NAME"),)),
     "widest_wins_either_order": ("My friend jan kowalski came over.",
                                  (("kowalski", "NAME"), ("jan kowalski", "NAME"))),
     "location": ("We drove to springfield on Sunday.", (("springfield", "LOCATION"),)),

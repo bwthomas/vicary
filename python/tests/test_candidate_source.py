@@ -72,6 +72,26 @@ def test_a_contribution_faces_skip_kinds() -> None:
     assert _masked(TEXT, candidate_source=_spans("kowalski"), skip_kinds=frozenset({"NAME"})) == []
 
 
+def test_a_native_span_the_keep_list_drops_does_not_block_an_overlapping_contribution() -> None:
+    # "Maria Lopez" is kept, so it no longer stands between "Lopez went" and the mask.
+    keep = frozenset({"Maria Lopez"})
+    assert _masked(TEXT, keep=keep) == []
+    assert _masked(TEXT, candidate_source=_spans("Lopez went"), keep=keep) == ["Lopez went"]
+
+
+def test_a_native_span_skip_kinds_drops_does_not_block_an_overlapping_contribution() -> None:
+    masked = candidates_to_mask(TEXT, candidate_source=_spans("Lopez went", "LOCATION"),
+                                skip_kinds=frozenset({"NAME"}))
+    assert [(c.text, c.kind) for c in masked] == [("Lopez went", "LOCATION")]
+
+
+def test_a_contribution_equal_to_a_masked_native_span_loses_to_it() -> None:
+    # Equal by value, different kind: native's NAME must survive, not the contribution.
+    native = candidates_to_mask(TEXT)
+    source = _spans("Maria Lopez", "ORGANIZATION")
+    assert candidates_to_mask(TEXT, candidate_source=source) == native
+
+
 def _robinsons(text: str) -> list[Candidate]:
     """A contributed notable full name, then each later bare surname."""
     full = text.index("jackie robinson")
