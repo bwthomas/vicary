@@ -272,6 +272,21 @@ class PrimitivesTest < Minitest::Test
     end
   end
 
+  def test_a_birth_cue_keeps_a_place_up_to_the_level_the_shared_list_says
+    spec = SPEC["cued_place_keep"]
+    assert_equal spec["levels"], C::PLACE_KEEP_LEVELS
+    assert_equal spec["default"], C::DEFAULT_PLACE_OF_BIRTH_KEEP
+    spec["cases"].each do |row|
+      got = C.candidates_to_mask(row["text"], place_of_birth_keep: row["level"]).reverse.map(&:text)
+      assert_equal row["masks"], got, row.inspect
+    end
+    spec["refusals"].each do |bad|
+      assert_raises(ArgumentError, bad.inspect) { C.check_place_of_birth_keep(bad) }
+      assert_raises(ArgumentError, bad.inspect) { C.mask_candidates("I was born in Ohio.", place_of_birth_keep: bad) }
+      assert_raises(ArgumentError, bad.inspect) { Vicary.redact("", {}, place_of_birth_keep: bad) }
+    end
+  end
+
   def test_a_window_that_is_not_a_count_of_words_is_refused
     [-1, -0.5, "4", true].each do |bad|
       assert_raises(ArgumentError) { C.mask_candidates("Thor left.", literary_cue_window: bad) }

@@ -12881,6 +12881,202 @@
   "corroboration": {
     "tier": "full_name"
   },
+  "cued_place_keep": {
+    "cases": [
+      {
+        "level": "state",
+        "masks": [],
+        "text": "I was born in China."
+      },
+      {
+        "level": "country",
+        "masks": [],
+        "text": "I was born in China."
+      },
+      {
+        "level": "none",
+        "masks": [
+          "China"
+        ],
+        "text": "I was born in China."
+      },
+      {
+        "level": "state",
+        "masks": [],
+        "text": "I was born in Ohio."
+      },
+      {
+        "level": "country",
+        "masks": [
+          "Ohio"
+        ],
+        "text": "I was born in Ohio."
+      },
+      {
+        "level": "none",
+        "masks": [
+          "Ohio"
+        ],
+        "text": "I was born in Ohio."
+      },
+      {
+        "level": "state",
+        "masks": [
+          "Cook County"
+        ],
+        "text": "I was born in Cook County."
+      },
+      {
+        "level": "country",
+        "masks": [
+          "Cook County"
+        ],
+        "text": "I was born in Cook County."
+      },
+      {
+        "level": "none",
+        "masks": [
+          "Cook County"
+        ],
+        "text": "I was born in Cook County."
+      },
+      {
+        "level": "state",
+        "masks": [
+          "Joplin"
+        ],
+        "text": "I was born in Joplin."
+      },
+      {
+        "level": "country",
+        "masks": [
+          "Joplin"
+        ],
+        "text": "I was born in Joplin."
+      },
+      {
+        "level": "none",
+        "masks": [
+          "Joplin"
+        ],
+        "text": "I was born in Joplin."
+      },
+      {
+        "level": "state",
+        "masks": [
+          "Mexico City"
+        ],
+        "text": "I grew up in Mexico City."
+      },
+      {
+        "level": "none",
+        "masks": [
+          "Mexico City"
+        ],
+        "text": "I grew up in Mexico City."
+      },
+      {
+        "level": "state",
+        "masks": [],
+        "text": "I am from New South Wales."
+      },
+      {
+        "level": "country",
+        "masks": [
+          "New South Wales"
+        ],
+        "text": "I am from New South Wales."
+      },
+      {
+        "level": "state",
+        "masks": [],
+        "text": "I am from Jalisco."
+      },
+      {
+        "level": "country",
+        "masks": [
+          "Jalisco"
+        ],
+        "text": "I am from Jalisco."
+      },
+      {
+        "level": "state",
+        "masks": [],
+        "text": "I was born in Georgia."
+      },
+      {
+        "level": "country",
+        "masks": [],
+        "text": "I was born in Georgia."
+      },
+      {
+        "level": "state",
+        "masks": [],
+        "text": "I was born in Berlin."
+      },
+      {
+        "level": "country",
+        "masks": [
+          "Berlin"
+        ],
+        "text": "I was born in Berlin."
+      },
+      {
+        "level": "state",
+        "masks": [],
+        "text": "I was born in Washington."
+      },
+      {
+        "level": "STATE",
+        "masks": [],
+        "text": "I was born in Ohio."
+      },
+      {
+        "level": "Country",
+        "masks": [
+          "Ohio"
+        ],
+        "text": "I was born in Ohio."
+      },
+      {
+        "level": "state",
+        "masks": [
+          "Joplin"
+        ],
+        "text": "I am from Texas, but I was born in Joplin."
+      },
+      {
+        "level": "none",
+        "masks": [
+          "Texas",
+          "Joplin"
+        ],
+        "text": "I am from Texas, but I was born in Joplin."
+      },
+      {
+        "level": "state",
+        "masks": [],
+        "text": "I was born in May 2009."
+      }
+    ],
+    "default": "state",
+    "levels": [
+      "state",
+      "country",
+      "none"
+    ],
+    "refusals": [
+      "County",
+      "states",
+      "",
+      3,
+      null,
+      true,
+      [
+        "state"
+      ]
+    ]
+  },
   "detector_categories": {
     "cases": [
       {

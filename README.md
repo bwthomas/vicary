@@ -865,6 +865,7 @@ All the source and window options in one place:
 | association types under `strict` | `source_associations` | `sourceAssociations` | none |
 | each type's settings | `source_association_settings` | `sourceAssociationSettings` | the built-in settings |
 | words between a literary name and a genre word | `literary_cue_window` | `literaryCueWindow` | `4` |
+| how far up the hierarchy a birth or origin cue keeps a place | `place_of_birth_keep` | `placeOfBirthKeep` | `"state"` |
 
 Every option that takes a list of strings (`sources`, `source_associations`, the word
 lists) reads it one way in all three ports. Any iterable but a string works: a list, a
@@ -876,6 +877,10 @@ own rule, associations and settings, so passing it together with `source_rule`,
 `source_associations` or `source_association_settings` raises. `literary_cue_window` is
 checked when the redactor is built (Python) or on every call (TypeScript, Ruby), in every
 mode and even for empty text.
+
+`place_of_birth_keep` is `"state"`, `"country"` or `"none"` (any case). After a cue like "I was born in", `"state"` keeps
+countries and first-level divisions (China, Ohio, Jalisco, Berlin); `"country"` keeps countries only; `"none"` keeps
+nothing. Counties, cities and towns always mask. It is checked in every mode, and any value but `"state"` needs guard-native.
 
 `source_association_settings` maps a type name to any of its four settings; whatever
 it leaves out keeps its default. The key `interaction` instead replaces the shared

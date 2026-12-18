@@ -148,6 +148,10 @@ module Vicary
     # `options[:lists]` (a Hash or a resolved `Lists::ListSet`, else `VICARY_LISTS`) extends or
     # replaces the bundled word lists for this call only; see {Vicary::Lists}.
     #
+    # `options[:place_of_birth_keep]` ("state" by default, "country" or "none"; case-insensitive,
+    # a bad value raises ArgumentError) is how far up the place hierarchy a first-person birth or
+    # origin cue keeps a place; counties, cities and towns always mask.
+    #
     # `options[:candidate_source]` is a host's own detector: called with the text, it returns
     # Candidates that then face every name filter; see {Candidates.join_candidates}.
     # - Offsets are Ruby character indices (`String#index`); Python's are code points and
@@ -167,6 +171,9 @@ module Vicary
       options = options.merge(
         literary_cue_window: Candidates.check_literary_cue_window(
           options.fetch(:literary_cue_window, Candidates::DEFAULT_LITERARY_CUE_WINDOW)
+        ),
+        place_of_birth_keep: Candidates.check_place_of_birth_keep(
+          options.fetch(:place_of_birth_keep, Candidates::DEFAULT_PLACE_OF_BIRTH_KEEP)
         )
       )
       if options[:sources].is_a?(Sources::Allowlist) &&
@@ -242,6 +249,7 @@ module Vicary
             sources: sources,
             skip_kinds: skipped,
             candidate_source: options[:candidate_source],
+            place_of_birth_keep: options[:place_of_birth_keep],
           ),
         )
         # A kept kind won its overlaps and stays as written; a candidate inside a kept

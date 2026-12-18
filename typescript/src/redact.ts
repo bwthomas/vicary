@@ -42,6 +42,8 @@ import {
   type SettlementOracle,
   type TitleOracle,
   checkLiteraryCueWindow,
+  checkPlaceOfBirthKeep,
+  DEFAULT_PLACE_OF_BIRTH_KEEP,
 } from "./candidates.js";
 import type { Identity } from "./conformance.js";
 import {
@@ -294,6 +296,8 @@ export interface RedactOptions {
   /** A host's own detector, whose name, place or organisation spans then face every
    * name filter (see `CandidateSource` in `candidates.ts`). Absent, nothing changes. */
   readonly candidateSource?: CandidateSource;
+  /** How far up the place hierarchy a birth or origin cue keeps a place; see `MaskOptions`. */
+  readonly placeOfBirthKeep?: string;
 }
 
 function toStudentIdentity(identity: Identity): StudentIdentity {
@@ -334,6 +338,7 @@ export function redactWithReport(
     categories,
     lists,
     candidateSource,
+    placeOfBirthKeep = DEFAULT_PLACE_OF_BIRTH_KEEP,
   } = options;
   if (render !== "placeholder" && render !== "adlib") {
     throw new Error(`render must be "placeholder" or "adlib", got ${JSON.stringify(render)}`);
@@ -344,6 +349,7 @@ export function redactWithReport(
   }
   // Up front and in every call, so a bad window fails on empty text and a fractional one warns once.
   const cueWindow = checkLiteraryCueWindow(literaryCueWindow);
+  const placeLevel = checkPlaceOfBirthKeep(placeOfBirthKeep);
   if (sources instanceof SourceAllowlist) {
     if (sourceRule !== undefined || sourceAssociations !== undefined
       || sourceAssociationSettings !== undefined) {
@@ -359,7 +365,7 @@ export function redactWithReport(
   return useLists(listSet, () => {
     const placeholders = redactPlaceholders(text, identity, {
       detectorModes, names, keep, numberPlaceholders, headingsAreOrthographic, corroborate,
-      relationRefusal, titleRelationRefusal, literaryCueWindow: cueWindow, candidateSource,
+      relationRefusal, titleRelationRefusal, literaryCueWindow: cueWindow, candidateSource, placeOfBirthKeep: placeLevel,
       sources: sources instanceof SourceAllowlist ? sources : new SourceAllowlist(
         sources, sourceRule ?? DEFAULT_SOURCE_RULE, sourceAssociations ?? DEFAULT_SOURCE_ASSOCIATIONS,
         sourceAssociationSettings,
@@ -385,11 +391,12 @@ function redactPlaceholders(
     literaryCueWindow: number | null;
     sources: SourceAllowlist;
     candidateSource: CandidateSource | undefined;
+    placeOfBirthKeep: string;
   },
 ): RedactionResult {
   const {
     detectorModes, names, keep, numberPlaceholders, headingsAreOrthographic, corroborate,
-    relationRefusal, titleRelationRefusal, literaryCueWindow, sources, candidateSource,
+    relationRefusal, titleRelationRefusal, literaryCueWindow, sources, candidateSource, placeOfBirthKeep,
   } = resolved;
   const { candidates, ...oracles } = gazetteerOracles(nameDetection(names));
   return maskLocal(text, identity, {
@@ -404,6 +411,7 @@ function redactPlaceholders(
       relationRefusal,
       titleRelationRefusal,
       literaryCueWindow,
+      placeOfBirthKeep,
       sources,
       ...(candidateSource === undefined ? {} : { candidateSource }),
     },

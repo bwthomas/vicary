@@ -1,6 +1,6 @@
 {
   "document_version": 1,
-  "fixture_version": "2026-12-18.5",
+  "fixture_version": "2026-12-18.8",
   "frames": [
     {
       "frame_id": "kinship-possessive",
@@ -727,6 +727,62 @@
       ]
     },
     {
+      "frame_id": "cued-place-country",
+      "group": "keep",
+      "note": "A country after a birth cue is kept at the default level, though the gazetteer files it as a given name; the country lexicon vouches for it.",
+      "sentence": "My parents love to tell how I was born in China during a snowstorm.",
+      "spans": [
+        {
+          "entity": "LOCATION",
+          "kept_by": "lexicon",
+          "literal": "China",
+          "verdict": "keep"
+        }
+      ]
+    },
+    {
+      "frame_id": "cued-place-first-level",
+      "group": "keep",
+      "note": "A state is a first-level division and is kept at the default level.",
+      "sentence": "My grandmother says I was born in Ohio before the harvest.",
+      "spans": [
+        {
+          "entity": "LOCATION",
+          "kept_by": "lexicon",
+          "literal": "Ohio",
+          "verdict": "keep"
+        }
+      ]
+    },
+    {
+      "frame_id": "cued-place-county",
+      "group": "keep",
+      "note": "A county is second-level and masks at every level.",
+      "sentence": "My grandmother says I was born in Cook County before the harvest.",
+      "spans": [
+        {
+          "entity": "LOCATION",
+          "expect": "{LOCATION}",
+          "literal": "Cook County",
+          "redacted_by": "context"
+        }
+      ]
+    },
+    {
+      "frame_id": "cued-place-city",
+      "group": "keep",
+      "note": "A city masks at every level.",
+      "sentence": "My parents love to tell how I was born in Joplin during a snowstorm.",
+      "spans": [
+        {
+          "entity": "LOCATION",
+          "expect": "{LOCATION}",
+          "literal": "Joplin",
+          "redacted_by": "context"
+        }
+      ]
+    },
+    {
       "frame_id": "maiden-name-cue",
       "group": "keep",
       "note": "A bare surname no oracle knows, declared one by the sentence. No other generator proposes a lone mid-sentence surname.",
@@ -1333,6 +1389,44 @@
       "aligns": true,
       "mapping": [],
       "masked": "Laughter played a big role in the story.",
+      "placeholders": []
+    },
+    "cued-place-city": {
+      "aligns": true,
+      "mapping": [
+        [
+          "{LOCATION_1}",
+          "Joplin"
+        ]
+      ],
+      "masked": "My parents love to tell how I was born in {LOCATION_1} during a snowstorm.",
+      "placeholders": [
+        "{LOCATION_1}"
+      ]
+    },
+    "cued-place-country": {
+      "aligns": true,
+      "mapping": [],
+      "masked": "My parents love to tell how I was born in China during a snowstorm.",
+      "placeholders": []
+    },
+    "cued-place-county": {
+      "aligns": true,
+      "mapping": [
+        [
+          "{LOCATION_1}",
+          "Cook County"
+        ]
+      ],
+      "masked": "My grandmother says I was born in {LOCATION_1} before the harvest.",
+      "placeholders": [
+        "{LOCATION_1}"
+      ]
+    },
+    "cued-place-first-level": {
+      "aligns": true,
+      "mapping": [],
+      "masked": "My grandmother says I was born in Ohio before the harvest.",
       "placeholders": []
     },
     "cued-place-of-birth": {

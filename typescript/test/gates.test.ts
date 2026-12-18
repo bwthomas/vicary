@@ -4,7 +4,7 @@
  * All nine are measured on a bare checkout — the corpus and the surname table
  * both ship, in `conformance/corpora/` and `conformance/census/`. Their values
  * are checked against the Python gate report rather than against a hand-written
- * expectation — held-out recall 16/16, KEEP precision 30/30, round-trip 84/84,
+ * expectation — held-out recall 16/16, KEEP precision 32/32, round-trip 88/88,
  * unaccounted violations 0, asset entries 360,793. A port that agrees only with
  * itself proves nothing about the claim the repository makes.
  *
@@ -114,9 +114,9 @@ test("the measured values match the Python gate report", () => {
   assert.equal(measurement("held_out_recall").value, 100);
   assert.match(measurement("held_out_recall").detail, /^16\/16 /);
   assert.equal(measurement("keep_precision").value, 100);
-  assert.match(measurement("keep_precision").detail, /^30\/30 /);
+  assert.match(measurement("keep_precision").detail, /^32\/32 /);
   assert.equal(measurement("round_trip").value, 100);
-  assert.match(measurement("round_trip").detail, /^84\/84 /);
+  assert.match(measurement("round_trip").detail, /^88\/88 /);
   assert.equal(measurement("unaccounted_violations").value, 0);
   assert.equal(measurement("asset_entries").value, 363023);
 });

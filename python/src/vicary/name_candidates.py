@@ -2665,6 +2665,49 @@ def check_literary_cue_window(window: float | None) -> int | None:
     )
 
 
+#: How far up the place hierarchy a first-person birth or origin cue keeps a place.
+#: ``state``: first-level divisions (states, provinces, Länder) and countries;
+#: ``country``: countries only; ``none``: nothing. Counties, parishes, cities and
+#: towns always mask.
+PLACE_KEEP_LEVELS = ("state", "country", "none")
+DEFAULT_PLACE_OF_BIRTH_KEEP = "state"
+
+
+def check_place_of_birth_keep(level: object) -> str:
+    """``level`` folded to one of :data:`PLACE_KEEP_LEVELS`, or raise ``ValueError``."""
+    if not isinstance(level, str):
+        raise ValueError(
+            f"place_of_birth_keep must be a string, one of {', '.join(PLACE_KEEP_LEVELS)}; "
+            f"got {type(level).__name__}"
+        )
+    folded = level.lower()
+    if folded not in PLACE_KEEP_LEVELS:
+        raise ValueError(
+            f"place_of_birth_keep {level!r} is not one of {', '.join(PLACE_KEEP_LEVELS)}"
+        )
+    return folded
+
+
+_PLACE_KEEP_SETS: dict[str, frozenset[str]] = {}
+
+
+def place_keep_names(level: str) -> frozenset[str]:
+    """The lexicon keys (lower case, ``_`` between words) a cue keeps at ``level``."""
+    if level not in _PLACE_KEEP_SETS:
+        countries = lexicon.load(lexicon.PLACE_COUNTRIES)
+        _PLACE_KEEP_SETS.update({
+            "none": frozenset(),
+            "country": countries,
+            "state": countries | lexicon.load(lexicon.PLACE_FIRST_LEVEL),
+        })
+    return _PLACE_KEEP_SETS[level]
+
+
+def place_keep_key(text: str) -> str:
+    """How a place's text is looked up in :func:`place_keep_names`."""
+    return text.lower().replace("’", "'").replace(" ", "_")
+
+
 _LETTER_RE = re.compile(f"[{_LETTER}]")
 
 
@@ -2953,6 +2996,7 @@ def candidates_to_mask(
     skip_kinds: frozenset[str] = frozenset(),
     candidate_source: CandidateSource | None = None,
     literary_text: str | None = None,
+    place_of_birth_keep: str = DEFAULT_PLACE_OF_BIRTH_KEEP,
 ) -> list[Candidate]:
     """The candidates :func:`mask_candidates` would mask, right to left.
 
@@ -2969,9 +3013,11 @@ def candidates_to_mask(
     kept span still masks, and a span ``skip_kinds`` dropped absorbs nothing.
     ``literary_text`` is the text a bare literary name's cue distance is counted
     on, when ``text`` has placeholders in it (see :func:`literary_reading`); it
-    defaults to ``text``.
+    defaults to ``text``. ``place_of_birth_keep`` is how far up the hierarchy a
+    first-person birth or origin cue keeps a place (see :data:`PLACE_KEEP_LEVELS`).
     """
     literary_cue_window = check_literary_cue_window(literary_cue_window)
+    place_of_birth_keep = check_place_of_birth_keep(place_of_birth_keep)
     lowered_keep = {k.lower() for k in keep}
     candidates = find_candidates(
         text, given_name=given_name,
@@ -3085,11 +3131,15 @@ def candidates_to_mask(
             if c.text.lower() not in lowered_keep
         )
     if "LOCATION" not in skip_kinds:
-        masked.extend(
-            c for c in cued_places(text)
-            if c.text.lower() not in lowered_keep
-            and (notability_tier is None or notability_tier(c.text) != PLACE_TIER)
-        )
+        kept_places = place_keep_names(place_of_birth_keep)
+        cued = [c for c in cued_places(text) if c.text.lower() not in lowered_keep]
+        # A place the level keeps stays as written, whatever else read it as a name
+        # ("China" is also a given name): its inner candidates are dropped too.
+        kept_spans = [c for c in cued if place_keep_key(c.text) in kept_places]
+        masked = [c for c in masked
+                  if not any(k.start <= c.start and c.end <= k.end for k in kept_spans)]
+        absorbing.extend(kept_spans)
+        masked.extend(c for c in cued if c not in kept_spans)
     if not from_source:
         return _widest_first(masked)
     native = _widest_first([c for c in masked if id(c) not in from_source])
@@ -3161,9 +3211,6 @@ _PLACE_CUE = re.compile(
     r") +(" + _PLACE_WORD + r"(?: " + _PLACE_WORD + r"){0,2})"
 )
 
-#: The gazetteer tier :func:`cued_places` keeps: countries and states.
-PLACE_TIER = "place"
-
 #: Months, which follow "born in" as often as places do.
 _MONTHS = frozenset((
     "january", "february", "march", "april", "may", "june", "july", "august",
@@ -3222,6 +3269,7 @@ def mask_candidates(
     mid_sentence_corroboration: bool = True,
     skip_kinds: frozenset[str] = frozenset(),
     candidate_source: CandidateSource | None = None,
+    place_of_birth_keep: str = DEFAULT_PLACE_OF_BIRTH_KEEP,
 ) -> tuple[str, int]:
     """Mask every candidate the notability filter does not keep.
 
@@ -3276,6 +3324,7 @@ def mask_candidates(
             :func:`candidates_to_mask`.
         candidate_source: A caller's own detector, as for
             :func:`candidates_to_mask`.
+        place_of_birth_keep: As for :func:`candidates_to_mask`.
 
     Returns:
         ``(masked_text, spans_masked)``.
@@ -3299,6 +3348,7 @@ def mask_candidates(
         mid_sentence_corroboration=mid_sentence_corroboration,
         skip_kinds=skip_kinds,
         candidate_source=candidate_source,
+        place_of_birth_keep=place_of_birth_keep,
     )
     # Right to left so earlier offsets stay valid as the text shrinks.
     for candidate in masked:

@@ -44,6 +44,7 @@ from vicary import categories, identifiers
 from vicary.gazetteer import bound
 from vicary.name_candidates import (
     DEFAULT_LITERARY_CUE_WINDOW,
+    DEFAULT_PLACE_OF_BIRTH_KEEP,
     Candidate,
     CandidateSource,
     GivenNameOracle,
@@ -54,6 +55,7 @@ from vicary.name_candidates import (
     TitleOracle,
     candidates_to_mask,
     check_literary_cue_window,
+    check_place_of_birth_keep,
     literary_reading,
 )
 from vicary.sources import SourceAllowlist
@@ -482,6 +484,7 @@ class LocalNameClassifier:
         sources: SourceAllowlist | None = None,
         detector_modes: Mapping[str, str] | None = None,
         candidate_source: CandidateSource | None = None,
+        place_of_birth_keep: str = DEFAULT_PLACE_OF_BIRTH_KEEP,
     ) -> None:
         self.identity = identity or StudentIdentity()
         self.candidates = candidates
@@ -515,6 +518,7 @@ class LocalNameClassifier:
         self.literary_cue_window = check_literary_cue_window(literary_cue_window)
         self.sources = sources
         self.candidate_source = candidate_source
+        self.place_of_birth_keep = check_place_of_birth_keep(place_of_birth_keep)
         #: Entity type -> ``on``/``skip``/``keep`` (:mod:`vicary.categories`).
         #: Absent, every type is on: the classifier never reads the environment;
         #: :class:`~vicary.redaction.Redactor` resolves it.
@@ -689,6 +693,7 @@ class LocalNameClassifier:
                 sources=self.sources,
                 skip_kinds=skipped,
                 candidate_source=self.candidate_source,
+                place_of_birth_keep=self.place_of_birth_keep,
                 # A literary cue's distance is the writer's, not the placeholders'.
                 literary_text=(literary_reading(text, [(s, e) for s, e, _ in spans])
                                if spans else None),

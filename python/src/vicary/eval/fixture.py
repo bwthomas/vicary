@@ -51,7 +51,7 @@ from vicary.local_classifier import StudentIdentity
 #: Bump on any change to the frames. Recorded on every eval row and used in the
 #: resume key, because a resumed record built from a different fixture is a
 #: foreign record, not a consenting one.
-FIXTURE_VERSION: str = "2026-12-18.5"
+FIXTURE_VERSION: str = "2026-12-18.8"
 
 VERDICT_REDACT: str = "redact"
 VERDICT_KEEP: str = "keep"
@@ -730,6 +730,31 @@ KEEP_FRAMES: tuple[Frame, ...] = (
         spans=(Span("LOCATION", "Murphyfurt", expect="{LOCATION}"),),
         note="Noisy capitals suppress a single unknown word; the writer's own "
              "birth cue masks it. The state is kept, and a biography is not a cue.",
+    ),
+    Frame(
+        frame_id="cued-place-country",
+        sentence="My parents love to tell how I was born in China during a snowstorm.",
+        spans=(Span("LOCATION", "China", verdict=VERDICT_KEEP, kept_by="lexicon"),),
+        note="A country after a birth cue is kept at the default level, though the "
+             "gazetteer files it as a given name; the country lexicon vouches for it.",
+    ),
+    Frame(
+        frame_id="cued-place-first-level",
+        sentence="My grandmother says I was born in Ohio before the harvest.",
+        spans=(Span("LOCATION", "Ohio", verdict=VERDICT_KEEP, kept_by="lexicon"),),
+        note="A state is a first-level division and is kept at the default level.",
+    ),
+    Frame(
+        frame_id="cued-place-county",
+        sentence="My grandmother says I was born in Cook County before the harvest.",
+        spans=(Span("LOCATION", "Cook County", expect="{LOCATION}", redacted_by="context"),),
+        note="A county is second-level and masks at every level.",
+    ),
+    Frame(
+        frame_id="cued-place-city",
+        sentence="My parents love to tell how I was born in Joplin during a snowstorm.",
+        spans=(Span("LOCATION", "Joplin", expect="{LOCATION}", redacted_by="context"),),
+        note="A city masks at every level.",
     ),
     Frame(
         frame_id="maiden-name-cue",

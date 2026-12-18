@@ -6123,6 +6123,214 @@
       "text": "If It had taken Place Such as I was born in Briarmont, Texas, and Lincoln was born in Kentucky."
     },
     {
+      "adlib_map": [],
+      "adlib_tokens": [],
+      "case_id": "frame:cued-place-country@0",
+      "original": "My parents love to tell how I was born in China during a snowstorm.",
+      "placeholder_restore_map": [],
+      "placeholder_text": "My parents love to tell how I was born in China during a snowstorm.",
+      "restore_map": [],
+      "seed": 0,
+      "spans": [],
+      "text": "My parents love to tell how I was born in China during a snowstorm."
+    },
+    {
+      "adlib_map": [],
+      "adlib_tokens": [],
+      "case_id": "frame:cued-place-country@7",
+      "original": "My parents love to tell how I was born in China during a snowstorm.",
+      "placeholder_restore_map": [],
+      "placeholder_text": "My parents love to tell how I was born in China during a snowstorm.",
+      "restore_map": [],
+      "seed": 7,
+      "spans": [],
+      "text": "My parents love to tell how I was born in China during a snowstorm."
+    },
+    {
+      "adlib_map": [],
+      "adlib_tokens": [],
+      "case_id": "frame:cued-place-first-level@0",
+      "original": "My grandmother says I was born in Ohio before the harvest.",
+      "placeholder_restore_map": [],
+      "placeholder_text": "My grandmother says I was born in Ohio before the harvest.",
+      "restore_map": [],
+      "seed": 0,
+      "spans": [],
+      "text": "My grandmother says I was born in Ohio before the harvest."
+    },
+    {
+      "adlib_map": [],
+      "adlib_tokens": [],
+      "case_id": "frame:cued-place-first-level@7",
+      "original": "My grandmother says I was born in Ohio before the harvest.",
+      "placeholder_restore_map": [],
+      "placeholder_text": "My grandmother says I was born in Ohio before the harvest.",
+      "restore_map": [],
+      "seed": 7,
+      "spans": [],
+      "text": "My grandmother says I was born in Ohio before the harvest."
+    },
+    {
+      "adlib_map": [
+        [
+          "Cook County",
+          "Cedarmere County"
+        ]
+      ],
+      "adlib_tokens": [
+        [
+          "Cedarmere",
+          "Cook"
+        ]
+      ],
+      "case_id": "frame:cued-place-county@0",
+      "original": "My grandmother says I was born in Cook County before the harvest.",
+      "placeholder_restore_map": [
+        [
+          "{LOCATION_1}",
+          "Cook County"
+        ]
+      ],
+      "placeholder_text": "My grandmother says I was born in {LOCATION_1} before the harvest.",
+      "restore_map": [
+        [
+          "Cedarmere County",
+          "Cook County"
+        ]
+      ],
+      "seed": 0,
+      "spans": [
+        [
+          34,
+          45,
+          34,
+          50,
+          "Cook County"
+        ]
+      ],
+      "text": "My grandmother says I was born in Cedarmere County before the harvest."
+    },
+    {
+      "adlib_map": [
+        [
+          "Cook County",
+          "Rosegate County"
+        ]
+      ],
+      "adlib_tokens": [
+        [
+          "Rosegate",
+          "Cook"
+        ]
+      ],
+      "case_id": "frame:cued-place-county@7",
+      "original": "My grandmother says I was born in Cook County before the harvest.",
+      "placeholder_restore_map": [
+        [
+          "{LOCATION_1}",
+          "Cook County"
+        ]
+      ],
+      "placeholder_text": "My grandmother says I was born in {LOCATION_1} before the harvest.",
+      "restore_map": [
+        [
+          "Rosegate County",
+          "Cook County"
+        ]
+      ],
+      "seed": 7,
+      "spans": [
+        [
+          34,
+          45,
+          34,
+          49,
+          "Cook County"
+        ]
+      ],
+      "text": "My grandmother says I was born in Rosegate County before the harvest."
+    },
+    {
+      "adlib_map": [
+        [
+          "Joplin",
+          "Mossgate"
+        ]
+      ],
+      "adlib_tokens": [
+        [
+          "Mossgate",
+          "Joplin"
+        ]
+      ],
+      "case_id": "frame:cued-place-city@0",
+      "original": "My parents love to tell how I was born in Joplin during a snowstorm.",
+      "placeholder_restore_map": [
+        [
+          "{LOCATION_1}",
+          "Joplin"
+        ]
+      ],
+      "placeholder_text": "My parents love to tell how I was born in {LOCATION_1} during a snowstorm.",
+      "restore_map": [
+        [
+          "Mossgate",
+          "Joplin"
+        ]
+      ],
+      "seed": 0,
+      "spans": [
+        [
+          42,
+          48,
+          42,
+          50,
+          "Joplin"
+        ]
+      ],
+      "text": "My parents love to tell how I was born in Mossgate during a snowstorm."
+    },
+    {
+      "adlib_map": [
+        [
+          "Joplin",
+          "Briarstead"
+        ]
+      ],
+      "adlib_tokens": [
+        [
+          "Briarstead",
+          "Joplin"
+        ]
+      ],
+      "case_id": "frame:cued-place-city@7",
+      "original": "My parents love to tell how I was born in Joplin during a snowstorm.",
+      "placeholder_restore_map": [
+        [
+          "{LOCATION_1}",
+          "Joplin"
+        ]
+      ],
+      "placeholder_text": "My parents love to tell how I was born in {LOCATION_1} during a snowstorm.",
+      "restore_map": [
+        [
+          "Briarstead",
+          "Joplin"
+        ]
+      ],
+      "seed": 7,
+      "spans": [
+        [
+          42,
+          48,
+          42,
+          52,
+          "Joplin"
+        ]
+      ],
+      "text": "My parents love to tell how I was born in Briarstead during a snowstorm."
+    },
+    {
       "adlib_map": [
         [
           "Bora",

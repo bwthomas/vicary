@@ -4582,6 +4582,190 @@
       ]
     },
     {
+      "case_id": "frame:cued-place-county",
+      "masked": "My grandmother says I was born in {LOCATION_1} before the harvest.",
+      "original": "My grandmother says I was born in Cook County before the harvest.",
+      "restore_map": {
+        "{LOCATION_1}": "Cook County"
+      },
+      "spans": [
+        {
+          "new_end": 46,
+          "new_start": 34,
+          "orig_end": 45,
+          "orig_start": 34
+        }
+      ],
+      "to_original": [
+        [
+          0,
+          0
+        ],
+        [
+          33,
+          33
+        ],
+        [
+          34,
+          34
+        ],
+        [
+          35,
+          34
+        ],
+        [
+          40,
+          34
+        ],
+        [
+          45,
+          34
+        ],
+        [
+          46,
+          45
+        ],
+        [
+          47,
+          46
+        ],
+        [
+          66,
+          65
+        ]
+      ],
+      "to_redacted": [
+        [
+          0,
+          0
+        ],
+        [
+          33,
+          33
+        ],
+        [
+          34,
+          34
+        ],
+        [
+          35,
+          34
+        ],
+        [
+          39,
+          34
+        ],
+        [
+          44,
+          34
+        ],
+        [
+          45,
+          46
+        ],
+        [
+          46,
+          47
+        ],
+        [
+          65,
+          66
+        ]
+      ]
+    },
+    {
+      "case_id": "frame:cued-place-city",
+      "masked": "My parents love to tell how I was born in {LOCATION_1} during a snowstorm.",
+      "original": "My parents love to tell how I was born in Joplin during a snowstorm.",
+      "restore_map": {
+        "{LOCATION_1}": "Joplin"
+      },
+      "spans": [
+        {
+          "new_end": 54,
+          "new_start": 42,
+          "orig_end": 48,
+          "orig_start": 42
+        }
+      ],
+      "to_original": [
+        [
+          0,
+          0
+        ],
+        [
+          41,
+          41
+        ],
+        [
+          42,
+          42
+        ],
+        [
+          43,
+          42
+        ],
+        [
+          48,
+          42
+        ],
+        [
+          53,
+          42
+        ],
+        [
+          54,
+          48
+        ],
+        [
+          55,
+          49
+        ],
+        [
+          74,
+          68
+        ]
+      ],
+      "to_redacted": [
+        [
+          0,
+          0
+        ],
+        [
+          41,
+          41
+        ],
+        [
+          42,
+          42
+        ],
+        [
+          43,
+          42
+        ],
+        [
+          45,
+          42
+        ],
+        [
+          47,
+          42
+        ],
+        [
+          48,
+          54
+        ],
+        [
+          49,
+          55
+        ],
+        [
+          68,
+          74
+        ]
+      ]
+    },
+    {
       "case_id": "frame:maiden-name-cue",
       "masked": "My mom's maiden name was {NAME_1}, and she still signs it that way.",
       "original": "My mom's maiden name was Bora, and she still signs it that way.",
@@ -7120,6 +7304,6 @@
     "to_redacted": "an offset inside a replaced span maps to the start of its placeholder"
   },
   "document_version": 1,
-  "fixture_version": "2026-12-18.5",
+  "fixture_version": "2026-12-18.8",
   "reference_arm": "local-gazetteer-lowercase"
 }

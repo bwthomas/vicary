@@ -287,6 +287,13 @@ export interface Primitives {
     tiers: Record<string, string>;
     cases: { text: string; name: string; window: number | null; vouches: boolean }[];
   };
+  /** Which spans a birth or origin cue masks at each place-keep level, and the values refused; raw JSON. */
+  cuedPlaceKeep: {
+    levels: string[];
+    default: string;
+    cases: { text: string; level: string; masks: string[] }[];
+    refusals: unknown[];
+  };
   /** Which values each numeric option accepts; `value` is raw JSON. */
   gazetteerNormalize: [string, string][];
   numericSettings: Record<"proximity" | "literary_cue_window", { value: unknown; accepted: boolean; rounded?: number | string | null; warns?: boolean }[]>;
@@ -388,6 +395,7 @@ export function loadPrimitives(directory?: string): Primitives {
       tiers: raw.literary_evidence.tiers,
       cases: raw.literary_evidence.cases,
     },
+    cuedPlaceKeep: raw.cued_place_keep,
     gazetteerNormalize: raw.gazetteer_normalize,
     numericSettings: raw.numeric_settings,
     stringLists: { values: raw.string_lists.values, redactorOptions: raw.string_lists.redactor_options },

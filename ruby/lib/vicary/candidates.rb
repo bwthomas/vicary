@@ -757,8 +757,11 @@ module Vicary
       ") +(#{PLACE_WORD}(?: #{PLACE_WORD}){0,2})",
     )
 
-    # The gazetteer tier cued_places keeps: countries and states.
-    PLACE_TIER = "place"
+    # How far up the place hierarchy a first-person birth or origin cue keeps a place:
+    # "state" (first-level divisions and countries), "country", or "none". Counties,
+    # parishes, cities and towns always mask.
+    PLACE_KEEP_LEVELS = %w[state country none].freeze
+    DEFAULT_PLACE_OF_BIRTH_KEEP = "state"
 
     # Months, which follow "born in" as often as places do.
     MONTHS = Set.new(%w[
@@ -2027,6 +2030,37 @@ module Vicary
                               "a finite number that rounds to 0 or more, or nil")
       end
 
+      # +level+ folded to one of {PLACE_KEEP_LEVELS}, or ArgumentError.
+      def check_place_of_birth_keep(level)
+        valid = PLACE_KEEP_LEVELS.join(", ")
+        unless level.is_a?(String)
+          raise ArgumentError, "place_of_birth_keep must be a string, one of #{valid}; got #{level.class}"
+        end
+
+        folded = level.downcase
+        raise ArgumentError, "place_of_birth_keep #{level.inspect} is not one of #{valid}" unless PLACE_KEEP_LEVELS.include?(folded)
+
+        folded
+      end
+
+      # The lexicon keys (lower case, `_` between words) a cue keeps at +level+.
+      def place_keep_names(level)
+        @place_keep_names ||= begin
+          countries = Lexicon.load(Lexicon::PLACE_COUNTRIES)
+          {
+            "none" => Set.new,
+            "country" => countries,
+            "state" => countries | Lexicon.load(Lexicon::PLACE_FIRST_LEVEL),
+          }
+        end
+        @place_keep_names.fetch(level)
+      end
+
+      # How a place's text is looked up in {place_keep_names}.
+      def place_keep_key(text)
+        text.downcase.tr("\u2019", "'").tr(" ", "_")
+      end
+
       # Whether a first-person relation is syntactically attached to this name.
       #
       # The strict sibling of {.names_someone_in_the_writers_life?}, and strict
@@ -2682,6 +2716,8 @@ module Vicary
       # native span the keep list, the document's sources, the landmark/settlement
       # table, the notability filter or surname corroboration kept. A span reaching past that kept span still masks, and a span
       # `:skip_kinds` dropped absorbs nothing. Unset, nothing changes.
+      # `:place_of_birth_keep` ("state" by default, "country" or "none") is how far up the hierarchy
+      # a first-person birth or origin cue keeps a place.
       def candidates_to_mask(text, options = {})
         notable = options[:notable]
         keep = options[:keep] || Set.new
@@ -2690,6 +2726,9 @@ module Vicary
         notability_tier = options[:notability_tier]
         relation_refusal = options.fetch(:relation_refusal, true)
         title_relation_refusal = options.fetch(:title_relation_refusal, true)
+        place_of_birth_keep = check_place_of_birth_keep(
+          options.fetch(:place_of_birth_keep, DEFAULT_PLACE_OF_BIRTH_KEEP),
+        )
         literary_cue_window = check_literary_cue_window(
           options.fetch(:literary_cue_window, DEFAULT_LITERARY_CUE_WINDOW),
         )
@@ -2797,12 +2836,14 @@ module Vicary
           end
         end
         unless skip_kinds.include?("LOCATION")
-          cued_places(text).each do |candidate|
-            next if lowered_keep.include?(candidate.text.downcase)
-            next if notability_tier && notability_tier.call(candidate.text) == PLACE_TIER
-
-            masked << candidate
-          end
+          kept_places = place_keep_names(place_of_birth_keep)
+          cued = cued_places(text).reject { |c| lowered_keep.include?(c.text.downcase) }
+          # A place the level keeps stays as written, whatever else read it as a name
+          # ("China" is also a given name): its inner candidates are dropped too.
+          kept_spans, cued_masked = cued.partition { |c| kept_places.include?(place_keep_key(c.text)) }
+          masked.reject! { |c| kept_spans.any? { |k| k.start <= c.start && c.end <= k.end } }
+          absorbing.concat(kept_spans)
+          masked.concat(cued_masked)
         end
         # Generation can emit a span twice, or one inside another ("TEENAGE GIRL"
         # and "AGE"). The widest wins, so no fragment of a masked span is left

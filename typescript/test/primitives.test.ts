@@ -41,6 +41,10 @@ import {
   CORROBORATING_TIER,
   checkLiteraryCueWindow,
   DEFAULT_LITERARY_CUE_WINDOW,
+  DEFAULT_PLACE_OF_BIRTH_KEEP,
+  PLACE_KEEP_LEVELS,
+  candidatesToMask,
+  checkPlaceOfBirthKeep,
   DROPS_CAPITALS_MIN_RATE,
   FIRST_PERSON,
   HEADING_MAX_CHARS,
@@ -483,6 +487,20 @@ test("a classmate named for a figure leaks exactly the reference's names", () =>
   const got = names.filter((name: string) =>
     redact(frame.replace("{name}", name), none, { names: "gazetteer-lowercase" }).includes(name));
   assert.deepEqual(got, leaks);
+});
+
+test("a birth cue keeps a place up to the level the shared list says", () => {
+  const { levels, default: dflt, cases, refusals } = spec.cuedPlaceKeep;
+  assert.deepEqual([...PLACE_KEEP_LEVELS], levels);
+  assert.equal(DEFAULT_PLACE_OF_BIRTH_KEEP, dflt);
+  for (const { text, level, masks } of cases) {
+    const got = candidatesToMask(text, { placeOfBirthKeep: level }).reverse().map((c) => c.text);
+    assert.deepEqual(got, masks, `${level} / ${text}`);
+  }
+  for (const bad of refusals) {
+    assert.throws(() => checkPlaceOfBirthKeep(bad), JSON.stringify(bad));
+    assert.throws(() => maskCandidates("I was born in Ohio.", { placeOfBirthKeep: bad as never }), JSON.stringify(bad));
+  }
 });
 
 test("a window that is not a count of words is refused", () => {

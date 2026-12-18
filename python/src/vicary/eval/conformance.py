@@ -736,6 +736,29 @@ PRIMITIVE_COMMON_LOWER_CASE_QUESTIONS: tuple[str, ...] = (
 )
 
 
+#: (text, place_of_birth_keep): which spans a first-person birth or origin cue masks.
+#: City-states typed as a first-level division (Berlin, Tokyo) and "Washington" keep.
+PRIMITIVE_PLACE_QUESTIONS: tuple[tuple[str, str], ...] = (
+    *(("I was born in China.", level) for level in ("state", "country", "none")),
+    *(("I was born in Ohio.", level) for level in ("state", "country", "none")),
+    *(("I was born in Cook County.", level) for level in ("state", "country", "none")),
+    *(("I was born in Joplin.", level) for level in ("state", "country", "none")),
+    *(("I grew up in Mexico City.", level) for level in ("state", "none")),
+    *(("I am from New South Wales.", level) for level in ("state", "country")),
+    *(("I am from Jalisco.", level) for level in ("state", "country")),
+    *(("I was born in Georgia.", level) for level in ("state", "country")),
+    *(("I was born in Berlin.", level) for level in ("state", "country")),
+    ("I was born in Washington.", "state"),
+    ("I was born in Ohio.", "STATE"),
+    ("I was born in Ohio.", "Country"),
+    ("I am from Texas, but I was born in Joplin.", "state"),
+    ("I am from Texas, but I was born in Joplin.", "none"),
+    ("I was born in May 2009.", "state"),
+)
+#: Values the option refuses: an unknown level and every non-string.
+PRIMITIVE_PLACE_REFUSALS: tuple[object, ...] = ("County", "states", "", 3, None, True, ["state"])
+
+
 PRIMITIVE_LITERARY_QUESTIONS: tuple[tuple[str, str, int | None], ...] = (
     *(("The myth one two three Thor left.", "Thor", w) for w in (0, 3, 4, None)),
     *(("Thor one two three four novel.", "Thor", w) for w in (4, 5, None)),
@@ -1520,6 +1543,18 @@ def build_primitives_document() -> dict[str, Any]:
                  ).vouches_for(name)}
                 for text, name, window in PRIMITIVE_LITERARY_QUESTIONS
             ],
+        },
+        # How far up the place hierarchy a birth or origin cue keeps a place.
+        "cued_place_keep": {
+            "levels": list(nc.PLACE_KEEP_LEVELS),
+            "default": nc.DEFAULT_PLACE_OF_BIRTH_KEEP,
+            "cases": [
+                {"text": text, "level": level,
+                 "masks": [c.text for c in reversed(
+                     nc.candidates_to_mask(text, place_of_birth_keep=level))]}
+                for text, level in PRIMITIVE_PLACE_QUESTIONS
+            ],
+            "refusals": list(PRIMITIVE_PLACE_REFUSALS),
         },
         "numeric_settings": _numeric_settings_section(),
         "string_lists": _string_lists_section(),

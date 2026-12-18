@@ -46,6 +46,8 @@ import {
   NEVER_CAPITALISED as NEVER_CAPITALISED_LIST,
   SOMETIMES_CAPITALISED as SOMETIMES_CAPITALISED_LIST,
   COMMON_LOWER_CASE as COMMON_LOWER_CASE_LIST,
+  PLACE_COUNTRIES as PLACE_COUNTRIES_LIST,
+  PLACE_FIRST_LEVEL as PLACE_FIRST_LEVEL_LIST,
 } from "./lexicon.js";
 import { PlaceholderMinter } from "./minter.js";
 import { active as activeLists } from "./listScope.js";
@@ -2997,6 +2999,10 @@ export interface MaskOptions extends CandidateOptions {
    * after the filters, so a source span loses only to a native span that is
    * itself masked ({@link joinCandidates}). Unset, nothing changes. */
   readonly candidateSource?: CandidateSource;
+  /** How far up the hierarchy a first-person birth or origin cue keeps a place:
+   * `"state"` (default; first-level divisions and countries), `"country"` or
+   * `"none"`. Counties, cities and towns always mask. Case-insensitive. */
+  readonly placeOfBirthKeep?: string;
 }
 
 /** A caller's own detector (an ONNX model, an LLM, a customer's list): returns
@@ -3114,9 +3120,11 @@ export function candidatesToMask(
     skipKinds = new Set<string>(),
     generate = findCandidates,
     candidateSource,
+    placeOfBirthKeep = DEFAULT_PLACE_OF_BIRTH_KEEP,
   } = options;
 
   const cueWindow = checkLiteraryCueWindow(literaryCueWindow);
+  const placeLevel = checkPlaceOfBirthKeep(placeOfBirthKeep);
   // Built on the writer's text, before any of it is masked.
   const literary =
     notabilityTier === undefined
@@ -3223,14 +3231,17 @@ export function candidatesToMask(
     }
   }
   if (!skipKinds.has("LOCATION")) {
-    for (const candidate of cuedPlaces(text)) {
-      if (
-        !loweredKeep.has(candidate.text.toLowerCase()) &&
-        (notabilityTier === undefined || notabilityTier(candidate.text) !== PLACE_TIER)
-      ) {
-        masked.push(candidate);
-      }
+    const keptPlaces = placeKeepNames(placeLevel);
+    const cued = cuedPlaces(text).filter((c) => !loweredKeep.has(c.text.toLowerCase()));
+    // A place the level keeps stays as written, whatever else read it as a name
+    // ("China" is also a given name): its inner candidates are dropped too.
+    const keptSpans = cued.filter((c) => keptPlaces.has(placeKeepKey(c.text)));
+    for (let i = masked.length - 1; i >= 0; i--) {
+      const c = masked[i]!;
+      if (keptSpans.some((k) => k.start <= c.start && c.end <= k.end)) masked.splice(i, 1);
     }
+    absorbing.push(...keptSpans);
+    masked.push(...cued.filter((c) => !keptSpans.includes(c)));
   }
   // Generation can emit a span twice, or one inside another ("TEENAGE GIRL" and
   // "AGE"). The widest wins, so no fragment of a masked span is left showing and
@@ -3317,8 +3328,43 @@ const PLACE_CUE = new RegExp(
   "gu",
 );
 
-/** The gazetteer tier cuedPlaces keeps: countries and states. */
-export const PLACE_TIER = "place";
+/** How far up the place hierarchy a first-person birth or origin cue keeps a place. */
+export const PLACE_KEEP_LEVELS = ["state", "country", "none"] as const;
+export type PlaceKeepLevel = (typeof PLACE_KEEP_LEVELS)[number];
+export const DEFAULT_PLACE_OF_BIRTH_KEEP: PlaceKeepLevel = "state";
+
+/** `level` folded to one of {@link PLACE_KEEP_LEVELS}, or a RangeError (TypeError for a non-string). */
+export function checkPlaceOfBirthKeep(level: unknown): PlaceKeepLevel {
+  const valid = PLACE_KEEP_LEVELS.join(", ");
+  if (typeof level !== "string") {
+    throw new TypeError(`placeOfBirthKeep must be a string, one of ${valid}; got ${level === null ? "null" : typeof level}`);
+  }
+  const folded = level.toLowerCase();
+  if (!(PLACE_KEEP_LEVELS as readonly string[]).includes(folded)) {
+    throw new RangeError(`placeOfBirthKeep ${JSON.stringify(level)} is not one of ${valid}`);
+  }
+  return folded as PlaceKeepLevel;
+}
+
+let placeKeepSets: Record<PlaceKeepLevel, ReadonlySet<string>> | undefined;
+
+/** The lexicon keys (lower case, `_` between words) a cue keeps at `level`. */
+export function placeKeepNames(level: PlaceKeepLevel): ReadonlySet<string> {
+  if (placeKeepSets === undefined) {
+    const countries = loadLexicon(PLACE_COUNTRIES_LIST);
+    placeKeepSets = {
+      none: new Set<string>(),
+      country: countries,
+      state: new Set([...countries, ...loadLexicon(PLACE_FIRST_LEVEL_LIST)]),
+    };
+  }
+  return placeKeepSets[level];
+}
+
+/** How a place's text is looked up in {@link placeKeepNames}. */
+export function placeKeepKey(text: string): string {
+  return text.toLowerCase().replaceAll("\u2019", "'").replaceAll(" ", "_");
+}
 
 /** Months, which follow "born in" as often as places do. */
 const MONTHS = new Set([

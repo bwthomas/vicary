@@ -461,4 +461,31 @@ def test_a_first_person_birth_cue_masks_the_place_unless_a_country_or_state() ->
     assert cued_places("I was born in May 2009.") == []
     assert cued_places("Lincoln was born in Kentucky.") == []
     assert [c.text for c in cued_places("I am from Texas, but I was born in Joplin.")] == [
-        "Texas", "Joplin"]  # the caller keeps Texas on the gazetteer's place tier
+        "Texas", "Joplin"]  # the caller keeps Texas: a first-level division
+
+
+def test_place_of_birth_keep_levels_and_refusals() -> None:
+    import json
+    from pathlib import Path
+
+    from vicary.name_candidates import candidates_to_mask, check_place_of_birth_keep
+
+    path = Path(__file__).resolve().parents[2] / "conformance" / "primitives.json"
+    spec = json.loads(path.read_text(encoding="utf-8"))["cued_place_keep"]
+    for row in spec["cases"]:
+        got = [c.text for c in reversed(candidates_to_mask(
+            row["text"], place_of_birth_keep=row["level"]))]
+        assert got == row["masks"], row
+    for bad in spec["refusals"]:
+        with pytest.raises(ValueError):
+            check_place_of_birth_keep(bad)
+    from vicary import build_redactor_if_enabled
+    for mode in ("off", "stub", "guard-native"):
+        with pytest.raises(ValueError):
+            build_redactor_if_enabled(mode, place_of_birth_keep="bogus")
+    for mode in ("stub", "guard-bedrock"):
+        with pytest.raises(ValueError):
+            build_redactor_if_enabled(mode, place_of_birth_keep="country")
+    assert build_redactor_if_enabled("off", place_of_birth_keep="NONE") is None
+    redactor = build_redactor_if_enabled("guard-native", place_of_birth_keep="country")
+    assert redactor.redact_inbound("I was born in Ohio.").text == "I was born in {LOCATION_1}."

@@ -88,6 +88,7 @@ from vicary.adlib import invent
 from vicary.local_classifier import LocalNameClassifier, StudentIdentity
 from vicary.name_candidates import (
     DEFAULT_LITERARY_CUE_WINDOW,
+    DEFAULT_PLACE_OF_BIRTH_KEEP,
     CandidateSource,
     GivenNameOracle,
     NotabilityOracle,
@@ -95,6 +96,7 @@ from vicary.name_candidates import (
     SettlementOracle,
     TitleOracle,
     check_literary_cue_window,
+    check_place_of_birth_keep,
     established_name_tokens,
     find_candidates,
 )
@@ -763,7 +765,14 @@ class Redactor:
         render: str = RENDER_PLACEHOLDER,
         adlib_seed: int | str = 0,
         adlib_peers: bool = False,
+        place_of_birth_keep: str = DEFAULT_PLACE_OF_BIRTH_KEEP,
     ) -> None:
+        place_of_birth_keep = check_place_of_birth_keep(place_of_birth_keep)
+        if not local and place_of_birth_keep != DEFAULT_PLACE_OF_BIRTH_KEEP:
+            raise ValueError(
+                "place_of_birth_keep applies to guard-native redaction only; "
+                f"{'stub' if simulate else 'guard-bedrock'} does not read it"
+            )
         if render not in (RENDER_PLACEHOLDER, RENDER_ADLIB):
             raise ValueError(f"render must be {RENDER_PLACEHOLDER!r} or "
                              f"{RENDER_ADLIB!r}, not {render!r}")
@@ -858,6 +867,7 @@ class Redactor:
                 sources=self.source_allowlist,
                 detector_modes=self.detector_modes,
                 candidate_source=candidate_source,
+                place_of_birth_keep=place_of_birth_keep,
             )
             if local
             else None
@@ -886,6 +896,7 @@ class Redactor:
                 sources=self.source_allowlist,
                 detector_modes=self.detector_modes,
                 candidate_source=candidate_source,
+                place_of_birth_keep=place_of_birth_keep,
                 **{k: v for k, v in outbound_oracles.items()
                    if k != "local_candidates"},
             )
@@ -1392,6 +1403,7 @@ def build_redactor_if_enabled(
     categories: Mapping[str, str] | str | None = None,
     lists: Mapping[str, Any] | None = None,
     candidate_source: CandidateSource | None = None,
+    place_of_birth_keep: str = DEFAULT_PLACE_OF_BIRTH_KEEP,
 ) -> Redactor | None:
     """Return a :class:`Redactor` for the resolved mode, or ``None`` (off).
 
@@ -1447,10 +1459,21 @@ def build_redactor_if_enabled(
     :data:`vicary.name_candidates.CandidateSource`, which states its offset unit, the
     text it sees, its per-pass cost and how a bad span fails. It needs ``guard-native`` mode;
     with redaction off it is ignored, like adlib, so a host can wire it always.
+
+    ``place_of_birth_keep`` is how far up the hierarchy a first-person birth or origin
+    cue keeps a place: ``state`` (default: first-level divisions and countries),
+    ``country`` or ``none``; counties, cities and towns always mask. It is read case
+    insensitively and checked in every mode; any value but the default needs
+    ``guard-native`` mode and raises elsewhere.
     """
     mode = redaction_mode(kwarg_value)
     rendering = render_mode(render)
     seed = resolve_adlib_seed(adlib_seed)
+    place_of_birth_keep = check_place_of_birth_keep(place_of_birth_keep)
+    if place_of_birth_keep != DEFAULT_PLACE_OF_BIRTH_KEEP and mode not in (
+            MODE_GUARD_NATIVE, MODE_OFF):
+        raise ValueError(
+            f"place_of_birth_keep {place_of_birth_keep!r} needs guard-native mode, not {mode!r}")
     if candidate_source is not None and mode not in (MODE_GUARD_NATIVE, MODE_OFF):
         raise ValueError(f"a candidate source needs guard-native mode, not {mode!r}")
     if rendering == RENDER_ADLIB and mode not in (MODE_GUARD_NATIVE, MODE_OFF):
@@ -1474,6 +1497,7 @@ def build_redactor_if_enabled(
             sources=sources, source_rule=source_rule, source_associations=source_associations,
             source_association_settings=source_association_settings,
             categories=categories, lists=lists, candidate_source=candidate_source,
+            place_of_birth_keep=place_of_birth_keep,
         )
     if mode == MODE_STUB:
         return Redactor(client=client, simulate=True, categories=categories, lists=lists)
