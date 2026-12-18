@@ -253,7 +253,8 @@ module Vicary
         # A fourth element, so `masked, n, map = ...` callers keep working; the
         # map is the adlib inverse, `{stand-in: original}`, as in the reference.
         adlib = render_adlib(masked, minter.assigned, text,
-                             seed: resolve_adlib_seed(options[:adlib_seed]), identity: identity)
+                             seed: resolve_adlib_seed(options[:adlib_seed]), identity: identity,
+                             peers: options[:adlib_peers] ? true : false)
         return [adlib.text, n, adlib.restore_map, adlib]
       end
 

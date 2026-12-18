@@ -2273,6 +2273,171 @@
       "tokens": []
     },
     {
+      "case_id": "peer:norse_god",
+      "document": "Thor raised the hammer.",
+      "identity": [],
+      "oracles": "none",
+      "peers": true,
+      "seed": 0,
+      "spans": [
+        [
+          "NAME",
+          "Thor"
+        ]
+      ],
+      "stand_ins": [
+        "Odin"
+      ],
+      "tokens": [
+        [
+          "Odin",
+          "Thor"
+        ]
+      ]
+    },
+    {
+      "case_id": "peer:same_kind_distinct",
+      "document": "Krishna, Rama and Thor.",
+      "identity": [],
+      "oracles": "none",
+      "peers": true,
+      "seed": 3,
+      "spans": [
+        [
+          "NAME",
+          "Krishna"
+        ],
+        [
+          "NAME",
+          "Rama"
+        ],
+        [
+          "NAME",
+          "Thor"
+        ]
+      ],
+      "stand_ins": [
+        "Kartikeya",
+        "Indra",
+        "Njord"
+      ],
+      "tokens": [
+        [
+          "Kartikeya",
+          "Krishna"
+        ],
+        [
+          "Indra",
+          "Rama"
+        ],
+        [
+          "Njord",
+          "Thor"
+        ]
+      ]
+    },
+    {
+      "case_id": "peer:collision_with_a_named_peer",
+      "document": "Odin, Loki, Freyr and Thor fought. Baldur watched.",
+      "identity": [],
+      "oracles": "none",
+      "peers": true,
+      "seed": 5,
+      "spans": [
+        [
+          "NAME",
+          "Thor"
+        ]
+      ],
+      "stand_ins": [
+        "Heimdall"
+      ],
+      "tokens": [
+        [
+          "Heimdall",
+          "Thor"
+        ]
+      ]
+    },
+    {
+      "case_id": "peer:small_group_fallback",
+      "document": "Baldur, Freyr, Heimdall, Loki, Njord, Odin, Thor and Tyr feasted.",
+      "identity": [],
+      "oracles": "none",
+      "peers": true,
+      "seed": 0,
+      "spans": [
+        [
+          "NAME",
+          "Thor"
+        ]
+      ],
+      "stand_ins": [
+        "Michal"
+      ],
+      "tokens": [
+        [
+          "Michal",
+          "Thor"
+        ]
+      ]
+    },
+    {
+      "case_id": "peer:not_handed_out_still_draws",
+      "document": "Rama walked.",
+      "identity": [],
+      "oracles": "none",
+      "peers": true,
+      "seed": 2,
+      "spans": [
+        [
+          "NAME",
+          "Rama"
+        ]
+      ],
+      "stand_ins": [
+        "Garuda"
+      ],
+      "tokens": [
+        [
+          "Garuda",
+          "Rama"
+        ]
+      ]
+    },
+    {
+      "case_id": "peer:with_a_surname",
+      "document": "Thor Maria and Thor.",
+      "identity": [],
+      "oracles": "none",
+      "peers": true,
+      "seed": 1,
+      "spans": [
+        [
+          "NAME",
+          "Thor Maria"
+        ],
+        [
+          "NAME",
+          "Thor"
+        ]
+      ],
+      "stand_ins": [
+        "Heimdall Solano",
+        "Heimdall"
+      ],
+      "tokens": [
+        [
+          "Heimdall",
+          "Thor"
+        ],
+        [
+          "Solano",
+          "Maria"
+        ]
+      ]
+    },
+    {
       "case_id": "exhaustion",
       "document": "",
       "identity": [],
@@ -2292,6 +2457,10 @@
     "org": {
       "entries": 20,
       "sha256": "4efa5e4f5fe9ceb23f2bdca990ba8a983c9099420497d99ea0aff33f99bb3ed1"
+    },
+    "peers": {
+      "entries": 1874,
+      "sha256": "c3048d640430ecd0d19d38820ca919e9aa8b2ebff8abe034f5589cfdbd091fd9"
     },
     "place": {
       "entries": 453,

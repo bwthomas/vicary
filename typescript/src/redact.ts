@@ -277,6 +277,8 @@ export interface RedactOptions {
   readonly render?: "placeholder" | "adlib";
   /** Varies adlib's draw. Default 0. */
   readonly adlibSeed?: Seed;
+  /** Opt in to peer stand-ins for literary-tier masked names. Default false. */
+  readonly adlibPeers?: boolean;
   /** Each detector category or entity type `on`, `skip` or `keep`, as a mapping or
    * a `VICARY_CATEGORIES` string (see `categories.ts`). Absent, the environment is
    * read, then every type is on. The TypeScript redactor is always local, so the
@@ -327,6 +329,7 @@ export function redactWithReport(
     sourceAssociationSettings,
     render = "placeholder",
     adlibSeed = 0,
+    adlibPeers = false,
     categories,
     lists,
     candidateSource,
@@ -352,6 +355,7 @@ export function redactWithReport(
     if (render !== "adlib") return placeholders;
     return renderAdlib(placeholders, text, {
       seed: adlibSeed,
+      peers: adlibPeers,
       identity: [identity.firstName, identity.lastName, identity.schoolName],
     });
   });

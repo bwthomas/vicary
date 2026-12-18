@@ -286,6 +286,12 @@ restore_adlib("Aven wrote it.", result.restore_map, result.adlib_tokens)  # "Mar
   redacts the stand-ins. Structured identifiers become standard plugs that are
   valid in form and obviously fake (test card numbers, 555-01xx phones), and also
   redetect on a second pass.
+- **Peer stand-ins are opt-in, and the one carve-out.** With `adlib_peers=True`
+  (`adlibPeers` in TypeScript, `adlib_peers:` in Ruby; default off) a masked god, hero
+  or literary character draws a stand-in of its own kind and sex (Thor becomes Odin),
+  so a passage about myths still reads. Those stand-ins are known names, an exception
+  to "no public-figure stand-in" above, because they name nobody private. Off, every
+  name draws from the given-name and surname pools as before.
 - **Seeded and portable.** Same document and seed, same output in every port; the
   draw keys on the document too, so one name in two essays gets different stand-ins.
 - **Reversible, never logged.** `result.adlib_map` is original → stand-in,
@@ -306,8 +312,10 @@ the values.
 `'`. A *word* is a maximal run of Unicode letters (`[^\W\d_]+`). `cased(v, like)`:
 if `like`'s letters are all lower case, `lower(v)`; if all upper case and more than
 one letter, `upper(v)`; else `v` as written. Pools are `pools/<name>.txt` (given,
-surname, school, org, place, street): one entry per non-blank line, stripped, file
-order, never re-sorted.
+surname, school, org, place, street, peers): one entry per non-blank line, stripped, file
+order, never re-sorted. `peers.txt` lines are `token TAB group TAB 1|0`: the group is
+the pantheon and sex, and the flag says whether the token may be handed out as a
+stand-in (a token flagged 0 still maps to its group when it is the name being replaced).
 
 **The draw** is the only randomness:
 
@@ -370,6 +378,11 @@ hyphenated chunk maps part by part. A one-letter token is an initial.
   chunks given (+1); otherwise a multi-chunk span votes its last chunk surname (its
   first, if the span has a comma) and the others given. More votes wins; a tie goes
   surname if the gazetteer says the token is not a common given name, else given.
+- *Peers (only with `peers` on; default off).* A token listed in `peers.txt` first
+  walks from `draw(seed, doc, "peer", key, bump, 0, len(group pool))` over its
+  group's usable stand-ins (capitalised, file order), with the same rejections. If
+  that walk finds nothing (an essay naming the whole group), it falls back to the
+  role walk below.
 - *Assignment.* Tokens in first-appearance order, each walked from
   `draw(seed, doc, role, key, bump, 0, len(pool))` over its role's pool, rejecting
   taken words and stand-ins already used. If any multi-token span's stand-in is a

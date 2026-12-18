@@ -85,7 +85,8 @@ class AdlibConformanceTest < Minitest::Test
   def test_invent
     bad = DOC["invent"].filter_map do |c|
       c = c.merge("spans" => self.class.spans_of(c["spans"]))
-      args = { document: c["document"], seed: c["seed"], identity: c["identity"], **self.class.oracles(c["oracles"]) }
+      args = { document: c["document"], seed: c["seed"], identity: c["identity"], peers: c["peers"] == true,
+               **self.class.oracles(c["oracles"]) }
       if c["raises"]
         begin
           A.invent(c["spans"], **args)

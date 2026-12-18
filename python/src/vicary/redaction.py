@@ -761,6 +761,7 @@ class Redactor:
         lists: Mapping[str, Any] | None = None,
         render: str = RENDER_PLACEHOLDER,
         adlib_seed: int | str = 0,
+        adlib_peers: bool = False,
     ) -> None:
         if render not in (RENDER_PLACEHOLDER, RENDER_ADLIB):
             raise ValueError(f"render must be {RENDER_PLACEHOLDER!r} or "
@@ -804,6 +805,7 @@ class Redactor:
             )
         self.render = render
         self.adlib_seed = adlib_seed
+        self.adlib_peers = adlib_peers
         self.simulate = simulate
         self.local = local
         self.identity = identity
@@ -1006,7 +1008,7 @@ class Redactor:
         result = self._apply(text, source="OUTPUT")
         if self.render == RENDER_ADLIB:
             return render_adlib(result, text, seed=self.adlib_seed,
-                                identity=self.identity)
+                                identity=self.identity, peers=self.adlib_peers)
         return result
 
     @property
@@ -1211,6 +1213,7 @@ def render_adlib(
     *,
     seed: int | str = 0,
     identity: StudentIdentity | None = None,
+    peers: bool = False,
 ) -> RedactionResult:
     """Rewrite a placeholder result with invented values in place of every placeholder.
 
@@ -1263,7 +1266,7 @@ def render_adlib(
         kinded, document=original, seed=seed,
         stop_words=stop_words() if swapped is None else swapped.stop_words,
         given_name=gazetteer.is_common_given_name, notable=gazetteer.is_notable,
-        identity=identity_values,
+        identity=identity_values, peers=peers,
     )
     out: list[str] = []
     rendered: list[tuple[RedactionSpan, str]] = []
@@ -1365,6 +1368,7 @@ def build_redactor_if_enabled(
     names_outbound: str | None = None,
     render: str | None = None,
     adlib_seed: int | str | None = None,
+    adlib_peers: bool = False,
     literary_cue_window: int | None = DEFAULT_LITERARY_CUE_WINDOW,
     sources: Iterable[str] = (),
     source_rule: str = DEFAULT_SOURCE_RULE,
@@ -1411,6 +1415,8 @@ def build_redactor_if_enabled(
     name — ``placeholder`` (default) or ``adlib`` — and ``adlib_seed``
     (``VICARY_ADLIB_SEED``) seeds the invented names. See :func:`render_mode`.
     Adlib applies to ``guard-native`` mode only; any other mode raises when asked for it.
+    ``adlib_peers`` (default False) lets a literary-tier masked name draw a peer
+    stand-in instead of a given name; see :mod:`vicary.adlib`.
 
     ``categories`` (``VICARY_CATEGORIES``) sets each detector category or entity
     type ``on``, ``skip`` or ``keep`` — see :mod:`vicary.categories`. Every type is
@@ -1448,7 +1454,7 @@ def build_redactor_if_enabled(
             # number would move with nothing in the config to explain it.
             outbound_oracles=(_gazetteer_oracles(outbound)
                               if outbound != level else None),
-            render=rendering, adlib_seed=seed,
+            render=rendering, adlib_seed=seed, adlib_peers=adlib_peers,
             literary_cue_window=literary_cue_window,
             sources=sources, source_rule=source_rule, source_associations=source_associations,
             source_association_settings=source_association_settings,

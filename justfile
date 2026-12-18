@@ -76,6 +76,12 @@ asset-stats:
 asset-lexicon:
     cd python && .venv/bin/python -m vicary_build lexicon
 
+# Rebuild adlib's peer stand-in pool (`python/src/vicary/pools/peers.txt`) from Wikidata
+# replies cached in DIR (fetched on first run; needs VICARY_BUILD_SSA_NAMES_ZIP). Then
+# `sync-conformance` and `asset-sync`; READ THE POOL DIFF.
+asset-peers raw:
+    cd python && .venv/bin/python ../tools/adlib_peers_build.py --raw {{raw}}
+
 asset-manifest:
     cd python && .venv/bin/python -m vicary_build manifest
 

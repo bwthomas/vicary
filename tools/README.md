@@ -34,6 +34,7 @@ diff rather than the run:
 | `census_build.py` | `conformance/census/` — the US surname table the bare-surname gate scores against | when the Census release changes |
 | `persuade_build.py` | `conformance/corpora/persuade-20/` — the shipped essay corpus | when the selection rule or its upstream changes |
 | `adlib_pools_build.py` | `python/src/vicary/pools/*.txt` — the adlib stand-in pools (given, surname, school, org, place, street) | when a pool's source or its filters change; by hand, the pool diff is what gets reviewed |
+| `adlib_peers_build.py` | `python/src/vicary/pools/peers.txt` — the peer stand-ins, `token<TAB>group<TAB>1\|0`, for a masked god, myth figure, character or one-name author | when the literary tier or its Wikidata groups change; `just asset-peers DIR` (network, replies cached in DIR); the pool diff is what gets reviewed |
 | `version_sync.py` | the five files that must restate the version | every release; `just version 0.3.0` |
 | `coverage_board.py` | nothing — prints the coverage board | `just coverage` |
 

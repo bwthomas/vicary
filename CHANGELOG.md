@@ -10,6 +10,14 @@ Every port now reads whitespace as the Unicode White_Space property (25 characte
 - **Python** no longer counts U+001C-001F as whitespace; **TypeScript** no longer counts U+FEFF, and now counts U+0085 (NEL), as Python always did.
 - Scope: `\s`, `\S`, `strip` and `split` over essay text, names and list files. Environment-variable and config strips, the source-association gap class (ASCII by design) and the eval harnesses are unchanged.
 
+### Adlib: opt-in peer stand-ins for masked gods, heroes and characters
+
+A masked literary name (Thor, Krishna, Rama) can now draw a stand-in of its own kind and sex from a new `peers` pool, a "peer" draw purpose, instead of a classmate's given name. Off by default: with the option unset, output is byte-identical to before.
+
+- **New option**, `adlib_peers` (Python `Redactor` and `build_redactor_if_enabled`, Ruby `redact`), `adlibPeers` (TypeScript `redact`), and `peers` on `invent` and `render_adlib` in all three ports. An essay that names the whole group falls back to the given-name pool.
+- **Why opt-in.** Peers did not help downstream scoring in a local-model test (17 literature essays, 5 reads each at temperature 0.6, Qwen3.6-35B-A3B, bootstrap 95% over essays, not production's models or prompts). Peer minus classmate-name stand-in on "ideas" (1-6): -0.14 [-0.32, +0.04] with no note (earlier run 12-17: -0.08 [-0.18, +0.02]); -0.56 [-1.02, -0.14] with a note (12-17: -0.53 [-0.82, -0.25]). With the note and errors counted: +1.93 [+0.89, +2.91], coherence -0.33 [-0.69, +0.01].
+- Six `peer:*` invent frames in `conformance/adlib.json` carry `"peers": true`; no existing frame changed.
+
 ### Candidate sources: a host's own detector feeds guard-native's filters
 
 A host can now hand guard-native its own detector (an ONNX model, an LLM, a customer's list) as a candidate source. Its spans join the native candidates and then face every keep, source, notability and relation filter, so the detector adds recall without bypassing them. Overlaps resolve after the filters: a native span that is itself masked wins every overlap, while one a filter keeps (a notable name, a keep-list entry, a skipped kind) no longer blocks a source span that overlaps it, so a name only the source saw cannot leak behind it. Candidates carry a kind, so a source can contribute places and organisations as well as names.

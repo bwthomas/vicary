@@ -105,8 +105,29 @@ GIVEN_POOL: tuple[str, ...] = load_pool("given")
 #: notable, not a settlement or title, not a stop word or English word.
 SURNAME_POOL: tuple[str, ...] = load_pool("surname")
 
+
+
+def _load_peers() -> tuple[dict[str, str], dict[str, tuple[str, ...]]]:
+    """``pools/peers.txt`` as ``token -> group`` and ``group -> stand-ins``."""
+    groups: dict[str, str] = {}
+    stand_ins: dict[str, list[str]] = {}
+    for line in load_pool("peers"):
+        token, group, usable = line.split("\t")
+        groups[token] = group
+        if usable == "1":
+            stand_ins.setdefault(group, []).append(token.capitalize())
+    return groups, {group: tuple(names) for group, names in stand_ins.items()}
+
+
+#: Gods, heroes, characters and one-name authors draw from their own kind and
+#: sex, so an essay whose Thor was masked still reads ("Odin raised the hammer")
+#: where a classmate's name would not. These stand-ins ARE known names, unlike
+#: every other pool's: they name nobody private. ``tools/adlib_peers_build.py``.
+PEER_GROUP, PEER_POOLS = _load_peers()
+
 GIVEN = "given"
 SURNAME = "surname"
+PEER = "peer"
 
 #: A title right before a token makes it a surname: "Ms. Lopez", "Coach Ruiz".
 #: Kinship words ("Aunt", "Grandpa") are titles too — kept verbatim — but carry
@@ -584,8 +605,9 @@ class _Engine:
 
     def __init__(self, *, document: str, seed: int | str, stop_words: frozenset[str],
                  identity: Iterable[str], given_name: Oracle | None,
-                 notable: Oracle | None) -> None:
+                 notable: Oracle | None, peers: bool = False) -> None:
         self.seed = str(seed)
+        self.peers = peers
         self.digest = hashlib.sha256(document.encode("utf-8")).hexdigest()
         identity_words = {_fold(w) for value in identity
                           for w in _LETTERS.findall(value or "")}
@@ -609,6 +631,18 @@ class _Engine:
 
     # -- names -------------------------------------------------------------
 
+    def _free(self, purpose: str, key: str, bump: int, pool: Sequence[str],
+              used: set[str]) -> str | None:
+        """The first entry from the seeded start that is neither taken nor used."""
+        if not pool:
+            return None
+        start = self.draw(purpose, key, bump, 0, len(pool))
+        for step in range(len(pool)):
+            candidate = pool[(start + step) % len(pool)]
+            if _fold(candidate) not in self.taken and _fold(candidate) not in used:
+                return candidate
+        return None
+
     def invent_names(self, originals: Sequence[str]) -> dict[str, str]:
         spans = {original: _split_span(original) for original in originals}
         _resolve_plurals(spans)
@@ -629,15 +663,13 @@ class _Engine:
             used: set[str] = set()
             assigned: dict[str, str] = {}
             for key in order:
-                pool = pools[roles[key]]
-                start = draw(self.seed, self.digest, roles[key], key,
-                             bumps.get(key, 0), 0, len(pool))
-                for step in range(len(pool)):
-                    candidate = pool[(start + step) % len(pool)]
-                    folded = _fold(candidate)
-                    if folded not in self.taken and folded not in used:
+                # An essay naming every peer falls back to the ordinary pool.
+                peers = PEER_POOLS.get(PEER_GROUP.get(key, ""), ()) if self.peers else ()
+                for purpose, pool in ((PEER, peers), (roles[key], pools[roles[key]])):
+                    candidate = self._free(purpose, key, bumps.get(key, 0), pool, used)
+                    if candidate is not None:
                         assigned[key] = candidate
-                        used.add(folded)
+                        used.add(_fold(candidate))
                         break
                 else:
                     raise AdlibPoolExhausted(
@@ -982,6 +1014,7 @@ def invent(
     given_name: Oracle | None = None,
     notable: Oracle | None = None,
     identity: Iterable[str] = (),
+    peers: bool = False,
 ) -> Invented:
     """A stand-in for every ``(kind, original)`` span of one document.
 
@@ -1001,12 +1034,15 @@ def invent(
         notable: a full name stand-in this oracle calls notable is re-drawn.
         identity: the writer's own strings (``StudentIdentity`` fields); no
             invented token may be one of their words.
+        peers: opt in to a peer stand-in (a Norse god for a Norse god) for a
+            literary-tier masked name; off by default.
 
     Raises:
         AdlibPoolExhausted: a pool ran out of usable entries.
     """
     engine = _Engine(document=document, seed=seed, stop_words=stop_words,
-                     identity=identity, given_name=given_name, notable=notable)
+                     identity=identity, given_name=given_name, notable=notable,
+                     peers=peers)
     kinds = [_effective_kind(kind, original) for kind, original in spans]
     names = engine.invent_names([o for (_, o), k in zip(spans, kinds, strict=True) if k == NAME])
 
@@ -1099,11 +1135,12 @@ def invent_names(
     given_name: Oracle | None = None,
     notable: Oracle | None = None,
     identity: Iterable[str] = (),
+    peers: bool = False,
 ) -> dict[str, str]:
     """``{original span: stand-in}`` for NAME spans; :func:`invent` for all kinds."""
     result = invent([(NAME, o) for o in originals], document=document, seed=seed,
                     stop_words=stop_words, given_name=given_name, notable=notable,
-                    identity=identity)
+                    identity=identity, peers=peers)
     return dict(zip(originals, result.stand_ins, strict=True))
 
 

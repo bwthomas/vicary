@@ -20,6 +20,8 @@ from vicary.adlib import (
     AGE_BANDS,
     CARD_PLUGS,
     GIVEN_POOL,
+    PEER_GROUP,
+    PEER_POOLS,
     PHONE_AREA_CODE,
     PHONE_PLUG,
     SSN_PLUG,
@@ -511,3 +513,73 @@ def test_restore_adlib_round_trip_and_a_lone_token():
     assert restore_adlib(f"{given} wrote well.", result.restore_map,
                          result.adlib_tokens) == "Maria wrote well."
     assert restore_adlib(f"{given.upper()}!", {}, result.adlib_tokens) == "MARIA!"
+
+
+# -- peer stand-ins: a masked god, hero or character draws its own kind ----------
+
+def _peers_rows() -> list[tuple[str, str, str]]:
+    return [tuple(line.split("\t")) for line in load_pool("peers")]  # type: ignore[misc]
+
+
+def test_peers_file_is_well_formed():
+    rows = _peers_rows()
+    assert rows and all(len(row) == 3 for row in rows)
+    tokens = [token for token, _, _ in rows]
+    assert len(set(tokens)) == len(tokens)
+    assert {flag for _, _, flag in rows} <= {"0", "1"}
+    for token, group, flag in rows:
+        assert group.endswith(("-m", "-f")), group  # the sex rides in the group
+        if flag == "1":
+            assert token.isascii() and token.isalpha() and token == token.lower()
+            assert token not in stop_words()
+    # No group is so small that the draw is a fixed, reversible swap.
+    assert min(len(names) for names in PEER_POOLS.values()) >= 4
+
+
+def test_a_peer_pool_never_hands_out_a_classmates_name():
+    assert not set(PEER_POOLS["norse-deity-m"]) & {name.capitalize() for name in GIVEN_POOL}
+
+
+@pytest.mark.parametrize(("name", "group"), [
+    ("Thor", "norse-deity-m"), ("Krishna", "hindu-deity-m"), ("Rama", "hindu-deity-m"),
+])
+def test_a_god_draws_from_its_own_pantheon_and_sex(name, group):
+    for seed in range(20):
+        stand_in = invent([("NAME", name)], document=f"{name} walked.", seed=seed,
+                          peers=True).stand_ins[0]
+        assert stand_in in PEER_POOLS[group]
+        assert stand_in != name
+
+
+def test_peer_draw_is_injective_and_never_names_a_word_the_essay_uses():
+    result = invent([("NAME", n) for n in ("Krishna", "Rama", "Thor")],
+                    document="Krishna, Rama and Thor met Odin and Loki.", seed=3, peers=True)
+    assert len(set(result.stand_ins)) == 3
+    assert not set(result.stand_ins) & {"Odin", "Loki", "Thor", "Krishna", "Rama"}
+    assert invent([("NAME", "Thor")], document="Thor.", seed=3, peers=True).stand_ins == \
+        invent([("NAME", "Thor")], document="Thor.", seed=3, peers=True).stand_ins
+
+
+def test_a_group_the_essay_names_in_full_falls_back_to_the_given_pool():
+    document = " ".join(name.capitalize() for name in
+                        [*(n.lower() for n in PEER_POOLS["norse-deity-m"]), "thor"])
+    stand_in = invent([("NAME", "Thor")], document=document, peers=True).stand_ins[0]
+    assert stand_in in GIVEN_POOL
+
+
+def test_a_name_with_no_group_keeps_the_ordinary_pool():
+    assert "maria" not in PEER_GROUP
+    assert invent([("NAME", "Maria")], document="Maria.").stand_ins[0] in GIVEN_POOL
+
+
+def test_a_peer_stand_in_restores_to_the_original():
+    result = invent([("NAME", "Thor")], document="Thor raised the hammer.", seed=4, peers=True)
+    text = f"{result.stand_ins[0]} raised the hammer."
+    assert restore_adlib(text, {result.stand_ins[0]: "Thor"}, dict(result.tokens)) \
+        == "Thor raised the hammer."
+
+
+def test_peers_are_off_by_default_and_a_god_draws_from_the_given_pool():
+    for seed in range(20):
+        assert invent([("NAME", "Thor")], document="Thor walked.",
+                      seed=seed).stand_ins[0] in GIVEN_POOL

@@ -166,6 +166,23 @@ INVENT_CASES: dict[str, tuple[list[tuple[str, str]], str, int | str, str, list[s
     "scramble": ([(k, o) for k, o in (("DRIVER_LICENSE", "D123-4567-89"),
                                       ("PASSPORT", "X12345678"), ("OTHER", "Abc-9z"),
                                       ("STUDENT_ID", "S-000042"))], "doc", 0, "none", []),
+    # A masked god, hero or character draws a stand-in of its own kind and sex
+    # from pools/peers.txt: a Norse god for a Norse god, never a classmate's name.
+    "peer:norse_god": (_names(["Thor"]), "Thor raised the hammer.", 0, "none", []),
+    "peer:same_kind_distinct": (
+        _names(["Krishna", "Rama", "Thor"]), "Krishna, Rama and Thor.", 3, "none", []),
+    # Words the essay already uses are never handed out, peers included.
+    "peer:collision_with_a_named_peer": (
+        _names(["Thor"]), "Odin, Loki, Freyr and Thor fought. Baldur watched.", 5, "none", []),
+    # Every stand-in of the group named in the essay: the ordinary given pool answers.
+    "peer:small_group_fallback": (
+        _names(["Thor"]),
+        "Baldur, Freyr, Heimdall, Loki, Njord, Odin, Thor and Tyr feasted.", 0, "none", []),
+    # A token the pool never hands out (Rama) still draws from its own group.
+    "peer:not_handed_out_still_draws": (
+        _names(["Rama"]), "Rama walked.", 2, "none", []),
+    # Names with no peer group keep the ordinary roles; a full name is not a peer.
+    "peer:with_a_surname": (_names(["Thor Maria", "Thor"]), "Thor Maria and Thor.", 1, "none", []),
     "exhaustion": ([("NAME", f"Q{i}x Zz{i}") for i in range(2000)], "", 0, "none", []),
 }
 
@@ -234,6 +251,10 @@ def _invent_case(case_id: str, spans: list[tuple[str, str]], document: str,
         "case_id": case_id, "spans": [list(s) for s in spans], "document": document,
         "seed": seed, "oracles": oracles, "identity": identity,
     }
+    # Peer stand-ins are opt-in: only the peer frames say so.
+    if case_id.startswith("peer:"):
+        case["peers"] = True
+        kwargs["peers"] = True
     try:
         result = invent(spans, document=document, seed=seed, identity=identity, **kwargs)
     except AdlibPoolExhausted:

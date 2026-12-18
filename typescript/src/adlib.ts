@@ -128,7 +128,7 @@ function letters(s: string): string[] {
 // ---------------------------------------------------------------------------
 
 /** The pool names, as files `pools/<name>.txt`. */
-export const POOL_NAMES = ["given", "org", "place", "school", "street", "surname"] as const;
+export const POOL_NAMES = ["given", "org", "peers", "place", "school", "street", "surname"] as const;
 
 /** Where `pools/<name>.txt` is read from: the vendored copy, else the checkout's. */
 export function poolPath(name: string): string {
@@ -166,6 +166,32 @@ export function loadPool(name: string): readonly string[] {
 
 const GIVEN = "given";
 const SURNAME = "surname";
+const PEER = "peer";
+
+let peerTables: { groups: Map<string, string>; standIns: Map<string, string[]> } | undefined;
+
+/**
+ * Gods, heroes, characters and one-name authors draw from their own kind and sex.
+ * `pools/peers.txt` is `token TAB group TAB 1|0`; the flag says whether the token may
+ * itself be handed out.
+ */
+export function loadPeers(): { groups: Map<string, string>; standIns: Map<string, string[]> } {
+  if (peerTables === undefined) {
+    const groups = new Map<string, string>();
+    const standIns = new Map<string, string[]>();
+    for (const line of loadPool("peers")) {
+      const [token, group, usable] = line.split("\t") as [string, string, string];
+      groups.set(token, group);
+      if (usable === "1") {
+        const list = standIns.get(group) ?? [];
+        list.push(token.charAt(0).toUpperCase() + token.slice(1));
+        standIns.set(group, list);
+      }
+    }
+    peerTables = { groups, standIns };
+  }
+  return peerTables;
+}
 
 // ---------------------------------------------------------------------------
 // Constants (the README's tables)
@@ -628,6 +654,7 @@ class Engine {
   constructor(
     document: string, seed: Seed, stopWords: ReadonlySet<string>, identity: Iterable<string>,
     readonly givenName: Oracle | undefined, readonly notable: Oracle | undefined,
+    readonly peers = false,
   ) {
     this.seed = String(seed);
     this.digest = createHash("sha256").update(document, "utf8").digest("hex");
@@ -668,18 +695,27 @@ class Engine {
       const assigned = new Map<string, string>();
       for (const key of order) {
         const r = role.get(key) as string;
-        const pool = pools[r] as readonly string[];
-        const start = draw(this.seed, this.digest, r, key, bumps.get(key) ?? 0, 0, pool.length);
+        const peers = loadPeers();
+        // An essay naming every peer falls back to the ordinary pool.
+        const attempts: [string, readonly string[]][] = [
+          [PEER, this.peers ? peers.standIns.get(peers.groups.get(key) ?? "") ?? [] : []],
+          [r, pools[r] as readonly string[]],
+        ];
         let found = false;
-        for (let step = 0; step < pool.length; step++) {
-          const candidate = pool[(start + step) % pool.length] as string;
-          const folded = fold(candidate);
-          if (!this.taken.has(folded) && !used.has(folded)) {
-            assigned.set(key, candidate);
-            used.add(folded);
-            found = true;
-            break;
+        for (const [purpose, pool] of attempts) {
+          if (pool.length === 0) continue;
+          const start = draw(this.seed, this.digest, purpose, key, bumps.get(key) ?? 0, 0, pool.length);
+          for (let step = 0; step < pool.length; step++) {
+            const candidate = pool[(start + step) % pool.length] as string;
+            const folded = fold(candidate);
+            if (!this.taken.has(folded) && !used.has(folded)) {
+              assigned.set(key, candidate);
+              used.add(folded);
+              found = true;
+              break;
+            }
           }
+          if (found) break;
         }
         if (!found) throw new AdlibPoolExhausted(`no unused ${r} stand-in left for this document`);
       }
@@ -1040,6 +1076,8 @@ export interface InventOptions {
   readonly notable?: Oracle;
   /** The writer's own strings; no invented token may be one of their words. */
   readonly identity?: Iterable<string>;
+  /** Opt in to a peer stand-in for a literary-tier masked name. Default false. */
+  readonly peers?: boolean;
 }
 
 export interface Invented {
@@ -1051,8 +1089,8 @@ export interface Invented {
 
 /** A stand-in for every `[kind, original]` span of one document. */
 export function invent(spans: readonly (readonly [string, string])[], options: InventOptions): Invented {
-  const { document, seed = 0, stopWords = new Set<string>(), givenName, notable, identity = [] } = options;
-  const engine = new Engine(document, seed, stopWords, identity, givenName, notable);
+  const { document, seed = 0, stopWords = new Set<string>(), givenName, notable, identity = [], peers = false } = options;
+  const engine = new Engine(document, seed, stopWords, identity, givenName, notable, peers);
   const kinds = spans.map(([kind, original]) => effectiveKind(kind, original));
   const names = engine.inventNames(spans.filter((_, i) => kinds[i] === NAME).map(([, o]) => o));
 
@@ -1215,6 +1253,8 @@ export interface RenderAdlibOptions {
   readonly seed?: Seed;
   /** The writer's own strings (first, last, school, extra names); off-limits. */
   readonly identity?: readonly string[];
+  /** Opt in to peer stand-ins for literary-tier names. Default false. */
+  readonly peers?: boolean;
 }
 
 let stopWordCache: ReadonlySet<string> | null = null;
@@ -1241,7 +1281,7 @@ export function stopWords(): ReadonlySet<string> {
 export function renderAdlib(
   result: RedactionResult, original: string, options: RenderAdlibOptions = {},
 ): RedactionResult {
-  const { seed = 0, identity = [] } = options;
+  const { seed = 0, identity = [], peers = false } = options;
   const spans = deriveSpans(result.text, result.restoreMap);
   if (spans.length === 0) {
     if (new RegExp(PLACEHOLDER.source, "u").test(result.text)) {
@@ -1268,6 +1308,7 @@ export function renderAdlib(
   const invented = invent(kinded, {
     document: original, seed, stopWords: stopWords(),
     givenName: isCommonGivenName, notable: isNotable, identity: identity.filter((v) => v),
+    peers,
   });
   const out: string[] = [];
   let length = 0;

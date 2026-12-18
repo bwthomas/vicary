@@ -23,6 +23,7 @@ import {
   draw,
   invent,
   inventNames,
+  loadPeers,
   loadPool,
   renderAdlib,
   restoreAdlib,
@@ -525,4 +526,58 @@ test("the invent oracles are optional", () => {
   const out = invent([["NAME", "Maria Lopez"]], { document: "x" });
   assert.equal(out.standIns.length, 1);
   assert.equal(out.tokens.size, 2);
+});
+
+// -- peer stand-ins: a masked god, hero or character draws its own kind --------
+
+const peerStandIn = (name: string, document: string, seed: number): string =>
+  invent([["NAME", name]], { document, seed, peers: true }).standIns[0] as string;
+
+test("peers are off by default and a god draws from the given pool", () => {
+  for (let seed = 0; seed < 20; seed++) {
+    const out = invent([["NAME", "Thor"]], { document: "Thor walked.", seed }).standIns[0] as string;
+    assert.ok(loadPool("given").includes(out));
+  }
+});
+
+test("the peers file is well formed", () => {
+  const { groups, standIns } = loadPeers();
+  assert.ok(groups.size > 0);
+  for (const group of groups.values()) assert.match(group, /-[mf]$/);
+  for (const [group, names] of standIns) {
+    assert.ok(names.length >= 4, group);
+    for (const n of names) assert.match(n, /^[A-Z][a-z]+$/);
+  }
+});
+
+test("a god draws from its own pantheon and sex", () => {
+  const { groups, standIns } = loadPeers();
+  const expected: [string, string][] = [["Thor", "norse-deity-m"], ["Krishna", "hindu-deity-m"], ["Rama", "hindu-deity-m"]];
+  for (const [name, group] of expected) {
+    assert.equal(groups.get(name.toLowerCase()), group);
+    for (let seed = 0; seed < 20; seed++) {
+      const standIn = peerStandIn(name, `${name} walked.`, seed);
+      assert.ok((standIns.get(group) as string[]).includes(standIn));
+      assert.notEqual(standIn, name);
+    }
+  }
+});
+
+test("the peer draw is injective and never names a word the essay uses", () => {
+  const out = invent(
+    [["NAME", "Krishna"], ["NAME", "Rama"], ["NAME", "Thor"]],
+    { document: "Krishna, Rama and Thor met Odin and Loki.", seed: 3, peers: true },
+  );
+  assert.equal(new Set(out.standIns).size, 3);
+  for (const word of ["Odin", "Loki", "Thor", "Krishna", "Rama"]) assert.ok(!out.standIns.includes(word));
+});
+
+test("a group the essay names in full falls back to the given pool", () => {
+  const document = [...(loadPeers().standIns.get("norse-deity-m") as string[]), "Thor"].join(" ");
+  assert.ok(loadPool("given").includes(peerStandIn("Thor", document, 0)));
+});
+
+test("a name with no group keeps the ordinary pool", () => {
+  assert.ok(!loadPeers().groups.has("maria"));
+  assert.ok(loadPool("given").includes(peerStandIn("Maria", "Maria.", 0)));
 });

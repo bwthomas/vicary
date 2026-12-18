@@ -311,6 +311,10 @@ def worktree(root: Path, ref: str, dest: Path) -> None:
     if target.exists():
         shutil.rmtree(target)
     shutil.copytree(root / "conformance", target)
+    # The adlib pools are inputs too, pinned by the conformance file just copied: a
+    # pool added since the previous release must be there for its asset sync to verify.
+    pools = Path("python") / "src" / "vicary" / "pools"
+    shutil.copytree(root / pools, dest / pools, dirs_exist_ok=True)
 
     version = (dest / "VERSION").read_text().strip() if (dest / "VERSION").exists() else "0"
     readable, gating = _asset_is_readable_by(root, version)

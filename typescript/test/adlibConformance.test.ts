@@ -39,6 +39,7 @@ interface InventCase {
   document: string;
   identity: string[];
   oracles: "production" | "none";
+  peers?: boolean;
   seed: number | string;
   spans: [string, string][] | { generator: string };
   stand_ins?: string[];
@@ -149,6 +150,7 @@ for (const c of spec.invent) {
     document: c.document,
     seed: c.seed,
     identity: c.identity,
+    peers: c.peers === true,
     ...(production ? { stopWords: stopWords(), givenName: isCommonGivenName, notable: isNotable } : {}),
   });
   if (c.raises) {

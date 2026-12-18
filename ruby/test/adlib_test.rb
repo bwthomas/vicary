@@ -69,4 +69,59 @@ class AdlibTest < Minitest::Test
     Vicary::Adlib.given_pool.each { |g| assert Vicary::Gazetteer.common_given_name?(g), g }
     Vicary::Adlib.surname_pool.each { |s| refute Vicary::Gazetteer.common_given_name?(s), s }
   end
+
+  # -- peer stand-ins: a masked god, hero or character draws its own kind ---------
+
+  def peers = Vicary::Adlib.peer_tables
+
+  def peer_stand_in(name, document, seed, peers: true)
+    Vicary::Adlib.invent([["NAME", name]], document: document, seed: seed, peers: peers).stand_ins[0]
+  end
+
+  def test_the_peers_file_is_well_formed
+    groups, stand_ins = peers
+    refute_empty groups
+    groups.each_value { |g| assert_match(/-[mf]\z/, g) }
+    stand_ins.each do |group, names|
+      assert_operator names.length, :>=, 4, group
+      names.each { |n| assert_match(/\A[A-Z][a-z]+\z/, n) }
+    end
+  end
+
+  def test_a_god_draws_from_its_own_pantheon_and_sex
+    groups, stand_ins = peers
+    { "Thor" => "norse-deity-m", "Krishna" => "hindu-deity-m", "Rama" => "hindu-deity-m" }.each do |name, group|
+      assert_equal group, groups.fetch(name.downcase)
+      20.times do |seed|
+        stand_in = peer_stand_in(name, "#{name} walked.", seed)
+        assert_includes stand_ins.fetch(group), stand_in
+        refute_equal name, stand_in
+      end
+    end
+  end
+
+  def test_the_peer_draw_is_injective_and_never_names_a_word_the_essay_uses
+    result = Vicary::Adlib.invent(%w[Krishna Rama Thor].map { |n| ["NAME", n] },
+                                  document: "Krishna, Rama and Thor met Odin and Loki.", seed: 3, peers: true)
+    assert_equal 3, result.stand_ins.uniq.length
+    assert_empty result.stand_ins & %w[Odin Loki Thor Krishna Rama]
+  end
+
+  def test_peers_are_off_by_default_and_a_god_draws_from_the_given_pool
+    20.times do |seed|
+      stand_in = Vicary::Adlib.invent([["NAME", "Thor"]], document: "Thor walked.", seed: seed).stand_ins[0]
+      assert_includes Vicary::Adlib.given_pool, stand_in
+    end
+  end
+
+  def test_a_group_the_essay_names_in_full_falls_back_to_the_given_pool
+    _, stand_ins = peers
+    document = (stand_ins.fetch("norse-deity-m") + ["Thor"]).join(" ")
+    assert_includes Vicary::Adlib.given_pool, peer_stand_in("Thor", document, 0)
+  end
+
+  def test_a_name_with_no_group_keeps_the_ordinary_pool
+    refute peers[0].key?("maria")
+    assert_includes Vicary::Adlib.given_pool, peer_stand_in("Maria", "Maria.", 0)
+  end
 end

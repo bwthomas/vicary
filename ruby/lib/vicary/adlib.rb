@@ -146,7 +146,7 @@ module Vicary
     MAX_BUMPS = 256
     PLUG_KINDS = Set.new(%w[US_SOCIAL_SECURITY_NUMBER ZIP_CODE IP_ADDRESS
                             CREDIT_DEBIT_CARD_NUMBER PHONE]).freeze
-    POOL_NAMES = %w[given org place school street surname].freeze
+    POOL_NAMES = %w[given org peers place school street surname].freeze
 
     # One chunk of a name span: kind is "sep" | "title" | "name" | "raw".
     Part = Struct.new(:kind, :text, :key, :lead, :tail, :chunk, :plural) do
@@ -225,6 +225,22 @@ module Vicary
 
       def given_pool = load_pool("given")
       def surname_pool = load_pool("surname")
+
+      # Gods, heroes, characters and one-name authors draw from their own kind and sex.
+      # `pools/peers.txt` is `token TAB group TAB 1|0`; the flag says whether the token
+      # may itself be handed out. Returns [token -> group, group -> stand-ins in file order].
+      def peer_tables
+        @peer_tables ||= begin
+          groups = {}
+          stand_ins = {}
+          load_pool("peers").each do |line|
+            token, group, usable = line.split("\t")
+            groups[token] = group
+            (stand_ins[group] ||= []) << token.capitalize if usable == "1"
+          end
+          [groups.freeze, stand_ins.each_value(&:freeze).freeze]
+        end
+      end
 
       # -- the draw ----------------------------------------------------------------
 
@@ -443,9 +459,10 @@ module Vicary
 
       # A stand-in for every `[kind, original]` span of one document.
       def invent(spans, document:, seed: 0, stop_words: Set.new, given_name: nil, notable: nil,
-                 identity: [])
+                 identity: [], peers: false)
         engine = Engine.new(document: document, seed: seed, stop_words: stop_words,
-                            identity: identity, given_name: given_name, notable: notable)
+                            identity: identity, given_name: given_name, notable: notable,
+                            peers: peers)
         engine.invent_all(spans)
       end
 
@@ -481,8 +498,9 @@ module Vicary
       attr_accessor :dob_offset
       attr_reader :tokens
 
-      def initialize(document:, seed:, stop_words:, identity:, given_name:, notable:)
+      def initialize(document:, seed:, stop_words:, identity:, given_name:, notable:, peers: false)
         @seed = seed.to_s
+        @peers = peers
         @digest = Digest::SHA256.hexdigest(document.encode("UTF-8"))
         a = Adlib
         identity_words = identity.flat_map { |v| (v || "").scan(LETTERS).map { |w| a.fold(w) } }
@@ -524,16 +542,28 @@ module Vicary
           used = Set.new
           assigned = {}
           order.each do |key|
-            pool = pools[roles[key]]
-            start = Adlib.draw(@seed, @digest, roles[key], key, bumps.fetch(key, 0), 0, pool.length)
-            hit = (0...pool.length).find do |step|
-              folded = a.fold(pool[(start + step) % pool.length])
-              !@taken.include?(folded) && !used.include?(folded)
+            groups, stand_ins = a.peer_tables
+            # An essay naming every peer falls back to the ordinary pool.
+            attempts = [["peer", @peers ? stand_ins.fetch(groups.fetch(key, ""), []) : []],
+                        [roles[key], pools[roles[key]]]]
+            hit = nil
+            attempts.each do |purpose, pool|
+              next if pool.empty?
+
+              start = Adlib.draw(@seed, @digest, purpose, key, bumps.fetch(key, 0), 0, pool.length)
+              step = (0...pool.length).find do |i|
+                folded = a.fold(pool[(start + i) % pool.length])
+                !@taken.include?(folded) && !used.include?(folded)
+              end
+              unless step.nil?
+                hit = pool[(start + step) % pool.length]
+                break
+              end
             end
             raise AdlibPoolExhausted, "no unused #{roles[key]} stand-in left for this document" if hit.nil?
 
-            assigned[key] = pool[(start + hit) % pool.length]
-            used << a.fold(assigned[key])
+            assigned[key] = hit
+            used << a.fold(hit)
           end
           assigned
         end
@@ -990,7 +1020,7 @@ module Vicary
     # Rewrite a numbered placeholder result with invented values (see {Adlib}).
     # `original` is the text `masked` was redacted from. Raises ArgumentError when
     # `masked` carries placeholders `restore_map` cannot place.
-    def render_adlib(masked, restore_map, original, seed: 0, identity: nil)
+    def render_adlib(masked, restore_map, original, seed: 0, identity: nil, peers: false)
       spans = Spans.derive(masked, restore_map)
       if spans.empty?
         raise ArgumentError, "adlib needs a numbered restore map to render over" if masked.match?(Spans::PLACEHOLDER)
@@ -1019,7 +1049,8 @@ module Vicary
       invented = Adlib.invent(
         kinded, document: original, seed: seed, stop_words: Lists.stop_words,
                 given_name: ->(t) { Gazetteer.common_given_name?(t) },
-                notable: ->(n) { Gazetteer.notable?(n) }, identity: identity_values
+                notable: ->(n) { Gazetteer.notable?(n) }, identity: identity_values,
+                peers: peers
       )
       out = +""
       rendered = []
