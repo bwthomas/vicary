@@ -4598,12 +4598,6 @@
           "NAME"
         ],
         [
-          76,
-          80,
-          "Like",
-          "NAME"
-        ],
-        [
           102,
           109,
           "Arabian",
@@ -4762,9 +4756,9 @@
       ],
       "phonetic_one_spelling": [
         [
-          32,
-          40,
-          "with mai",
+          37,
+          47,
+          "mai nguyen",
           "NAME"
         ],
         [
@@ -5142,12 +5136,6 @@
           67,
           73,
           "Breeds",
-          "NAME"
-        ],
-        [
-          76,
-          80,
-          "Like",
           "NAME"
         ],
         [
@@ -12705,8 +12693,8 @@
     "marks_proper_nouns_min": 2,
     "phonetic_register_min": 2,
     "relation_window": 90,
-    "stop_words": 806,
-    "stop_words_never_capitalised": 511,
+    "stop_words": 845,
+    "stop_words_never_capitalised": 550,
     "stop_words_sometimes_capitalised": 295,
     "title_max_tokens": 8
   },

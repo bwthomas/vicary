@@ -90,9 +90,9 @@ function plain(spans: Span[]): [number, number][] {
 // The stoplist, and what a stop word is
 // ---------------------------------------------------------------------------
 
-test("the stoplist is the shipped 806 words, not a transliteration", () => {
+test("the stoplist is the shipped 845 words, not a transliteration", () => {
   // Both halves, unioned. See `lexicon.test.ts` for the partition itself.
-  assert.equal(STOP_WORDS.size, 806);
+  assert.equal(STOP_WORDS.size, 845);
 });
 
 test("a clitic is stripped before the stoplist is consulted", () => {

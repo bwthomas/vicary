@@ -5,8 +5,8 @@
       "corpus_gates": {
         "asap_rewrites_per_essay": 0.0,
         "essays": 23,
-        "over_fire_spans_per_essay": 0.7391304347826086,
-        "over_fire_spans_total": 17,
+        "over_fire_spans_per_essay": 0.6086956521739131,
+        "over_fire_spans_total": 14,
         "recall_all_passed": 55,
         "recall_all_pct": 100.0,
         "recall_all_total": 55,

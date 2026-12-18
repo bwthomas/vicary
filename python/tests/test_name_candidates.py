@@ -1030,11 +1030,12 @@ def test_a_heading_capital_is_not_a_name() -> None:
 
     "Breeds I Like" is a literal heading in the Education Northwest horses paper,
     and "Like" reads as a deliberate mid-sentence capital to every earlier rule.
+    "like" is a stop word since BT-1697, so "Ride" carries the heading rule's witness.
     """
     assert "Like" in _mask_lowercase(HEADING_DOC)
-    assert "Like" not in _mask_lowercase(
-        HEADING_DOC, headings_are_orthographic=False
-    )
+    doc = HEADING_DOC.replace("Breeds I Like", "Breeds I Ride")
+    assert "Ride" in _mask_lowercase(doc)
+    assert "Ride" not in _mask_lowercase(doc, headings_are_orthographic=False)
 
 
 def test_a_multi_token_heading_is_not_a_shape() -> None:
@@ -1706,7 +1707,7 @@ def test_the_two_lexicons_partition_the_stoplist() -> None:
 
     assert not (_NEVER_CAPITALISED & _SOMETIMES_CAPITALISED)
     assert _NEVER_CAPITALISED | _SOMETIMES_CAPITALISED == _STOP_WORDS
-    assert len(_STOP_WORDS) == 806
+    assert len(_STOP_WORDS) == 845
     # Spot-checks on the line itself, at the three shapes it has to get right.
     for orthographic in ("july", "friday", "mrs", "americans", "school", "dad"):
         assert orthographic in _SOMETIMES_CAPITALISED

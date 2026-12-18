@@ -23,11 +23,11 @@
       }
     },
     "stop_words_never_capitalised.txt": {
-      "bytes": 8108,
-      "entries": 511,
+      "bytes": 8396,
+      "entries": 550,
       "format": 1,
       "min_package_version": "0.2.10",
-      "sha256": "809e92aa74f001533be8bd33bfe119f5edab4bef2fbde687140f16c998c1039f"
+      "sha256": "a084956b6986ce26654d8a11cfd33854cdb64ee85acb7e58c3055aae1d24dee0"
     },
     "stop_words_sometimes_capitalised.txt": {
       "bytes": 6351,
