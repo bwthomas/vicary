@@ -312,6 +312,49 @@ def test_env_path_relative_follows_the_cwd_and_a_symlink_reads_beside_the_link(
     assert lists.resolve().key == azure
 
 
+def test_the_env_memo_skips_an_unchanged_stamp_and_sees_an_edited_list_file_it_names(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    file = tmp_path / "lists.json"
+    (tmp_path / "works.txt").write_text("Crimson Zorblax\n", encoding="utf-8")
+    file.write_text(json.dumps({"works": "works.txt"}), encoding="utf-8")
+    os.utime(file, (1_700_000_000, 1_700_000_000))
+    monkeypatch.setenv(config.LISTS_ENV_VAR, str(file))
+    first = lists.resolve()
+    # Same size and mtime: the memo answers without reading, so the missing file is never opened.
+    file.write_text(json.dumps({"works": "works.zzz"}), encoding="utf-8")
+    os.utime(file, (1_700_000_000, 1_700_000_000))
+    assert lists.resolve() is first
+    file.write_text(json.dumps({"works": "works.txt"}), encoding="utf-8")
+    os.utime(file, (1_700_000_000, 1_700_000_000))
+    (tmp_path / "works.txt").write_text("Crimson Zorblax\nZorblax Prime Two\n", encoding="utf-8")
+    assert lists.resolve() is not first
+    assert _inbound("I loved Zorblax Prime Two.") == "I loved Zorblax Prime Two."
+
+
+def test_an_edit_that_lands_while_the_env_file_is_being_read_is_seen_on_the_next_call(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    file = tmp_path / "lists.json"
+    file.write_text(json.dumps({"works": ["Crimson Zorblax"]}), encoding="utf-8")
+    os.utime(file, (1_700_000_000, 1_700_000_000))
+    monkeypatch.setenv(config.LISTS_ENV_VAR, str(file))
+    decode = lists._decode
+    pending = [True]
+
+    def rewrite_after_reading(raw: bytes) -> str:
+        # The file is rewritten just after its old content is read, before resolve returns.
+        if pending[0]:
+            pending[0] = False
+            file.write_text(json.dumps({"works": ["Zorblax Prime Two"]}), encoding="utf-8")
+            os.utime(file, (1_700_000_100, 1_700_000_100))
+        return decode(raw)
+
+    monkeypatch.setattr(lists, "_decode", rewrite_after_reading)
+    first = lists.resolve()
+    assert not pending[0]
+    assert lists.resolve() is not first
+    assert lists.resolve().key == lists.resolve({"works": ["Zorblax Prime Two"]}).key
+
+
 def test_guard_bedrock_and_stub_refuse_swapped_lists() -> None:
     with pytest.raises(ValueError, match="guard-native"):
         Redactor(simulate=True, lists={"works": ["Crimson Zorblax"]})
