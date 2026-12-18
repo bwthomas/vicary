@@ -74,6 +74,8 @@ _EMAIL = re.compile(
 #: 0000 serial) so dates and score ranges don't trip it.
 _SSN = re.compile(
     r"\b(?!000|666|9\d{2})\d{3}[-\s](?!00)\d{2}[-\s](?!0000)\d{4}\b"
+    # Bare nine digits too: 0 of 15,593 Persuade 2.0 essays hold one, so it costs no prose.
+    r"|(?<![\w$.,/-])(?!000|666|9\d{2})\d{3}(?!00)\d{2}(?!0000)\d{4}(?![\w-]|[.,/]\d)"
 )
 
 #: Candidate payment-card runs, 13–19 digits with optional space/hyphen
@@ -90,6 +92,7 @@ _PHONE = re.compile(
     (?:
         \(\d{3}\)[-.\s]*\d{3}[-.\s]?\d{4}   # (555) 555-5555
       | \d{3}[-.\s]\d{3}[-.\s]\d{4}         # 555-555-5555 / 555.555.5555
+      | (?<![$.,/])[2-9]\d{2}[2-9]\d{6}(?![.,/]\d)  # bare NANP; 0 in 15,593 Persuade essays
     )
     (?:\s*(?:x|ext\.?|extension)\s*\d{1,6})?
     (?![\w-])
@@ -120,7 +123,15 @@ _ADDRESS = re.compile(
 )
 
 #: US ZIP, with the optional +4. Bounded so it can't eat a 5-digit year range.
-_ZIP = re.compile(r"\b\d{5}(?:-\d{4})?\b(?=\s*$|\s*[,.]|\s+[A-Z]{2}\b)")
+_USPS_STATES = (
+    "AL|AK|AZ|AR|CA|CO|CT|DE|DC|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV"
+    "|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|PR|GU|VI|AS|MP"
+)
+_ZIP = re.compile(
+    r"\b\d{5}(?:-\d{4})?\b(?=\s*$|\s*[,.]|\s+[A-Z]{2}\b)"
+    # After a USPS state code the ZIP is a ZIP whatever follows ("ID 83702 please").
+    rf"|(?<=\b(?:{_USPS_STATES})\s)\d{{5}}(?:-\d{{4}})?\b"
+)
 
 #: Explicit age statements. Bare numbers are not ages; the phrasing is.
 _AGE = re.compile(
@@ -170,9 +181,18 @@ _USERNAME = re.compile(
 )
 
 #: Date of birth, explicitly labelled.
+_MONTH = r"(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?"
+#: The date that follows a DOB cue: numeric, "June 25, 2012" or "25 June 2012".
+_DOB_DATE = (
+    r"(?:\d{1,2}[/-]\d{1,2}[/-]\d{2,4}"
+    rf"|{_MONTH}\s+\d{{1,2}}(?:st|nd|rd|th)?(?:,?\s+\d{{4}})?"
+    rf"|\d{{1,2}}(?:st|nd|rd|th)?\s+(?:of\s+)?{_MONTH}(?:,?\s+\d{{4}})?)"
+)
+#: Date of birth after a cue; the cue is masked with the date, as before.
 _DOB = re.compile(
-    r"\b(?:date\s+of\s+birth|d\.?o\.?b\.?|born\s+on)\s*:?\s*"
-    r"\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\b",
+    r"\b(?:date\s+of\s+birth|d\.?o\.?b\.?|born(?:\s+on)?|birthday\s+(?:is|was)(?:\s+on)?)"
+    r"\s*:?\s*"
+    rf"{_DOB_DATE}\b",
     re.IGNORECASE,
 )
 

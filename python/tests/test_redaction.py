@@ -571,14 +571,42 @@ def test_the_librarys_own_deploy_var_beats_the_host_convention(
     assert redaction_mode() == MODE_GUARD_NATIVE
 
 
-def test_an_inscrutable_flag_is_still_off_even_in_production(
-    monkeypatch: pytest.MonkeyPatch,
+def test_an_inscrutable_flag_falls_back_to_guard_native_in_production(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    from vicary.redaction import MODE_OFF, redaction_mode
+    # A typo must not switch redaction off where student text flows; guard-native is $0.
+    from vicary.redaction import MODE_GUARD_NATIVE, redaction_mode
 
     monkeypatch.setenv("ENVIRONMENT", "production")
     monkeypatch.setenv(REDACTION_ENV_VAR, "banana")
-    assert redaction_mode() == MODE_OFF
+    with caplog.at_level("WARNING", logger="vicary.redaction"):
+        assert redaction_mode() == MODE_GUARD_NATIVE
+    assert any(
+        r.levelname == "WARNING" and "banana" in r.getMessage() and "guard-native" in r.getMessage()
+        for r in caplog.records
+    )
+
+
+def test_an_inscrutable_kwarg_falls_back_to_guard_native_in_production(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from vicary.redaction import MODE_GUARD_NATIVE, redaction_mode
+
+    monkeypatch.setenv("ENVIRONMENT", "production")
+    assert redaction_mode("guard_native") == MODE_GUARD_NATIVE
+
+
+def test_an_inscrutable_flag_is_off_with_a_warning_outside_production(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    from vicary.redaction import MODE_OFF, redaction_mode
+
+    monkeypatch.delenv(DEPLOY_ENV_VAR, raising=False)
+    monkeypatch.setenv("ENVIRONMENT", "dev")
+    monkeypatch.setenv(REDACTION_ENV_VAR, "banana")
+    with caplog.at_level("WARNING", logger="vicary.redaction"):
+        assert redaction_mode() == MODE_OFF
+    assert any(r.levelname == "WARNING" and "banana" in r.getMessage() for r in caplog.records)
 
 
 # ---------------------------------------------------------------------------

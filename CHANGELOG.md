@@ -14,6 +14,21 @@ A host can now hand guard-native its own detector (an ONNX model, an LLM, a cust
 - Every refusal names the source. A result that is not an iterable of candidates raises a TypeError rather than failing deep inside the join.
 - In Python a source needs `guard-native` mode. With redaction off it is ignored, as adlib is, so a host can wire it unconditionally. A `Redactor` that is not local refuses one.
 
+### Bare-digit SSNs and phones, ZIPs after a state code, and dates of birth in prose
+
+These four shapes leaked on held-out text: identifiers vicary was never tuned on, injected into essays outside its corpus. All three ports now mask them:
+
+- A bare nine-digit SSN (`123456789`), within the issued ranges the separated form already enforces.
+- A bare ten-digit NANP phone (`5125550142`).
+- A ZIP after a USPS state code, whatever word follows (`Boise, ID 83702 please`).
+- A date of birth written out or cued by "birthday" (`born on June 25, 2012`, `born 4 July 2010`, `my birthday is 3/14/2011`).
+
+Over-fire, measured on all 15,593 Persuade 2.0 essays (ASAP masks its numbers, so it cannot show this): two essays change, and in both the newly masked span is a real ZIP (`OH 44512`, `FL 33196`). No other span is added or lost. The over-fire gate on persuade-20 is unchanged at 6.90 spans per essay. Four new `redaction_probes` hold the three ports to the same bytes.
+
+### A misspelled `VICARY_REDACTION` no longer turns redaction off in production
+
+Python only; the Ruby and TypeScript ports have no mode variable. An unrecognized value now logs a warning naming the value and the mode it falls back to: guard-native in production, `off` elsewhere as before. Unset, and every recognized spelling including an explicit `off`, resolve exactly as in 0.4.0. Guard-native runs in-process at $0, so the fallback never starts a billed cloud call.
+
 ## 0.4.0 — 2026-12-17
 
 ### Word lists: extend or replace any bundled list, per redactor

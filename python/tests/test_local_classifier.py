@@ -406,3 +406,28 @@ def test_widest_wins_whichever_starts_first_and_ties_go_left() -> None:
     assert spans(_widest_first([_span(0, 6), _span(4, 8), _span(12, 14)])) == [(12, 14), (0, 6)]
     # Equal widths: the leftmost wins.
     assert spans(_widest_first([_span(3, 7), _span(1, 5)])) == [(1, 5)]
+
+
+# Held-out gaps: bare-digit SSN/phone, a ZIP after a state code, DOBs in prose.
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("My SSN is 123456789 ok.", "My SSN is {US_SOCIAL_SECURITY_NUMBER_1} ok."),
+        ("Call 5125550142 tonight.", "Call {PHONE_1} tonight."),
+        ("Boise, ID 83702 please write.", "Boise, ID {ZIP_CODE_1} please write."),
+        ("I was born on June 25, 2012 in Ohio.", "I was {DATE_OF_BIRTH_1} in Ohio."),
+        ("My birthday is 3/14/2011 and", "My {DATE_OF_BIRTH_1} and"),
+        ("born 4 July 2010", "{DATE_OF_BIRTH_1}"),
+        # Negatives: none of these is PII, and the widened patterns must leave them.
+        ("We paid 40000 dollars.", "We paid 40000 dollars."),
+        ("Score 0123456789 here.", "Score 0123456789 here."),
+        ("It was 123456789.5 long.", "It was 123456789.5 long."),
+        ("I was born in May.", "I was born in May."),
+        ("The area is 9001234567 wide.", "The area is 9001234567 wide."),
+    ],
+)
+def test_held_out_gap_shapes_are_masked_and_lookalikes_are_not(text: str, expected: str) -> None:
+    from vicary import build_redactor_if_enabled
+
+    redactor = build_redactor_if_enabled("guard-native", render="placeholder")
+    assert redactor.redact_inbound(text).text == expected

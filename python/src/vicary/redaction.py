@@ -150,11 +150,10 @@ def redaction_mode(kwarg_value: bool | str | None = None) -> str:
       3. A production deployment environment → guard-native.
       4. Code default: **off**.
 
-    An unrecognized non-empty value resolves to ``off``. That is fail-*safe*
-    rather than fail-closed, and it is the deliberate choice: a typo'd flag makes
-    the host behave exactly as it did before redaction was wired in, whereas
-    guessing a mode from an inscrutable value could enable a billed cloud call
-    nobody asked for.
+    An unrecognized non-empty value logs a warning and falls back to
+    guard-native in production and to ``off`` elsewhere. A typo must not turn
+    redaction off where student text flows, and guard-native is in-process and
+    free, so the fallback never starts a billed cloud call nobody asked for.
     """
     if kwarg_value is not None:
         if isinstance(kwarg_value, bool):
@@ -173,9 +172,14 @@ def redaction_mode(kwarg_value: bool | str | None = None) -> str:
         # `VICARY_REDACTION=0` in production means it, and a per-env default that
         # overrode an explicit setting would be undebuggable.
         return MODE_OFF
-    if raw == "" and deployment_is_production():
-        return MODE_GUARD_NATIVE
-    return MODE_OFF
+    if raw == "":
+        return MODE_GUARD_NATIVE if deployment_is_production() else MODE_OFF
+    # Unrecognized: fail closed in production (guard-native, $0), off elsewhere.
+    fallback = MODE_GUARD_NATIVE if deployment_is_production() else MODE_OFF
+    logger.warning(
+        "unrecognized %s value %r; falling back to %s", REDACTION_ENV_VAR, raw, fallback
+    )
+    return fallback
 
 
 # Deployment-environment resolution lives in :mod:`vicary.config` — including

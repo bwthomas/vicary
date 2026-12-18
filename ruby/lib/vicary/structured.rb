@@ -63,7 +63,11 @@ module Vicary
 
     # US SSN. Excludes the never-issued ranges (000/666/9xx area, 00 group, 0000
     # serial) so dates and score ranges don't trip it.
-    SSN = /\b(?!000|666|9\d{2})\d{3}[-\s](?!00)\d{2}[-\s](?!0000)\d{4}\b/
+    # Bare nine digits too: 0 of 15,593 Persuade 2.0 essays hold one, so it costs no prose.
+    SSN = Regexp.new(
+      '\b(?!000|666|9\d{2})\d{3}[-\s](?!00)\d{2}[-\s](?!0000)\d{4}\b' \
+      "|(?<![#{W}$.,/-])" '(?!000|666|9\d{2})\d{3}(?!00)\d{2}(?!0000)\d{4}' "(?![#{W}-]|[.,/]\\d)",
+    )
 
     # Candidate payment-card runs, 13–19 digits with optional space/hyphen
     # grouping. Luhn-checked below, because an un-checked pattern this loose eats
@@ -78,6 +82,7 @@ module Vicary
       '(?:' \
       '\(\d{3}\)[-.\s]*\d{3}[-.\s]?\d{4}' \
       '|\d{3}[-.\s]\d{3}[-.\s]\d{4}' \
+      '|(?<![$.,/])[2-9]\d{2}[2-9]\d{6}(?![.,/]\d)' \
       ')' \
       '(?:\s*(?:x|ext\.?|extension)\s*\d{1,6})?' \
       "(?![#{W}-])",
@@ -103,7 +108,14 @@ module Vicary
 
     # US ZIP, with the optional +4. Bounded so it can't eat a 5-digit year range.
     # `\Z` rather than `$` — see the dialect note above.
-    ZIP = /\b\d{5}(?:-\d{4})?\b(?=\s*\Z|\s*[,.]|\s+[A-Z]{2}\b)/
+    USPS_STATES =
+      'AL|AK|AZ|AR|CA|CO|CT|DE|DC|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV' \
+      '|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|PR|GU|VI|AS|MP'
+    # After a USPS state code the ZIP is a ZIP whatever follows ("ID 83702 please").
+    ZIP = Regexp.new(
+      '\b\d{5}(?:-\d{4})?\b(?=\s*\Z|\s*[,.]|\s+[A-Z]{2}\b)' \
+      "|(?<=\\b(?:#{USPS_STATES})\\s)" '\d{5}(?:-\d{4})?\b',
+    )
 
     # Explicit age statements. Bare numbers are not ages; the phrasing is.
     AGE = /\b(?:(?:I\s+am|I'm|aged?|age(?:d)?\s+of)\s+)(\d{1,2})\b(?=\s*(?:years?\s+old)?)|\b(\d{1,2})\s+years?\s+old\b/i
@@ -139,8 +151,18 @@ module Vicary
       "(?<![#{W}@.])@(?!(?:#{UPSTREAM_ANON_KINDS.join('|')})\\d*\\b)[A-Za-z0-9_]{3,30}\\b",
     )
 
-    # Date of birth, explicitly labelled.
-    DOB = %r{\b(?:date\s+of\s+birth|d\.?o\.?b\.?|born\s+on)\s*:?\s*\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\b}i
+    MONTH = '(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?'
+    # The date after a DOB cue: numeric, "June 25, 2012" or "25 June 2012".
+    DOB_DATE =
+      '(?:\d{1,2}[/-]\d{1,2}[/-]\d{2,4}' \
+      "|#{MONTH}" '\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s+\d{4})?' \
+      '|\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+)?' "#{MONTH}" '(?:,?\s+\d{4})?)'
+    # Date of birth after a cue; the cue is masked with the date, as before.
+    DOB = Regexp.new(
+      '\b(?:date\s+of\s+birth|d\.?o\.?b\.?|born(?:\s+on)?|birthday\s+(?:is|was)(?:\s+on)?)' \
+      '\s*:?\s*' "#{DOB_DATE}" '\b',
+      Regexp::IGNORECASE,
+    )
 
     # The two structured patterns that run BEFORE identity interpolation, because
     # their match text can legitimately *contain* the writer's own name:

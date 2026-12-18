@@ -63,7 +63,12 @@ const EMAIL = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2
  * US SSN. Excludes the never-issued ranges (000/666/9xx area, 00 group, 0000
  * serial) so dates and score ranges don't trip it.
  */
-const SSN = /\b(?!000|666|9\d{2})\d{3}[-\s](?!00)\d{2}[-\s](?!0000)\d{4}\b/g;
+const SSN = new RegExp(
+  `\\b(?!000|666|9\\d{2})\\d{3}[-\\s](?!00)\\d{2}[-\\s](?!0000)\\d{4}\\b` +
+    // Bare nine digits too: 0 of 15,593 Persuade 2.0 essays hold one, so it costs no prose.
+    `|(?<![${W}$.,/-])(?!000|666|9\\d{2})\\d{3}(?!00)\\d{2}(?!0000)\\d{4}(?![${W}-]|[.,/]\\d)`,
+  "gu",
+);
 
 /**
  * Candidate payment-card runs, 13–19 digits with optional space/hyphen grouping.
@@ -82,6 +87,7 @@ const PHONE = new RegExp(
     `(?:` +
     `\\(\\d{3}\\)[-.\\s]*\\d{3}[-.\\s]?\\d{4}` + // (555) 555-5555
     `|\\d{3}[-.\\s]\\d{3}[-.\\s]\\d{4}` + // 555-555-5555 / 555.555.5555
+    `|(?<![$.,/])[2-9]\\d{2}[2-9]\\d{6}(?![.,/]\\d)` + // bare NANP; 0 in 15,593 Persuade essays
     `)` +
     `(?:\\s*(?:x|ext\\.?|extension)\\s*\\d{1,6})?` +
     `(?![${W}-])`,
@@ -113,7 +119,15 @@ const ADDRESS = new RegExp(
 );
 
 /** US ZIP, with the optional +4. Bounded so it can't eat a 5-digit year range. */
-export const ZIP = /\b\d{5}(?:-\d{4})?\b(?=\s*$|\s*[,.]|\s+[A-Z]{2}\b)/g;
+const USPS_STATES =
+  "AL|AK|AZ|AR|CA|CO|CT|DE|DC|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV" +
+  "|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|PR|GU|VI|AS|MP";
+export const ZIP = new RegExp(
+  `\\b\\d{5}(?:-\\d{4})?\\b(?=\\s*$|\\s*[,.]|\\s+[A-Z]{2}\\b)` +
+    // After a USPS state code the ZIP is a ZIP whatever follows ("ID 83702 please").
+    `|(?<=\\b(?:${USPS_STATES})\\s)\\d{5}(?:-\\d{4})?\\b`,
+  "g",
+);
 
 /** Explicit age statements. Bare numbers are not ages; the phrasing is. */
 const AGE =
@@ -156,8 +170,18 @@ const USERNAME = new RegExp(
 );
 
 /** Date of birth, explicitly labelled. */
-const DOB =
-  /\b(?:date\s+of\s+birth|d\.?o\.?b\.?|born\s+on)\s*:?\s*\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\b/gi;
+const MONTH = "(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\\.?";
+/** The date after a DOB cue: numeric, "June 25, 2012" or "25 June 2012". */
+const DOB_DATE =
+  `(?:\\d{1,2}[/-]\\d{1,2}[/-]\\d{2,4}` +
+  `|${MONTH}\\s+\\d{1,2}(?:st|nd|rd|th)?(?:,?\\s+\\d{4})?` +
+  `|\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTH}(?:,?\\s+\\d{4})?)`;
+/** Date of birth after a cue; the cue is masked with the date, as before. */
+const DOB = new RegExp(
+  `\\b(?:date\\s+of\\s+birth|d\\.?o\\.?b\\.?|born(?:\\s+on)?|birthday\\s+(?:is|was)(?:\\s+on)?)` +
+    `\\s*:?\\s*${DOB_DATE}\\b`,
+  "gi",
+);
 
 /** Luhn checksum. Cuts the card pattern's false positives on long numbers. */
 export function luhnOk(digits: string): boolean {

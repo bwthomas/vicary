@@ -92,6 +92,26 @@
       "id": "mint-order-across-passes",
       "why": "D4 (0.4.0): one minter numbers every pass, structured in pass order left to right, then names right to left. Pins that collect-then-render kept every index where sequential masking put it.",
       "text": "Email maya.lopez@example.com or call 555-867-5309. Marguerite Delacroix-Whitfield and Maya Lopez met Terrence Okonkwo, and Terrence Okonkwo met Maya Lopez. Write to 12 Elm Street, Springfield, IL 62704. Marguerite is 14 years old."
+    },
+    {
+      "id": "bare-ssn",
+      "why": "A bare nine-digit SSN is masked; a leading zero run, a money amount and a decimal are not.",
+      "text": "My SSN is 123456789 ok. Score 0123456789 here. Price $123456789 total. It was 123456789.5 long."
+    },
+    {
+      "id": "bare-phone",
+      "why": "A bare ten-digit NANP number is a phone.",
+      "text": "Call 5125550142 tonight."
+    },
+    {
+      "id": "zip-after-state",
+      "why": "After a USPS state code a ZIP is a ZIP whatever word follows; 40000 dollars is not.",
+      "text": "Boise, ID 83702 please write. We paid 40000 dollars."
+    },
+    {
+      "id": "dob-in-prose",
+      "why": "Written-out and birthday-cued dates of birth; a bare month after born is not a DOB.",
+      "text": "I was born on June 25, 2012 in Ohio. My birthday is 3/14/2011 and I was born 4 July 2010. I was born in May."
     }
   ],
   "gazetteer_names": [
