@@ -716,6 +716,7 @@ module Vicary
       legends epic novel novels novella poem poems poet playwright author authors
       protagonist antagonist character characters narrator
     ]).freeze
+    LITERARY_WORD = /[A-Za-z][A-Za-z'’]*/
     # Everyday phrases that spell a cue word without being about literature.
     NOT_A_LITERARY_CUE = /
       (?<![A-Za-z])(?:
@@ -742,7 +743,7 @@ module Vicary
         @tier = tier
         @window = Candidates.check_literary_cue_window(window)
         @answers = {}
-        @mentions = Hash.new { |hash, key| hash[key] = [] }
+        @lowered = []
         @cues = []
       end
 
@@ -756,22 +757,32 @@ module Vicary
       def read
         # Blanked, not cut, so every offset still points into the writer's text.
         text = @text.gsub(NOT_A_LITERARY_CUE) { |phrase| " " * phrase.length }
+        # Whole-array passes, not one block doing everything per word: this runs on every essay with a bare literary name.
+        found = text.scan(LITERARY_WORD)
+        @lowered = found.map(&:downcase)
+        # "god" counts only in lower case, so "God" in a church narrative is no cue.
+        @cues = @lowered.each_index.select { |i| LITERARY_CUES.include?(@lowered[i]) || found[i] == "god" }
         words = []
-        text.scan(/[A-Za-z][A-Za-z'\u2019]*/) do |word|
-          @mentions[Sources.without_possessive(word.downcase)] << words.length
-          # "god" counts only in lower case, so "God" in a church narrative is no cue.
-          @cues << words.length if word == "god" || LITERARY_CUES.include?(word.downcase)
+        text.scan(LITERARY_WORD) do
           at = Regexp.last_match.begin(0)
-          words << [at, at + word.length]
+          words << [at, at + Regexp.last_match[0].length]
         end
         words
+      end
+
+      # Only these five spellings can lose a possessive and leave `key`.
+      def mentions(key)
+        spellings = [key, "#{key}'s", "#{key}\u2019s", "#{key}'", "#{key}\u2019"]
+        @lowered.each_index.select do |i|
+          spellings.include?(@lowered[i]) && Sources.without_possessive(@lowered[i]) == key
+        end
       end
 
       def decide(key)
         @words ||= read
         return true if @window.nil? && @cues.any?
 
-        @mentions.fetch(key, []).any? { |i| cue_near?(i) || inside_a_longer_name?(i) }
+        mentions(key).any? { |i| cue_near?(i) || inside_a_longer_name?(i) }
       end
 
       def cue_near?(index)

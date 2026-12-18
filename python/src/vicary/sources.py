@@ -329,7 +329,12 @@ def check_source_rule(rule: str) -> str:
 
 def without_possessive(word: str) -> str:
     """``Homer's``, ``Homer’s`` or ``Achilles'`` without the possessive; case is the caller's."""
-    return re.sub(r"['’]s?\Z", "", word)
+    # No regex: it runs on every word of the literary-evidence read, as in TypeScript.
+    if word.endswith(("'s", "’s")):
+        return word[:-2]
+    if word.endswith(("'", "’")):
+        return word[:-1]
+    return word
 
 
 class SourceAllowlist:

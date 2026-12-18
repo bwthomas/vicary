@@ -526,6 +526,9 @@ def load(path: Path | None = None, *, force: bool = False) -> Gazetteer:
         swapped = _lists.active()
         if swapped is not None:
             return swapped.gazetteer
+        # Names call this once per word: the memoized base is returned without another frame.
+        if _loaded is not None:
+            return _loaded
     return _load_base(path, force=force)
 
 

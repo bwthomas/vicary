@@ -285,9 +285,9 @@ def _compiled(key: tuple) -> ListSet | None:
     return found
 
 
-def active() -> ListSet | None:
-    """The list set in force for this call, or ``None`` for the bundled lists."""
-    return _ACTIVE.get()
+#: The list set in force for this call, or ``None`` for the bundled lists.
+#: The bare getter, since names read it once per word.
+active = _ACTIVE.get
 
 
 @contextmanager

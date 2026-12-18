@@ -254,8 +254,12 @@ module Vicary
     end
 
     # "Homer's", "Homer’s" or "Achilles'" without the possessive; case is the caller's.
+    # No regex: it runs on every word of the literary-evidence read, as in TypeScript.
     def self.without_possessive(word)
-      word.sub(/['’]s?\z/, "")
+      return word[0...-2] if word.end_with?("'s", "’s")
+      return word[0...-1] if word.end_with?("'", "’")
+
+      word
     end
 
     # The names one assignment's sources supply. Build it once and pass it as `:sources`

@@ -2532,7 +2532,7 @@ class LiteraryEvidence:
         self._window = check_literary_cue_window(window)
         self._answers: dict[str, bool] = {}
         self._words: list[tuple[int, int]] | None = None
-        self._mentions: dict[str, list[int]] = {}
+        self._lowered: list[str] = []
         self._cues: list[int] = []
 
     def vouches_for(self, name: str) -> bool:
@@ -2545,14 +2545,18 @@ class LiteraryEvidence:
     def _read(self) -> list[tuple[int, int]]:
         # Blanked, not cut, so every offset still points into the writer's text.
         text = _NOT_A_LITERARY_CUE.sub(lambda m: " " * len(m.group(0)), self._text)
-        words = []
-        for i, match in enumerate(_LITERARY_WORD.finditer(text)):
-            word = match.group(0)
-            words.append(match.span())
-            self._mentions.setdefault(without_possessive(word.lower()), []).append(i)
-            if word == "god" or word.lower() in _LITERARY_CUES:
-                self._cues.append(i)
-        return words
+        # Whole-list passes, not a loop per word: every essay with a bare literary name runs it.
+        found = _LITERARY_WORD.findall(text)
+        self._lowered = lowered = [word.lower() for word in found]
+        self._cues = [i for i, word in enumerate(lowered)
+                      if word in _LITERARY_CUES or found[i] == "god"]
+        return [match.span() for match in _LITERARY_WORD.finditer(text)]
+
+    def _mentions(self, key: str) -> list[int]:
+        # Only these five spellings can lose a possessive and leave `key`.
+        spellings = {key, key + "'s", key + "’s", key + "'", key + "’"}
+        return [i for i, word in enumerate(self._lowered)
+                if word in spellings and without_possessive(word) == key]
 
     def _decide(self, key: str) -> bool:
         if self._words is None:
@@ -2561,7 +2565,7 @@ class LiteraryEvidence:
             return True
         return any(
             self._cue_near(i) or self._inside_a_longer_name(i, self._words)
-            for i in self._mentions.get(key, ())
+            for i in self._mentions(key)
         )
 
     def _cue_near(self, i: int) -> bool:
