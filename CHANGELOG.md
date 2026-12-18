@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 — 2026-12-17
 
 ### Word lists: extend or replace any bundled list, per redactor
 
