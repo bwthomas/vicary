@@ -22,9 +22,9 @@
 //
 // Usage:
 //   node scripts/registry-serves.mjs @bwthomas/vicary 0.2.1
-//   node scripts/registry-serves.mjs --attempts 12 --interval 10 @bwthomas/vicary 0.2.1
+//   node scripts/registry-serves.mjs --attempts 60 --interval 10 @bwthomas/vicary 0.2.1
 
-export const DEFAULT_ATTEMPTS = 12;
+export const DEFAULT_ATTEMPTS = 60;
 export const DEFAULT_INTERVAL = 10;
 export const HOST = "https://registry.npmjs.org";
 

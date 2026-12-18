@@ -18,14 +18,14 @@
 #
 # Usage:
 #   ruby scripts/registry_serves.rb vicary 0.2.0
-#   ruby scripts/registry_serves.rb --attempts 12 --interval 10 vicary 0.2.0
+#   ruby scripts/registry_serves.rb --attempts 60 --interval 10 vicary 0.2.0
 
 require "json"
 require "net/http"
 require "uri"
 
 module RegistryServes
-  DEFAULT_ATTEMPTS = 12
+  DEFAULT_ATTEMPTS = 60
   DEFAULT_INTERVAL = 10
   HOST = "https://rubygems.org"
 

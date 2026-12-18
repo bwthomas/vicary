@@ -378,4 +378,5 @@ jobs:
         run: |
           name=$(node -p "require('./package.json').name")
           version=$(node -p "require('./package.json').version")
-          node scripts/registry-serves.mjs --attempts 12 --interval 10 "$name" "$version"
+          # npm took 127-134 s to serve 0.3.1, 0.3.2 and 0.4.0, past the old 120 s window; 10 min holds 4.5x that.
+          node scripts/registry-serves.mjs --attempts 60 --interval 10 "$name" "$version"

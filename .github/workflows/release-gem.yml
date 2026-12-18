@@ -307,4 +307,5 @@ jobs:
         if: ${{ !inputs.push_probe && startsWith(github.ref, 'refs/tags/v') }}
         run: |
           version=$(ruby -Ilib -e 'require "vicary/version"; print Vicary::VERSION')
-          ruby scripts/registry_serves.rb --attempts 12 --interval 10 vicary "$version"
+          # Same 10 min window as npm, whose 127-134 s lag outran the old 120 s one.
+          ruby scripts/registry_serves.rb --attempts 60 --interval 10 vicary "$version"
