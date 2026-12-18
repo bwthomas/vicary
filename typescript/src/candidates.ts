@@ -39,6 +39,7 @@
  * travel with the constants.
  */
 
+import { blank as blankWs, pin, rx, split as splitWs, strip as stripWs } from "./whitespace.js";
 import { DocumentSources, type SourceAllowlist, withoutPossessive } from "./sources.js";
 import {
   load as loadLexicon,
@@ -271,7 +272,7 @@ function beginsAWord(code: number): boolean {
  * line in the corpus.
  */
 export const SENTENCE_BREAK =
-  /(?:^|[.!?]["'’”)]*\s+|\n+|(?:(?<=\s)|^)["'‘“](?=[A-Za-z]))\s*/g;
+  pin(/(?:^|[.!?]["'’”)]*\s+|\n+|(?:(?<=\s)|^)["'‘“](?=[A-Za-z]))\s*/g);
 
 /**
  * Words whose trailing period abbreviates rather than ends a sentence, and which
@@ -297,7 +298,7 @@ export const TITLE_ABBREVIATIONS: ReadonlySet<string> = new Set([
 ]);
 
 /** Matches the abbreviation a break candidate sits directly behind. */
-const TRAILING_WORD = /([A-Za-z]+)\.\s*$/;
+const TRAILING_WORD = pin(/([A-Za-z]+)\.\s*$/);
 
 /**
  * Words that name the letter after them as a letter: "a capital C", "a big M".
@@ -310,7 +311,7 @@ export const LETTER_NAMING_WORDS: ReadonlySet<string> = new Set([
 ]);
 
 /** The word directly before a span, read back over whitespace and an opening quote. */
-const PRECEDING_WORD = /([A-Za-z]+)[\s'"‘“]*$/;
+const PRECEDING_WORD = pin(/([A-Za-z]+)[\s'"‘“]*$/);
 
 /**
  * A lone capital that is a label or a letter, never an initial: glued to a digit
@@ -342,7 +343,7 @@ export function isALetterNotAName(text: string, start: number, end: number): boo
  * terminate.
  */
 const SENTENCE_BREAK_NONEMPTY =
-  /(?:[.!?]["'’”)]*\s+|\n+|(?:(?<=\s)|^)["'‘“](?=[A-Za-z]))\s*/y;
+  pin(/(?:[.!?]["'’”)]*\s+|\n+|(?:(?<=\s)|^)["'‘“](?=[A-Za-z]))\s*/y);
 
 /**
  * One entirely-lowercase word. The leading boundary is what keeps this from
@@ -376,7 +377,7 @@ export const DETERMINERS: ReadonlySet<string> = new Set(
   another other such one two three
   most much many few several enough
   `
-    .split(/\s+/)
+    .split(pin(/\s+/))
     .filter((word) => word !== ""),
 );
 
@@ -492,7 +493,7 @@ export function compileCandidateRe(honorifics: readonly string[]): RegExp {
   // An empty list drops the honorific group entirely, rather than compiling `()`.
   const alternation = honorifics.map((h) => h.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
   const lead = honorifics.length === 0 ? "" : `(?:(?:${alternation})\\.?\\s+)?`;
-  return new RegExp(
+  return rx(
     NOT_WORD_BEFORE +
       lead +
       `(?:[A-Z]\\.\\s*)*` +
@@ -764,7 +765,7 @@ export function classify(
  * and a settlement lookup outranks it.
  */
 export function isPublicLandmark(name: string): boolean {
-  return classifyTags(name.split(/\s+/).filter(Boolean)).has("LANDMARK");
+  return classifyTags(splitWs(name)).has("LANDMARK");
 }
 
 /**
@@ -907,7 +908,7 @@ export function headingSpans(text: string): Span[] {
   let offset = 0;
   let previousBlank = true; // start of document counts
   for (const line of text.split("\n")) {
-    const stripped = line.trim();
+    const stripped = stripWs(line);
     if (
       stripped !== "" &&
       // Code points, not UTF-16 units: the threshold was tuned against Python,
@@ -1013,7 +1014,7 @@ export function findTitleSpans(
  * every writer capitalises it whether or not they capitalise names, so it is the
  * one capital that says nothing about their habits.
  */
-export const MID_SENTENCE_CAP = /(?<=[a-z,;:]\s)([A-Z][a-z]{2,})/g;
+export const MID_SENTENCE_CAP = pin(/(?<=[a-z,;:]\s)([A-Z][a-z]{2,})/g);
 
 /**
  * Mid-sentence capitals above which a document is taken to mark its proper nouns
@@ -1045,7 +1046,7 @@ export const MARKS_PROPER_NOUNS_MIN = 2;
  * directly that they are not keeping standard capitalisation. Matched at the start
  * of the text as well as after a sentence break.
  */
-export const LOWERCASE_SENTENCE_START = /(?:^|(?<=[.!?]\s))\s*[a-z]/g;
+export const LOWERCASE_SENTENCE_START = pin(/(?:^|(?<=[.!?]\s))\s*[a-z]/g);
 
 /**
  * A bare lower-case first-person "i" — the other unambiguous tell, and the one
@@ -1230,7 +1231,7 @@ export function capitalisationHabit(
   if (marks >= MARKS_PROPER_NOUNS_MIN) {
     let sentences = 0;
     for (const match of text.matchAll(SENTENCE_UNIT)) {
-      if (match[0].trim() !== "") sentences += 1;
+      if (!blankWs(match[0])) sentences += 1;
     }
     const habitual = openings / Math.max(1, sentences) >= DROPS_CAPITALS_MIN_RATE;
     return bareI || habitual ? INCONSISTENT : CONSISTENT;
@@ -1836,7 +1837,7 @@ const MODIFIERS = "(?:[a-z][a-z'’-]*\\s+){0,2}";
  * phrase has to run right up to the name, which is what makes it name *that*
  * person rather than merely appear in the same sentence.
  */
-export const RELATION_ATTACHED_BEFORE = new RegExp(
+export const RELATION_ATTACHED_BEFORE = rx(
   `${NOT_WORD_BEFORE}(?:my|our)\\s+${MODIFIERS}(?:${RELATION_ALTERNATION})\\s+$`,
   "u",
 );
@@ -1847,7 +1848,7 @@ export const RELATION_ATTACHED_BEFORE = new RegExp(
  * whole difference between "Alice Adams, my neighbor," and "Harry Potter … with
  * my little brother".
  */
-export const RELATION_ATTACHED_AFTER = new RegExp(
+export const RELATION_ATTACHED_AFTER = rx(
   `^\\s*,\\s*(?:who\\s+(?:is|was)\\s+)?(?:my|our)\\s+${MODIFIERS}` +
     `(?:${RELATION_ALTERNATION})${NOT_WORD_AFTER}`,
   "u",
@@ -1859,7 +1860,7 @@ export const RELATION_ATTACHED_AFTER = new RegExp(
  * and they are the most dangerous shape in it: the phrase they occupy is
  * `kinship-possessive`, the single commonest frame a student names somebody in.
  */
-export const TITLE_LEADS_WITH_RELATION = new RegExp(
+export const TITLE_LEADS_WITH_RELATION = rx(
   `^(?:my|our)\\s+${MODIFIERS}(?:${RELATION_ALTERNATION})${NOT_WORD_AFTER}`,
   "u",
 );
@@ -2198,7 +2199,7 @@ const PARTICLE_SET: ReadonlySet<string> = new Set(PARTICLES);
 export function surnameTokens(name: string): string[] {
   const folded = name.replace(CURLY_APOSTROPHE, "'").toLowerCase();
   const out: string[] = [];
-  for (const raw of folded.trim().split(/\s+/)) {
+  for (const raw of splitWs(folded)) {
     let token = strip(raw, ".,;:!?'\"");
     if (token.endsWith("'s") && token.length > 3) token = token.slice(0, -2);
     if (token) out.push(token);
@@ -2300,7 +2301,7 @@ export function corroboratedSurnames(
   const out = new Set<string>();
   for (const candidate of candidates) {
     const name = candidate.text;
-    if (name.split(/\s+/).filter(Boolean).length < 2) continue;
+    if (splitWs(name).length < 2) continue;
     if (!establishes(name, notable, loweredKeep, tier)) continue;
     for (const form of surnameForms(name)) out.add(form);
   }
@@ -2339,7 +2340,7 @@ export function establishedNameTokens(
   const out = new Set<string>();
   for (const candidate of findCandidates(text)) {
     const name = candidate.text;
-    if (name.split(/\s+/).filter(Boolean).length < 2) continue;
+    if (splitWs(name).length < 2) continue;
     if (!establishes(name, notable, loweredKeep, tier)) continue;
     for (const token of surnameTokens(name)) {
       if (token.length > 1 && !PARTICLE_SET.has(token)) out.add(token);
@@ -2409,7 +2410,7 @@ export function findLowercaseCandidates(
       // must stay reachable, and punctuation between the two means they are not
       // one noun phrase.
       const preceding = text.slice(tokens[index - 1]![2], start);
-      if (preceding !== "" && preceding.trim() === "") {
+      if (preceding !== "" && blankWs(preceding)) {
         index += 1;
         continue;
       }
@@ -2419,7 +2420,7 @@ export function findLowercaseCandidates(
       if (reach > index && !PARTICLE_SET.has(tokens[reach]![0])) break;
       const [nextWord, nextStart] = tokens[reach + 1]!;
       const gap = text.slice(tokens[reach]![2], nextStart);
-      if (gap === "" || gap.trim() !== "" || nextWord.length < 2 || isStop(nextWord)) {
+      if (gap === "" || !blankWs(gap) || nextWord.length < 2 || isStop(nextWord)) {
         break;
       }
       reach += 1;
@@ -2463,7 +2464,7 @@ export function findLowercaseCandidates(
       text: joined,
       start,
       end: spanEnd,
-      kind: classify(joined.split(/\s+/).filter(Boolean), settlement),
+      kind: classify(splitWs(joined), settlement),
     });
     index = reach + 1;
   }
@@ -2502,7 +2503,7 @@ export function findTitledLowercaseCandidates(
       text: match[0],
       start,
       end,
-      kind: classify(match[0].split(/\s+/).filter(Boolean), settlement),
+      kind: classify(splitWs(match[0]), settlement),
     });
   }
   return out;
@@ -2644,7 +2645,7 @@ export function findCandidates(
   for (const match of text.matchAll(swapped === null ? CANDIDATE_RE : swapped.candidateRe)) {
     const span = match[0];
     if (isProtected(match.index, match.index + span.length)) continue;
-    const tokens = span.split(/\s+/).filter(Boolean);
+    const tokens = splitWs(span);
     // A long all-caps run means the capitalisation told us nothing, so the
     // stoplist is carrying the whole decision. Recorded here rather than
     // silently: this is where the allcaps frame's misses come from.
@@ -2964,7 +2965,7 @@ export function candidatesToMask(
     // The table decides keep-or-mask, and it is the only thing that does. A bare
     // landmark-suffix test here kept 383 real settlements — a student's hometown
     // leaked whenever it was named after a park, lake, valley or falls.
-    if (!resolve(classifyTags(name.split(/\s+/).filter(Boolean), settlement)).mask) {
+    if (!resolve(classifyTags(splitWs(name), settlement)).mask) {
       continue;
     }
     if (notable !== undefined && notable(name)) {

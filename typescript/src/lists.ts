@@ -20,6 +20,7 @@
  * Mirrors `python/src/vicary/lists.py`.
  */
 
+import { split as splitWs, strip as stripWs } from "./whitespace.js";
 import { readFileSync, statSync } from "node:fs";
 import { dirname, resolve as resolvePath } from "node:path";
 import { loadGazetteer } from "./asset.js";
@@ -90,7 +91,7 @@ function fold(name: string, entry: unknown): string {
   }
   if (name === HONORIFIC_LIST) {
     // "dr." and "Dr" both key as "Dr": the pattern takes the stop itself and matches the title capitalised.
-    const word = entry.trim().replace(/\.$/, "");
+    const word = stripWs(entry).replace(/\.$/, "");
     if (!/^\p{L}+$/u.test(word)) {
       throw new Error(`list ${JSON.stringify(name)}: ${JSON.stringify(entry)} is not one word of letters`);
     }
@@ -99,8 +100,8 @@ function fold(name: string, entry: unknown): string {
     return oneCase ? word.slice(0, 1).toUpperCase() + word.slice(1).toLowerCase() : word;
   }
   if (name === STOP_WORDS_NEVER_CAPITALISED || name === STOP_WORDS_SOMETIMES_CAPITALISED) {
-    const key = entry.trim().toLowerCase();
-    if (key === "" || key.split(/\s+/).length !== 1 || foldStopWord(key) !== key) {
+    const key = stripWs(entry).toLowerCase();
+    if (key === "" || splitWs(key).length !== 1 || foldStopWord(key) !== key) {
       throw new Error(
         `list ${JSON.stringify(name)}: ${JSON.stringify(entry)} can never match; a stop word is one word ` +
           "with no clitic or edge punctuation",
@@ -136,7 +137,7 @@ function readEntries(path: string, base: string | null): string[] {
   }
   return text
     .split(/\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]/)
-    .map((line) => line.trim())
+    .map((line) => stripWs(line))
     .filter((line) => line !== "" && !line.startsWith("#"));
 }
 

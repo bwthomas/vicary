@@ -178,7 +178,7 @@ module Vicary
       ["'s", "s'"].each do |clitic|
         next unless key.end_with?(clitic) && key.length > clitic.length + 1
 
-        key = key[0...-clitic.length].sub(/'+\z/, "").strip
+        key = Whitespace.strip(key[0...-clitic.length].sub(/'+\z/, ""))
         break
       end
 

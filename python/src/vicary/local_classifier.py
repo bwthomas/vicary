@@ -35,10 +35,11 @@ name. It is not a claim to have beaten the Guardrail on recall. Re-run
 
 from __future__ import annotations
 
-import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
+from vicary import _re as re
+from vicary import _whitespace as _ws
 from vicary import categories
 from vicary.gazetteer import bound
 from vicary.name_candidates import (
@@ -361,9 +362,9 @@ def identity_patterns(
     placeholders.
     """
     out: list[tuple[str, re.Pattern[str]]] = []
-    first = (identity.first_name or "").strip()
-    last = (identity.last_name or "").strip()
-    school = (identity.school_name or "").strip()
+    first = _ws.strip(identity.first_name or "")
+    last = _ws.strip(identity.last_name or "")
+    school = _ws.strip(identity.school_name or "")
 
     if first and last:
         out.append(("{NAME}", _word_pattern(f"{first} {last}")))
@@ -376,7 +377,7 @@ def identity_patterns(
         out.append(("{NAME}", _word_pattern(first)))
 
     for extra in identity.extra_names:
-        extra = extra.strip()
+        extra = _ws.strip(extra)
         if extra:
             out.append(("{NAME}", _word_pattern(extra)))
 

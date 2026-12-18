@@ -43,6 +43,7 @@ import {
   namesSomeoneTheWriterKnows,
 } from "../src/candidates.js";
 import { ZIP } from "../src/structured.js";
+import { WS_CLASS } from "../src/whitespace.js";
 
 /** The same pattern with a flag added, refusing if it was already there. */
 function withFlags(pattern: RegExp, flags: string): RegExp {
@@ -185,7 +186,7 @@ test("python's dollar matches before a trailing newline and javascript's does no
   assert.equal(/12345(?=\n?$)/.test("12345\n"), true);
   // Which is why ZIP survives: the whitespace run eats the newline itself.
   assert.deepEqual(matched(ZIP, "Send it to 12345\n"), ["12345"]);
-  assert.deepEqual(matched(loosened(ZIP, "\\s*$", "$"), "Send it to 12345\n"), []);
+  assert.deepEqual(matched(loosened(ZIP, `${WS_CLASS}*$`, "$"), "Send it to 12345\n"), []);
 });
 
 // ---------------------------------------------------------------------------

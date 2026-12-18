@@ -24,7 +24,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import threading
 from collections import OrderedDict
 from collections.abc import Iterator, Mapping
@@ -34,6 +33,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from vicary import _re as re
+from vicary import _whitespace as _ws
 from vicary import config
 
 if TYPE_CHECKING:
@@ -81,7 +82,7 @@ def _fold(name: str, entry: str) -> str:
     if name == HONORIFICS:
         # "dr." and "Dr" both key as "Dr": the pattern takes the stop itself and
         # matches the title capitalised.
-        word = entry.strip().removesuffix(".")
+        word = _ws.strip(entry).removesuffix(".")
         if not word.isalpha():
             raise ValueError(f"list {name!r}: {entry!r} is not one word of letters")
         # A one-case entry ("hon", "HON") reads as the title is written; a mixed one
@@ -89,8 +90,8 @@ def _fold(name: str, entry: str) -> str:
         one_case = word in (word.lower(), word.upper())
         return word[:1].upper() + word[1:].lower() if one_case else word
     if name in (STOP_WORDS_NEVER_CAPITALISED, STOP_WORDS_SOMETIMES_CAPITALISED):
-        key = entry.strip().lower()
-        if not key or len(key.split()) != 1 or name_candidates._fold(key) != key:
+        key = _ws.strip(entry).lower()
+        if not key or len(_ws.split(key)) != 1 or name_candidates._fold(key) != key:
             raise ValueError(
                 f"list {name!r}: {entry!r} can never match; a stop word is one word "
                 "with no clitic or edge punctuation")
@@ -115,8 +116,8 @@ def _read(path: str | os.PathLike[str], base: Path | None) -> list[str]:
         text = target.read_text(encoding="utf-8-sig")
     except OSError as exc:
         raise ValueError(f"cannot read word list {target}: {exc}") from exc
-    return [line.strip() for line in text.splitlines()
-            if line.strip() and not line.lstrip().startswith("#")]
+    return [_ws.strip(line) for line in text.splitlines()
+            if not _ws.blank(line) and not _ws.strip(line).startswith("#")]
 
 
 def _entries(name: str, value: Any, base: Path | None) -> tuple[str, tuple[str, ...]]:

@@ -116,6 +116,12 @@
       "typescript": "test/adlibConformance.test.ts",
       "ruby": "test/adlib_conformance_test.rb"
     },
+    "whitespace": {
+      "why": "One whitespace class in every port: the 25 Unicode White_Space characters match and nothing else does (U+001C-001F and U+FEFF do not), strip and split agree, and the six NBSP frames redact identically (conformance/whitespace.json).",
+      "python": "tests/test_whitespace.py",
+      "typescript": "test/whitespace.test.ts",
+      "ruby": "test/whitespace_test.rb"
+    },
     "detector_categories": {
       "why": "Detector categories (0.4.0 D2): the category table, on/skip/keep and a type overriding its category, VICARY_CATEGORIES parsing and its refusals, the guard-bedrock refusal, a skipped name kind dropping out before widest-wins, and the primitives.json detector_categories cases (keep exempting a span from the name pass and shifting the names after it).",
       "python": "tests/test_categories.py",

@@ -90,6 +90,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from vicary import _whitespace as _ws
 from vicary import assets, config
 from vicary import lists as _lists
 from vicary.sources import without_possessive
@@ -199,17 +200,17 @@ def normalize(name: str) -> str:
     """
     if name.isascii():
         # The same key: ASCII has no smart quotes, decomposition or combining marks to fold.
-        key = " ".join(name.lower().translate(_ASCII_PUNCTUATION).split())
+        key = " ".join(_ws.split(name.lower().translate(_ASCII_PUNCTUATION)))
     else:
         folded = name.translate(_SMART_QUOTES)
         folded = unicodedata.normalize("NFKD", folded)
         folded = "".join(c for c in folded if not unicodedata.combining(c))
         folded = folded.lower()
         chars = [c if (c.isalnum() or c in "'-") else " " for c in folded]
-        key = " ".join("".join(chars).split())
+        key = " ".join(_ws.split("".join(chars)))
     for clitic in ("'s", "s'"):
         if key.endswith(clitic) and len(key) > len(clitic) + 1:
-            key = key[: -len(clitic)].rstrip("'").strip()
+            key = _ws.strip(key[: -len(clitic)].rstrip("'"))
             break
     return key
 
@@ -413,7 +414,7 @@ class Gazetteer:
         key = normalize(name)
         if not key:
             return NOT_NOTABLE
-        tokens = key.split()
+        tokens = _ws.split(key)
         if key in self.place:
             return PLACE
         if len(tokens) == 1:

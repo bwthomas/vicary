@@ -75,11 +75,12 @@ from __future__ import annotations
 
 import functools
 import logging
-import re
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
+from vicary import _re as re
+from vicary import _whitespace as _ws
 from vicary import categories as detector_categories
 from vicary import config
 from vicary import lists as word_lists
@@ -1084,16 +1085,16 @@ class Redactor:
         private = {
             token
             for candidate in find_candidates(composition)
-            if len(candidate.text.split()) > 1
+            if len(_ws.split(candidate.text)) > 1
             and not classifier.notable(candidate.text)
-            for token in candidate.text.lower().split()
+            for token in _ws.split(candidate.text.lower())
         }
         identity = self.identity
         if identity is not None:
             for value in (identity.first_name, identity.last_name,
                           *identity.extra_names):
                 if value:
-                    private.update(value.lower().split())
+                    private.update(_ws.split(value.lower()))
         return frozenset(established - private)
 
     @_with_word_lists

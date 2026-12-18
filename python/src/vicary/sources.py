@@ -8,9 +8,11 @@ which of those names to honour.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Iterable, Mapping
 from typing import cast
+
+from vicary import _re as re
+from vicary import _whitespace as _ws
 
 #: Keep a listed name unless the essay ties it to the writer, or the sources only
 #: ever use it as the front of a longer name.
@@ -442,7 +444,7 @@ class DocumentSources:
 
     def keeps(self, name: str) -> bool:
         """Whether the sources vouch for ``name`` here."""
-        key = " ".join(without_possessive(word) for word in name.lower().split())
+        key = " ".join(without_possessive(word) for word in _ws.split(name.lower()))
         if key not in self._allowlist.terms:
             return False
         if self._allowlist.rule == RULE_EVERY:
@@ -483,14 +485,14 @@ class DocumentSources:
             if interaction.acts_on_writer.match(after):
                 # "Don asked me" retells the source when Don is a companion it names
                 # and the sentence shares a word with the source's sentences on him.
-                echo = allowlist._companions.get(self._text[start:end].split()[0].lower())
+                echo = allowlist._companions.get(_ws.split(self._text[start:end])[0].lower())
                 if echo is None:
                     return True
                 sentence = self._sentence(start, end)
                 if not echo & set(re.findall(rf"[{_LETTER}]+", sentence[0])):
                     return True
         # A full name ("Jim Garvin") is the source's; only a cue beside it ties it to the writer.
-        full_name = " " in self._text[start:end].strip()
+        full_name = " " in _ws.strip(self._text[start:end])
         for association in allowlist._types.values():
             if association.cue == CUE_ROLE:
                 if association.before.search(before):
@@ -510,9 +512,10 @@ class DocumentSources:
             for match in association.near.finditer(span):
                 # "my best friend" with "best friend" ignored: the filler words took
                 # "best", so an ignored phrase is checked against the match's tail.
-                words = match.group(0).split()
+                words = _ws.split(match.group(0))
                 if words[-1] not in allowlist.vocabulary and not any(
-                    words[-len(phrase.split()):] == phrase.split() for phrase in association.ignore
+                    words[-len(_ws.split(phrase)):] == _ws.split(phrase)
+                    for phrase in association.ignore
                 ):
                     return True
         return False
@@ -538,7 +541,7 @@ class DocumentSources:
     def _window(sentence: tuple[str, int], start: int, end: int, words: int) -> str:
         """Up to ``words`` words either side of ``start:end``, inside its sentence."""
         text, head = sentence
-        left = text[:start - head].split()
-        right = text[end - head:].split()
+        left = _ws.split(text[:start - head])
+        right = _ws.split(text[end - head:])
         return " ".join(left[len(left) - words:] if words < len(left) else left) + " " + \
             text[start - head:end - head] + " " + " ".join(right[:words])

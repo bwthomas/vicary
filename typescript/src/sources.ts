@@ -6,6 +6,8 @@
  * `python/src/vicary/sources.py`; `conformance/primitives.json` holds the shared cases.
  */
 
+import { split as splitWs, strip as stripWs } from "./whitespace.js";
+
 /** `strict` masks a listed name the essay ties to the writer, or that the sources only
  * use as the front of a longer name. `every` keeps every listed name. */
 export type SourceRule = "strict" | "every";
@@ -476,7 +478,7 @@ export class DocumentSources {
   ) {}
 
   keeps(name: string): boolean {
-    const key = name.toLowerCase().split(/\s+/).filter(Boolean).map(withoutPossessive).join(" ");
+    const key = splitWs(name.toLowerCase()).map(withoutPossessive).join(" ");
     if (!this.allowlist.terms.has(key)) return false;
     if (this.allowlist.rule === "every") return true;
     let answer = this.answers.get(key);
@@ -514,7 +516,7 @@ export class DocumentSources {
       if (interactionPatterns.actsOnWriter.test(after)) {
         // "Don asked me" retells the source when Don is a companion it names and the
         // sentence shares a word with the source's sentences on him.
-        const echo = companions.get(this.text.slice(start, end).split(/\s+/)[0]!.toLowerCase());
+        const echo = companions.get(splitWs(this.text.slice(start, end))[0]!.toLowerCase());
         if (echo === undefined) return true;
         sentence = this.sentence(start, end);
         if (![...(sentence.text.match(new RegExp(`[${LETTER}]+`, "g")) ?? [])].some((w) => echo.has(w))) {
@@ -523,7 +525,7 @@ export class DocumentSources {
       }
     }
     // A full name ("Jim Garvin") is the source's; only a cue beside it ties it to the writer.
-    const fullName = this.text.slice(start, end).trim().includes(" ");
+    const fullName = stripWs(this.text.slice(start, end)).includes(" ");
     for (const association of compiled) {
       if (association.cue === "role") {
         if (association.before!.test(before)) return true;
@@ -572,7 +574,7 @@ export class DocumentSources {
   private window(
     sentence: { text: string; head: number }, start: number, end: number, words: number,
   ): string {
-    const split = (text: string): string[] => text.split(/\s+/).filter(Boolean);
+    const split = (text: string): string[] => splitWs(text);
     const left = split(sentence.text.slice(0, start - sentence.head));
     const right = split(sentence.text.slice(end - sentence.head));
     return (words < left.length ? left.slice(left.length - words) : left).join(" ") + " " +

@@ -31,6 +31,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from vicary import _whitespace as _ws
 from vicary.assets import DATA_DIR, AssetError
 
 #: On-disk format version for a lexicon file. Bump when the parse changes, so a
@@ -68,9 +69,9 @@ def load(name: str) -> frozenset[str]:
     words: set[str] = set()
     saw_format = False
     for lineno, line in enumerate(text.splitlines(), start=1):
-        stripped = line.strip()
+        stripped = _ws.strip(line)
         if stripped.startswith("#!"):
-            parts = stripped[2:].split()
+            parts = _ws.split(stripped[2:])
             if not parts:
                 raise AssetError(f"{path}:{lineno}: empty directive")
             if parts[0] == "lexicon":
@@ -96,7 +97,7 @@ def load(name: str) -> frozenset[str]:
             continue
         if not stripped or stripped.startswith("#"):
             continue
-        words.update(word.lower() for word in stripped.split())
+        words.update(word.lower() for word in _ws.split(stripped))
 
     if not saw_format:
         raise AssetError(f"{path}: no `#!lexicon` directive; not a lexicon file")

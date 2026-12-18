@@ -83,12 +83,13 @@ from __future__ import annotations
 
 import bisect
 import enum
-import re
 import string
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import NamedTuple
 
+from vicary import _re as re
+from vicary import _whitespace as _ws
 from vicary import lexicon
 from vicary import lists as _lists
 from vicary.sources import DocumentSources, SourceAllowlist, without_possessive
@@ -968,7 +969,7 @@ def capitalisation_habit(
     bare_i = bool(_BARE_LOWERCASE_I.search(text))
     if marks >= _MARKS_PROPER_NOUNS_MIN:
         sentences = sum(
-            1 for m in _SENTENCE_UNIT.finditer(text) if m.group(0).strip()
+            1 for m in _SENTENCE_UNIT.finditer(text) if not _ws.blank(m.group(0))
         )
         habitual = openings / max(1, sentences) >= _DROPS_CAPITALS_MIN_RATE
         return (CapitalisationHabit.INCONSISTENT if bare_i or habitual
@@ -1200,7 +1201,7 @@ def _heading_spans(text: str) -> tuple[tuple[int, int], ...]:
     offset = 0
     previous_blank = True  # start of document counts
     for line in text.split("\n"):
-        stripped = line.strip()
+        stripped = _ws.strip(line)
         if stripped and (
             len(stripped) < _HEADING_MAX_CHARS
             and stripped[-1] not in ".!?"
@@ -1814,7 +1815,7 @@ def _find_lowercase_candidates(
             # Only a directly-adjacent determiner counts. "the day terrence
             # arrived" must stay reachable, and punctuation between the two means
             # they are not one noun phrase.
-            if preceding and not preceding.strip():
+            if preceding and _ws.blank(preceding):
                 index += 1
                 continue
         reach = index
@@ -1823,7 +1824,9 @@ def _find_lowercase_candidates(
                 break
             next_word, next_start, _ = tokens[reach + 1]
             gap = text[tokens[reach][2] : next_start]
-            if not gap or gap.strip() or len(next_word) < 2 or _fold(next_word) in stop_words:
+            if not gap or not _ws.blank(gap) or len(next_word) < 2 or (
+                _fold(next_word) in stop_words
+            ):
                 break
             reach += 1
         # A span may not end on a particle: "maria de," is the name plus a
@@ -1859,7 +1862,7 @@ def _find_lowercase_candidates(
                 text=joined,
                 start=start,
                 end=span_end,
-                kind=_classify(joined.split(), settlement),
+                kind=_classify(_ws.split(joined), settlement),
             )
         )
         index = reach + 1
@@ -1897,7 +1900,7 @@ def _find_titled_lowercase_candidates(
             continue
         joined = match.group(0)
         out.append(Candidate(text=joined, start=match.start(), end=match.end(),
-                             kind=_classify(joined.split(), settlement)))
+                             kind=_classify(_ws.split(joined), settlement)))
     return out
 
 
@@ -2026,7 +2029,7 @@ def find_candidates(
         span = match.group(0)
         if _protected(match.start(), match.end()):
             continue
-        tokens = span.split()
+        tokens = _ws.split(span)
         # A long all-caps run means the capitalisation told us nothing, so the
         # stoplist is carrying the whole decision. Recorded here rather than
         # silently: this is where the allcaps frame's misses come from.
@@ -2208,7 +2211,7 @@ def is_public_landmark(name: str) -> bool:
     (:func:`corroborated_surnames`, :func:`established_name_tokens`), where the
     tag is the only evidence available and excluding is the safe direction.
     """
-    return LANDMARK in classify_tags(name.split())
+    return LANDMARK in classify_tags(_ws.split(name))
 
 
 def _surname_tokens(name: str) -> list[str]:
@@ -2221,7 +2224,7 @@ def _surname_tokens(name: str) -> list[str]:
     """
     folded = name.translate(_CURLY_APOSTROPHE).lower()
     tokens = []
-    for token in re.split(r"\s+", folded.strip()):
+    for token in re.split(r"\s+", _ws.strip(folded)):
         token = token.strip(".,;:!?'\"")
         if token.endswith("'s") and len(token) > 3:
             token = token[:-2]
@@ -2305,7 +2308,7 @@ def established_name_tokens(
     lowered_keep = {k.lower() for k in keep}
     for candidate in find_candidates(text):
         name = candidate.text
-        if len(name.split()) < 2:
+        if len(_ws.split(name)) < 2:
             continue
         if name.lower() in lowered_keep:
             pass
@@ -2659,7 +2662,7 @@ def names_someone_the_writer_knows(text: str, start: int, end: int) -> bool:
     # from us". Same attachment requirement (the clause is the appositive that
     # follows the name), plus a first-person pronoun, because "two doors down"
     # on its own says nothing about whose street it is.
-    if after.lstrip().startswith(","):
+    if _ws.strip(after).startswith(","):
         clause = re.split(r"[.!?\n]", after, maxsplit=1)[0]
         if any(cue in clause for cue in _PROXIMITY_CUES) and any(
             token in _FIRST_PERSON for token in _ANY_TOKEN.findall(clause)
@@ -2711,7 +2714,7 @@ def corroborated_surnames(
     lowered_keep = {k.lower() for k in keep}
     for candidate in candidates:
         name = candidate.text
-        if len(name.split()) < 2:
+        if len(_ws.split(name)) < 2:
             continue
         if name.lower() in lowered_keep:
             # A name the assignment prompt supplied. Topical by construction, and
@@ -2871,7 +2874,7 @@ def candidates_to_mask(
         # a student's hometown leaked whenever it was named after a park, lake,
         # valley or falls. The settlement tier now outranks the suffix; see
         # :data:`_PRECEDENCE` for why that row sits where it does.
-        if not _resolve(classify_tags(name.split(), settlement)).mask:
+        if not _resolve(classify_tags(_ws.split(name), settlement)).mask:
             continue
         if notable is not None and notable(name):
             # A bare literary token keeps only where the document vouches for it.

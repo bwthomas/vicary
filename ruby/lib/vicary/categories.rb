@@ -52,20 +52,15 @@ module Vicary
       def parse(raw)
         settings = {}
         raw.split(",").each do |item|
-          item = unicode_strip(item)
+          item = Whitespace.strip(item)
           next if item.empty?
 
           key, sep, mode = item.partition("=")
           raise ArgumentError, "#{CATEGORIES_ENV_VAR} entry #{item.inspect} is not name=mode" if sep.empty?
 
-          settings[unicode_strip(key)] = unicode_strip(mode).downcase
+          settings[Whitespace.strip(key)] = Whitespace.strip(mode).downcase
         end
         settings
-      end
-
-      # String#strip leaves U+00A0 and other Unicode spaces, which Python's and TypeScript's strip remove.
-      private def unicode_strip(text)
-        text.gsub(/\A[[:space:]]+|[[:space:]]+\z/, "")
       end
 
       # Every entity type's mode, from the call site, the environment or the defaults.

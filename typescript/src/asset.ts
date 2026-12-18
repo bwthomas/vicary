@@ -27,6 +27,7 @@
  * upstream parse for exactly this reason.
  */
 
+import { pin } from "./whitespace.js";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
@@ -140,7 +141,7 @@ export function parseAsset(text: string): {
       meta = JSON.parse(line.slice("#!meta ".length)) as AssetMeta;
       continue;
     }
-    const tier = /^#!tier (\S+) (\d+)$/.exec(line);
+    const tier = pin(/^#!tier (\S+) (\d+)$/).exec(line);
     if (tier) {
       const name = tier[1]!;
       current = new Set<string>();

@@ -20,6 +20,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
+from vicary import _whitespace as _ws
 from vicary import config
 
 ON: str = "on"
@@ -55,7 +56,7 @@ def parse(raw: str) -> dict[str, str]:
     """``"contact=skip, EMAIL=keep"`` -> ``{"contact": "skip", "EMAIL": "keep"}``."""
     settings: dict[str, str] = {}
     for item in raw.split(","):
-        item = item.strip()
+        item = _ws.strip(item)
         if not item:
             continue
         key, sep, mode = item.partition("=")
@@ -63,7 +64,7 @@ def parse(raw: str) -> dict[str, str]:
             raise ValueError(
                 f"{config.CATEGORIES_ENV_VAR} entry {item!r} is not name=mode"
             )
-        settings[key.strip()] = mode.strip().lower()
+        settings[_ws.strip(key)] = _ws.strip(mode).lower()
     return settings
 
 

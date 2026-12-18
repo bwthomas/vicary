@@ -1,0 +1,67 @@
+{
+  "_comment": "The Unicode White_Space property, the one whitespace class every port reads. U+001C-001F and U+FEFF are not members. Each port's class is tested against this list.",
+  "white_space": [
+    "U+0009",
+    "U+000A",
+    "U+000B",
+    "U+000C",
+    "U+000D",
+    "U+0020",
+    "U+0085",
+    "U+00A0",
+    "U+1680",
+    "U+2000",
+    "U+2001",
+    "U+2002",
+    "U+2003",
+    "U+2004",
+    "U+2005",
+    "U+2006",
+    "U+2007",
+    "U+2008",
+    "U+2009",
+    "U+200A",
+    "U+2028",
+    "U+2029",
+    "U+202F",
+    "U+205F",
+    "U+3000"
+  ],
+  "not_white_space": [
+    "U+001C",
+    "U+001D",
+    "U+001E",
+    "U+001F",
+    "U+FEFF",
+    "U+180E",
+    "U+200B",
+    "U+2060"
+  ],
+  "nbsp_frames": [
+    {
+      "input": "The film works.\u00a0 Despite its flaws, people like it.",
+      "expect": "The film works.\u00a0 Despite its flaws, people like it."
+    },
+    {
+      "input": "He went to cars.\u00a0 According to the New York paper, it is true.",
+      "expect": "He went to cars.\u00a0 According to the New York paper, it is true."
+    },
+    {
+      "input": "I met Terrence.\u00a0 Terrence Okonkwo is my cousin.",
+      "expect": "I met {NAME_2}.\u00a0 {NAME_1} is my cousin."
+    },
+    {
+      "input": "My cousin\u00a0Terrence Okonkwo came over.",
+      "expect": "My cousin\u00a0{NAME_1} came over."
+    },
+    {
+      "input": "Mr.\u00a0Okonkwo came over.",
+      "expect": "Mr.\u00a0Okonkwo came over."
+    },
+    {
+      "input": "Terrence\u00a0Okonkwo came over.",
+      "expect": "Terrence\u00a0Okonkwo came over."
+    }
+  ],
+  "nbsp_frames_note": "Redacted with names=gazetteer-lowercase and an empty identity, as the three-port harness runs them."
+}

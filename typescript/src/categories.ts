@@ -1,3 +1,4 @@
+import { strip as stripWs } from "./whitespace.js";
 /**
  * Detector categories: which kinds of PII a host masks, skips or keeps.
  *
@@ -62,13 +63,13 @@ export function parse(raw: string): Record<string, string> {
   // No prototype, so "__proto__=keep" is a key that resolve() refuses rather than a silent no-op.
   const settings: Record<string, string> = Object.create(null);
   for (const part of raw.split(",")) {
-    const item = part.trim();
+    const item = stripWs(part);
     if (!item) continue;
     const at = item.indexOf("=");
     if (at < 0) {
       throw new Error(`${CATEGORIES_ENV_VAR} entry ${JSON.stringify(item)} is not name=mode`);
     }
-    settings[item.slice(0, at).trim()] = item.slice(at + 1).trim().toLowerCase();
+    settings[stripWs(item.slice(0, at))] = stripWs(item.slice(at + 1)).toLowerCase();
   }
   // Copied as own keys onto a plain object, "__proto__" included.
   return Object.fromEntries(Object.entries(settings));

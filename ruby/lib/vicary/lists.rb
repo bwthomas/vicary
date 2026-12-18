@@ -278,7 +278,7 @@ module Vicary
         text = File.read(target.to_s, encoding: "BOM|UTF-8")
         raise EncodingError, "invalid UTF-8" unless text.valid_encoding?
 
-        text.split(LINE_BREAK).map { |line| unicode_strip(line) }
+        text.split(LINE_BREAK).map { |line| Whitespace.strip(line) }
             .reject { |line| line.empty? || line.start_with?("#") }
       rescue SystemCallError, EncodingError => e
         raise ArgumentError, "cannot read word list #{target}: #{e.message}"
@@ -315,7 +315,7 @@ module Vicary
         case name
         when HONORIFICS
           # "dr." and "Dr" both key as "Dr": the pattern takes the stop itself and matches the title capitalised.
-          word = unicode_strip(entry).delete_suffix(".")
+          word = Whitespace.strip(entry).delete_suffix(".")
           raise ArgumentError, "list #{name.inspect}: #{entry.inspect} is not one word of letters" \
             unless word.match?(/\A\p{L}+\z/)
 
@@ -323,8 +323,8 @@ module Vicary
           one_case = [word.downcase, word.upcase].include?(word)
           one_case ? word[0].upcase + word[1..].downcase : word
         when STOP_WORDS_NEVER_CAPITALISED, STOP_WORDS_SOMETIMES_CAPITALISED
-          key = unicode_strip(entry).downcase
-          if key.empty? || key.split(/[[:space:]]+/).length != 1 || Candidates.fold(key) != key
+          key = Whitespace.strip(entry).downcase
+          if key.empty? || Whitespace.split(key).length != 1 || Candidates.fold(key) != key
             raise ArgumentError, "list #{name.inspect}: #{entry.inspect} can never match; a stop word " \
                                  "is one word with no clitic or edge punctuation"
           end
@@ -344,11 +344,6 @@ module Vicary
           end
           key
         end
-      end
-
-      # String#strip leaves U+00A0 and other Unicode spaces, which Python's strip removes.
-      def unicode_strip(text)
-        text.gsub(/\A[[:space:]]+|[[:space:]]+\z/, "")
       end
     end
   end

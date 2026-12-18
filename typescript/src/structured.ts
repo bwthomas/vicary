@@ -37,6 +37,7 @@
  *   source produces and buys nothing on a pattern that is ASCII by construction.
  */
 
+import { pin, rx, strip as stripWs } from "./whitespace.js";
 import { ALL_ON, KEEP, ON, SKIP } from "./categories.js";
 import { global, PlaceholderMinter } from "./minter.js";
 
@@ -63,7 +64,7 @@ const EMAIL = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2
  * US SSN. Excludes the never-issued ranges (000/666/9xx area, 00 group, 0000
  * serial) so dates and score ranges don't trip it.
  */
-const SSN = new RegExp(
+const SSN = rx(
   `\\b(?!000|666|9\\d{2})\\d{3}[-\\s](?!00)\\d{2}[-\\s](?!0000)\\d{4}\\b` +
     // Bare nine digits too: 0 of 15,593 Persuade 2.0 essays hold one, so it costs no prose.
     `|(?<![${W}$.,/-])(?!000|666|9\\d{2})\\d{3}(?!00)\\d{2}(?!0000)\\d{4}(?![${W}-]|[.,/]\\d)`,
@@ -81,7 +82,7 @@ const CARD_CANDIDATE = /\b(?:\d[ -]?){12,18}\d\b/g;
  * NANP phone, plus common international prefix. Requires separators or parens
  * somewhere so a bare 10-digit number isn't assumed to be a phone.
  */
-const PHONE = new RegExp(
+const PHONE = rx(
   `(?<![${W}-])` +
     `(?:\\+?\\d{1,3}[-.\\s]?)?` + // optional country code
     `(?:` +
@@ -107,7 +108,7 @@ const STREET_SUFFIX =
   "|Circle|Cir|Place|Pl|Terrace|Ter|Way|Parkway|Pkwy|Highway|Hwy|Trail|Trl" +
   "|Square|Sq|Loop|Alley|Commons)";
 
-const ADDRESS = new RegExp(
+const ADDRESS = rx(
   `\\b\\d{1,6}\\s+` +
     `(?:[NSEW]\\.?|North|South|East|West|Northeast|Northwest|Southeast|Southwest)?\\s*` +
     `(?:[A-Z][A-Za-z.'-]*\\s+){0,4}` +
@@ -122,7 +123,7 @@ const ADDRESS = new RegExp(
 const USPS_STATES =
   "AL|AK|AZ|AR|CA|CO|CT|DE|DC|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV" +
   "|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|PR|GU|VI|AS|MP";
-export const ZIP = new RegExp(
+export const ZIP = rx(
   `\\b\\d{5}(?:-\\d{4})?\\b(?=\\s*$|\\s*[,.]|\\s+[A-Z]{2}\\b)` +
     // After a USPS state code the ZIP is a ZIP whatever follows ("ID 83702 please").
     `|(?<=\\b(?:${USPS_STATES})\\s)\\d{5}(?:-\\d{4})?\\b`,
@@ -131,11 +132,11 @@ export const ZIP = new RegExp(
 
 /** Explicit age statements. Bare numbers are not ages; the phrasing is. */
 const AGE =
-  /\b(?:(?:I\s+am|I'm|aged?|age(?:d)?\s+of)\s+)(\d{1,2})\b(?=\s*(?:years?\s+old)?)|\b(\d{1,2})\s+years?\s+old\b/gi;
+  pin(/\b(?:(?:I\s+am|I'm|aged?|age(?:d)?\s+of)\s+)(\d{1,2})\b(?=\s*(?:years?\s+old)?)|\b(\d{1,2})\s+years?\s+old\b/gi);
 
 /** URLs. Student essays cite them, and a personal profile URL is PII. */
 const URL_PATTERN =
-  /\bhttps?:\/\/[^\s<>"']+|\bwww\.[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+[^\s<>"']*/g;
+  pin(/\bhttps?:\/\/[^\s<>"']+|\bwww\.[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+[^\s<>"']*/g);
 
 /**
  * Anonymization markers somebody upstream already substituted for real PII.
@@ -177,7 +178,7 @@ const DOB_DATE =
   `|${MONTH}\\s+\\d{1,2}(?:st|nd|rd|th)?(?:,?\\s+\\d{4})?` +
   `|\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTH}(?:,?\\s+\\d{4})?)`;
 /** Date of birth after a cue; the cue is masked with the date, as before. */
-const DOB = new RegExp(
+const DOB = rx(
   `\\b(?:date\\s+of\\s+birth|d\\.?o\\.?b\\.?|born(?:\\s+on)?|birthday\\s+(?:is|was)(?:\\s+on)?)` +
     `\\s*:?\\s*${DOB_DATE}\\b`,
   "gi",
@@ -399,10 +400,10 @@ export function schoolAcronym(name: string): string | null {
 export function identityPatterns(
   identity: StudentIdentity,
 ): Array<readonly [string, RegExp]> {
-  const first = (identity.firstName ?? "").trim();
-  const last = (identity.lastName ?? "").trim();
-  const school = (identity.schoolName ?? "").trim();
-  const extras = (identity.extraNames ?? []).map((raw) => raw.trim());
+  const first = stripWs(identity.firstName ?? "");
+  const last = stripWs(identity.lastName ?? "");
+  const school = stripWs(identity.schoolName ?? "");
+  const extras = (identity.extraNames ?? []).map((raw) => stripWs(raw));
 
   // Keyed on the field VALUES, never on the identity object: a host that reuses
   // one mutable object per request would otherwise get the previous student's

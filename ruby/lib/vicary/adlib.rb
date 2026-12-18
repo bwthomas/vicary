@@ -22,7 +22,7 @@ module Vicary
     # Python's Unicode classes, spelled out: Ruby's `\w`, `\d`, `\s` are ASCII.
     W = "\\p{L}\\p{N}_"
     LETTER = "\\p{L}\\p{Nl}\\p{No}"
-    SPACE = "[:space:]\\u001c-\\u001f"
+    SPACE = Whitespace::CLASS
     PY_END = "(?=\\n?\\z)" # Python `$` without re.M
     private_constant :W, :LETTER, :SPACE, :PY_END
 
@@ -220,7 +220,7 @@ module Vicary
         @pools ||= {}
         @pools[name] ||= pool_path(name).read(encoding: "UTF-8")
                                         .split(/\r\n|[\n\r\v\f\u001c-\u001e\u0085  ]/)
-                                        .map(&:strip).reject(&:empty?).map(&:freeze).freeze
+                                        .map { |l| Whitespace.strip(l) }.reject(&:empty?).map(&:freeze).freeze
       end
 
       def given_pool = load_pool("given")

@@ -231,7 +231,7 @@ module Vicary
     # `\A` rather than `^`, so it is start-of-text and not start-of-line — the
     # two differ here and the difference is every hard-wrapped line in the
     # corpus.
-    SENTENCE_BREAK = /(?:\A|[.!?]["'’”)]*\s+|\n+|(?:(?<=\s)|\A)["'‘“](?=[A-Za-z]))\s*/
+    SENTENCE_BREAK = /(?:\A|[.!?]["'’”)]*\p{White_Space}+|\n+|(?:(?<=\p{White_Space})|\A)["'‘“](?=[A-Za-z]))\p{White_Space}*/
 
     # Words whose trailing period abbreviates rather than ends a sentence, and
     # which are followed by a name more often than not.
@@ -255,7 +255,7 @@ module Vicary
     ]).freeze
 
     # Matches the abbreviation a break candidate sits directly behind.
-    TRAILING_WORD = /([A-Za-z]+)\.\s*\z/
+    TRAILING_WORD = /([A-Za-z]+)\.\p{White_Space}*\z/
 
     # Words that name the letter after them as a letter: "a capital C", "a big M".
     # Feedback on spelling and capitals says this all the time, and the letter
@@ -265,7 +265,7 @@ module Vicary
     LETTER_NAMING_WORDS = Set.new(%w[capital big small lowercase uppercase letter]).freeze
 
     # The word directly before a span, read back over whitespace and an opening quote.
-    PRECEDING_WORD = /([A-Za-z]+)[\s'"‘“]*\z/
+    PRECEDING_WORD = /([A-Za-z]+)[\p{White_Space}'"‘“]*\z/
 
     # {SENTENCE_BREAK} with the `\A` arm removed, so it cannot match empty.
     #
@@ -282,7 +282,7 @@ module Vicary
     # Every arm here consumes at least one character, which is what makes the
     # retry terminate.
     SENTENCE_BREAK_NONEMPTY =
-      /(?:[.!?]["'’”)]*\s+|\n+|(?:(?<=\s)|\A)["'‘“](?=[A-Za-z]))\s*/
+      /(?:[.!?]["'’”)]*\p{White_Space}+|\n+|(?:(?<=\p{White_Space})|\A)["'‘“](?=[A-Za-z]))\p{White_Space}*/
 
     # One entirely-lowercase word. The leading boundary is what keeps this from
     # matching the tail of a capitalised word — there is no word boundary between
@@ -360,13 +360,13 @@ module Vicary
     # Built per honorific list so a swapped list ({Vicary::Lists}) compiles its own; an empty
     # list drops the honorific group.
     def self.compile_candidate_re(honorifics)
-      lead = honorifics.empty? ? "" : "(?:(?:#{honorifics.map { |h| Regexp.escape(h) }.join('|')})\\.?\\s+)?"
+      lead = honorifics.empty? ? "" : "(?:(?:#{honorifics.map { |h| Regexp.escape(h) }.join('|')})\\.?\\p{White_Space}+)?"
       Regexp.new(
         "#{NOT_WORD_BEFORE}" \
         "#{lead}" \
-        '(?:[A-Z]\.\s*)*' \
+        '(?:[A-Z]\.\p{White_Space}*)*' \
         "#{WORD}" \
-        "(?:\\s+(?:(?:#{PARTICLES.join('|')})\\s+)?#{WORD})*",
+        "(?:\\p{White_Space}+(?:(?:#{PARTICLES.join('|')})\\p{White_Space}+)?#{WORD})*",
       )
     end
 
@@ -480,7 +480,7 @@ module Vicary
     # Mid-sentence capital. "I" is excluded because every writer capitalises it
     # whether or not they capitalise names, so it is the one capital that says
     # nothing about their habits.
-    MID_SENTENCE_CAP = /(?<=[a-z,;:]\s)([A-Z][a-z]{2,})/
+    MID_SENTENCE_CAP = /(?<=[a-z,;:]\p{White_Space})([A-Z][a-z]{2,})/
 
     # Mid-sentence capitals above which a document is taken to mark its proper
     # nouns with capitals — at which point a *lowercase* token is evidence
@@ -517,7 +517,7 @@ module Vicary
     # A sentence opening on a lower-case letter, which is the writer telling us
     # directly that they are not keeping standard capitalisation. Matched at the
     # start of the text as well as after a sentence break.
-    LOWERCASE_SENTENCE_START = /(?:\A|(?<=[.!?]\s))\s*[a-z]/
+    LOWERCASE_SENTENCE_START = /(?:\A|(?<=[.!?]\p{White_Space}))\p{White_Space}*[a-z]/
 
     # A bare lower-case first-person "i" — the other unambiguous tell, and the
     # one that survives a writer who does capitalise sentence openings.
@@ -668,13 +668,13 @@ module Vicary
     # soccer coach Deshawn" is accepted exactly as "my old soccer coach Deshawn"
     # is. Kept as-is because the behaviour is identical in all three languages
     # and a port is the wrong place to change a rule.
-    MODIFIERS = "(?:[a-z][a-z'’-]*\\s+){0,2}"
+    MODIFIERS = "(?:[a-z][a-z'’-]*\\p{White_Space}+){0,2}"
 
     # "my cousin " immediately before the span. Anchored at the end: the relation
     # phrase has to run right up to the name, which is what makes it name *that*
     # person rather than merely appear in the same sentence.
     RELATION_ATTACHED_BEFORE = Regexp.new(
-      "#{NOT_WORD_BEFORE}(?:my|our)\\s+#{MODIFIERS}(?:#{RELATION_ALTERNATION})\\s+\\z",
+      "#{NOT_WORD_BEFORE}(?:my|our)\\p{White_Space}+#{MODIFIERS}(?:#{RELATION_ALTERNATION})\\p{White_Space}+\\z",
     )
 
     # ", my next-door neighbor" immediately after it. The comma is required — an
@@ -682,7 +682,7 @@ module Vicary
     # whole difference between "Alice Adams, my neighbor," and "Harry Potter …
     # with my little brother".
     RELATION_ATTACHED_AFTER = Regexp.new(
-      "\\A\\s*,\\s*(?:who\\s+(?:is|was)\\s+)?(?:my|our)\\s+#{MODIFIERS}" \
+      "\\A\\p{White_Space}*,\\p{White_Space}*(?:who\\p{White_Space}+(?:is|was)\\p{White_Space}+)?(?:my|our)\\p{White_Space}+#{MODIFIERS}" \
       "(?:#{RELATION_ALTERNATION})#{NOT_WORD_AFTER}",
     )
 
@@ -692,7 +692,7 @@ module Vicary
     # occupy is `kinship-possessive`, the single commonest frame a student names
     # somebody in.
     TITLE_LEADS_WITH_RELATION = Regexp.new(
-      "\\A(?:my|our)\\s+#{MODIFIERS}(?:#{RELATION_ALTERNATION})#{NOT_WORD_AFTER}",
+      "\\A(?:my|our)\\p{White_Space}+#{MODIFIERS}(?:#{RELATION_ALTERNATION})#{NOT_WORD_AFTER}",
     )
 
     # The tier a candidate must resolve to before it may establish a surname.
@@ -922,7 +922,7 @@ module Vicary
 
       # Words split on whitespace, the way Python's bare `str.split()` does.
       def words(text)
-        text.split(/\s+/).reject(&:empty?)
+        Whitespace.split(text)
       end
 
       # Every {ANY_TOKEN} match in `text`, as Python's `findall` returns them.
@@ -1148,7 +1148,7 @@ module Vicary
         # `-1` keeps the trailing empty field, so a document ending in a newline
         # advances the offset the same way one that does not.
         text.split("\n", -1).each do |line|
-          stripped = line.strip
+          stripped = Whitespace.strip(line)
           if !stripped.empty? &&
              stripped.length < HEADING_MAX_CHARS &&
              !".!?".include?(stripped[-1]) &&
@@ -1225,7 +1225,7 @@ module Vicary
         bare_i = BARE_LOWERCASE_I.match?(text)
 
         if marks >= MARKS_PROPER_NOUNS_MIN
-          sentences = each_match(text, SENTENCE_UNIT).count { |m| !m[0].strip.empty? }
+          sentences = each_match(text, SENTENCE_UNIT).count { |m| !Whitespace.blank?(m[0]) }
           habitual = openings.to_f / [1, sentences].max >= DROPS_CAPITALS_MIN_RATE
           return bare_i || habitual ? INCONSISTENT : CONSISTENT
         end
@@ -1879,7 +1879,7 @@ module Vicary
         # down from us". Same attachment requirement (the clause is the
         # appositive that follows the name), plus a first-person pronoun, because
         # "two doors down" on its own says nothing about whose street it is.
-        if after.lstrip.start_with?(",")
+        if Whitespace.strip(after).start_with?(",")
           clause = first_clause(after)
           if PROXIMITY_CUES.any? { |cue| clause.include?(cue) } &&
              any_tokens(clause).any? { |token| FIRST_PERSON.include?(token) }
@@ -1902,7 +1902,7 @@ module Vicary
       def surname_tokens(name)
         folded = name.gsub(CURLY_APOSTROPHE, "'").downcase
         out = []
-        folded.strip.split(/\s+/).each do |raw|
+        Whitespace.split(folded).each do |raw|
           token = strip(raw, ".,;:!?'\"")
           token = token[0...-2] if token.end_with?("'s") && token.length > 3
           out << token unless token.empty?
@@ -2095,7 +2095,7 @@ module Vicary
             # arrived" must stay reachable, and punctuation between the two means
             # they are not one noun phrase.
             preceding = text[tokens[index - 1][2]...start]
-            if !preceding.empty? && preceding.strip.empty?
+            if !preceding.empty? && Whitespace.blank?(preceding)
               index += 1
               next
             end
@@ -2106,7 +2106,7 @@ module Vicary
 
             next_word, next_start, = tokens[reach + 1]
             gap = text[tokens[reach][2]...next_start]
-            break if gap.empty? || !gap.strip.empty? || next_word.length < 2 || stop_set.include?(fold(next_word))
+            break if gap.empty? || !Whitespace.blank?(gap) || next_word.length < 2 || stop_set.include?(fold(next_word))
 
             reach += 1
           end

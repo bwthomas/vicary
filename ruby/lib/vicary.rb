@@ -31,6 +31,7 @@ module Vicary
 end
 
 require_relative "vicary/version"
+require_relative "vicary/whitespace"
 require_relative "vicary/asset"
 require_relative "vicary/lexicon"
 require_relative "vicary/gazetteer"

@@ -76,11 +76,13 @@ Never log the mapping. It is the de-identification key.
 from __future__ import annotations
 
 import hashlib
-import re
 import unicodedata
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from importlib import resources
+
+from vicary import _re as re
+from vicary import _whitespace as _ws
 
 
 def load_pool(name: str) -> tuple[str, ...]:
@@ -91,7 +93,7 @@ def load_pool(name: str) -> tuple[str, ...]:
     draw and is never re-sorted here.
     """
     raw = resources.files("vicary").joinpath("pools", f"{name}.txt").read_text("utf-8")
-    return tuple(line.strip() for line in raw.splitlines() if line.strip())
+    return tuple(_ws.strip(line) for line in raw.splitlines() if not _ws.blank(line))
 
 
 #: Unisex given names (SSA female share 0.2-0.8). Every entry: in the shipped
@@ -560,7 +562,7 @@ def _effective_kind(kind: str, original: str) -> str:
         kind = NAME
     if kind != NAME:
         return kind
-    words = [_fold(w).rstrip(".") for w in original.split()]
+    words = [_fold(w).rstrip(".") for w in _ws.split(original)]
     if not words:
         return kind
     if any(w in _SCHOOL_CUES for w in words) or words[-1] in _SCHOOL_TAIL_CUES:
@@ -744,7 +746,7 @@ class _Engine:
         for chunk in re.split(r"(\s+)", text):
             if not chunk:
                 continue
-            if chunk.isspace():
+            if _ws.isspace(chunk):
                 if run:
                     pending += chunk
                 else:

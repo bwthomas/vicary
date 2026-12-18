@@ -106,10 +106,10 @@ module Vicary
 
         text.split(/\r?\n/, -1).each_with_index do |line, index|
           lineno = index + 1
-          stripped = line.strip
+          stripped = Whitespace.strip(line)
 
           if stripped.start_with?("#!")
-            parts = stripped[2..].to_s.split(/\s+/).reject(&:empty?)
+            parts = stripped[2..].to_s.split(/\p{White_Space}+/).reject(&:empty?)
             raise LexiconError, "#{where}:#{lineno}: empty directive" if parts.empty?
 
             case parts[0]
@@ -148,7 +148,7 @@ module Vicary
 
           next if stripped.empty? || stripped.start_with?("#")
 
-          stripped.split(/\s+/).each do |word|
+          stripped.split(/\p{White_Space}+/).each do |word|
             words << word.downcase unless word.empty?
           end
         end

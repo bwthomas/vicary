@@ -27,6 +27,7 @@ import { isCommonGivenName, isNotable } from "./gazetteer.js";
 import { active as activeLists } from "./listScope.js";
 import { load as loadLexicon, STOP_WORD_LISTS } from "./lexicon.js";
 import { placeholderKind } from "./placeholders.js";
+import { WS_RANGES } from "./whitespace.js";
 import { CASEFOLD_EXCEPTIONS, NON_DECIMAL_DIGITS } from "./pyunicode.js";
 import type { RedactionResult } from "./redact.js";
 import { deriveSpans, PLACEHOLDER, type RedactionSpan } from "./spans.js";
@@ -35,8 +36,8 @@ import { deriveSpans, PLACEHOLDER, type RedactionSpan } from "./spans.js";
 // Python string semantics
 // ---------------------------------------------------------------------------
 
-/** Python `\s` / `str.isspace`. */
-const SP = "\\t\\n\\v\\f\\r\\x1c-\\x1f \\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000";
+/** The White_Space class (the same in every port). */
+const SP = WS_RANGES;
 /** Python `\w`: letters, numbers, underscore. */
 const W = "\\p{L}\\p{N}_";
 /** Python `[^\W\d_]`: a word character that is not a decimal digit or `_`. */

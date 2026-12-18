@@ -112,7 +112,7 @@ module Vicary
             next
           end
 
-          if (tier = /\A\#!tier (\S+) (\d+)\z/.match(line))
+          if (tier = /\A\#!tier (\P{White_Space}+) (\d+)\z/.match(line))
             current = Set.new
             tiers[tier[1]] = current
             declared[tier[1]] = tier[2].to_i

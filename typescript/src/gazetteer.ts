@@ -27,6 +27,7 @@
  * PII the tiers exist to remove, which is why each has its own guard test.
  */
 
+import { strip as stripWs } from "./whitespace.js";
 import { loadGazetteer, type Gazetteer } from "./asset.js";
 import { active as activeLists } from "./listScope.js";
 import { withoutPossessive } from "./sources.js";
@@ -189,7 +190,7 @@ export function normalize(name: string): string {
 
   for (const clitic of ["'s", "s'"]) {
     if (key.endsWith(clitic) && Array.from(key).length > clitic.length + 1) {
-      key = key.slice(0, -clitic.length).replace(/'+$/, "").trim();
+      key = stripWs(key.slice(0, -clitic.length).replace(/'+$/, ""));
       break;
     }
   }

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Whitespace: one class in all three ports
+
+Every port now reads whitespace as the Unicode White_Space property (25 characters, listed in `conformance/whitespace.json`) and nothing else. U+001C-001F and U+FEFF are not whitespace in any port.
+
+- **Ruby** treated only ASCII as whitespace, so `works.\u00a0 Despite its flaws` masked `Despite` there and nowhere else. On 450 ASAP 2.0 essays the three ports now agree on all 450 (Ruby differed on 4); Python and TypeScript output is byte-identical to before on those essays.
+- **Python** no longer counts U+001C-001F as whitespace; **TypeScript** no longer counts U+FEFF, and now counts U+0085 (NEL), as Python always did.
+- Scope: `\s`, `\S`, `strip` and `split` over essay text, names and list files. Environment-variable and config strips, the source-association gap class (ASCII by design) and the eval harnesses are unchanged.
+
 ### Candidate sources: a host's own detector feeds guard-native's filters
 
 A host can now hand guard-native its own detector (an ONNX model, an LLM, a customer's list) as a candidate source. Its spans join the native candidates and then face every keep, source, notability and relation filter, so the detector adds recall without bypassing them. Overlaps resolve after the filters: a native span that is itself masked wins every overlap, while one a filter keeps (a notable name, a keep-list entry, a skipped kind) no longer blocks a source span that overlaps it, so a name only the source saw cannot leak behind it. Candidates carry a kind, so a source can contribute places and organisations as well as names.

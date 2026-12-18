@@ -65,7 +65,7 @@ module Vicary
     # serial) so dates and score ranges don't trip it.
     # Bare nine digits too: 0 of 15,593 Persuade 2.0 essays hold one, so it costs no prose.
     SSN = Regexp.new(
-      '\b(?!000|666|9\d{2})\d{3}[-\s](?!00)\d{2}[-\s](?!0000)\d{4}\b' \
+      '\b(?!000|666|9\d{2})\d{3}[-\p{White_Space}](?!00)\d{2}[-\p{White_Space}](?!0000)\d{4}\b' \
       "|(?<![#{W}$.,/-])" '(?!000|666|9\d{2})\d{3}(?!00)\d{2}(?!0000)\d{4}' "(?![#{W}-]|[.,/]\\d)",
     )
 
@@ -78,13 +78,13 @@ module Vicary
     # somewhere so a bare 10-digit number isn't assumed to be a phone.
     PHONE = Regexp.new(
       "(?<![#{W}-])" \
-      '(?:\+?\d{1,3}[-.\s]?)?' \
+      '(?:\+?\d{1,3}[-.\p{White_Space}]?)?' \
       '(?:' \
-      '\(\d{3}\)[-.\s]*\d{3}[-.\s]?\d{4}' \
-      '|\d{3}[-.\s]\d{3}[-.\s]\d{4}' \
+      '\(\d{3}\)[-.\p{White_Space}]*\d{3}[-.\p{White_Space}]?\d{4}' \
+      '|\d{3}[-.\p{White_Space}]\d{3}[-.\p{White_Space}]\d{4}' \
       '|(?<![$.,/])[2-9]\d{2}[2-9]\d{6}(?![.,/]\d)' \
       ')' \
-      '(?:\s*(?:x|ext\.?|extension)\s*\d{1,6})?' \
+      '(?:\p{White_Space}*(?:x|ext\.?|extension)\p{White_Space}*\d{1,6})?' \
       "(?![#{W}-])",
     )
 
@@ -99,11 +99,11 @@ module Vicary
       '|Square|Sq|Loop|Alley|Commons)'
 
     ADDRESS = Regexp.new(
-      '\b\d{1,6}\s+' \
-      '(?:[NSEW]\.?|North|South|East|West|Northeast|Northwest|Southeast|Southwest)?\s*' \
-      "(?:[A-Z][A-Za-z.'-]*\\s+){0,4}" \
+      '\b\d{1,6}\p{White_Space}+' \
+      '(?:[NSEW]\.?|North|South|East|West|Northeast|Northwest|Southeast|Southwest)?\p{White_Space}*' \
+      "(?:[A-Z][A-Za-z.'-]*\\p{White_Space}+){0,4}" \
       "#{STREET_SUFFIX}" '\b\.?' \
-      "(?:\\s*(?:Apt|Apartment|Suite|Ste|Unit|\#)\\s*[#{W}-]+)?",
+      "(?:\\p{White_Space}*(?:Apt|Apartment|Suite|Ste|Unit|\#)\\p{White_Space}*[#{W}-]+)?",
     )
 
     # US ZIP, with the optional +4. Bounded so it can't eat a 5-digit year range.
@@ -113,15 +113,15 @@ module Vicary
       '|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|PR|GU|VI|AS|MP'
     # After a USPS state code the ZIP is a ZIP whatever follows ("ID 83702 please").
     ZIP = Regexp.new(
-      '\b\d{5}(?:-\d{4})?\b(?=\s*\Z|\s*[,.]|\s+[A-Z]{2}\b)' \
-      "|(?<=\\b(?:#{USPS_STATES})\\s)" '\d{5}(?:-\d{4})?\b',
+      '\b\d{5}(?:-\d{4})?\b(?=\p{White_Space}*\Z|\p{White_Space}*[,.]|\p{White_Space}+[A-Z]{2}\b)' \
+      "|(?<=\\b(?:#{USPS_STATES})\\p{White_Space})" '\d{5}(?:-\d{4})?\b',
     )
 
     # Explicit age statements. Bare numbers are not ages; the phrasing is.
-    AGE = /\b(?:(?:I\s+am|I'm|aged?|age(?:d)?\s+of)\s+)(\d{1,2})\b(?=\s*(?:years?\s+old)?)|\b(\d{1,2})\s+years?\s+old\b/i
+    AGE = /\b(?:(?:I\p{White_Space}+am|I'm|aged?|age(?:d)?\p{White_Space}+of)\p{White_Space}+)(\d{1,2})\b(?=\p{White_Space}*(?:years?\p{White_Space}+old)?)|\b(\d{1,2})\p{White_Space}+years?\p{White_Space}+old\b/i
 
     # URLs. Student essays cite them, and a personal profile URL is PII.
-    URL_PATTERN = %r{\bhttps?://[^\s<>"']+|\bwww\.[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+[^\s<>"']*}
+    URL_PATTERN = %r{\bhttps?://[^\p{White_Space}<>"']+|\bwww\.[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+[^\p{White_Space}<>"']*}
 
     # Anonymization markers somebody upstream already substituted for real PII.
     #
@@ -155,12 +155,12 @@ module Vicary
     # The date after a DOB cue: numeric, "June 25, 2012" or "25 June 2012".
     DOB_DATE =
       '(?:\d{1,2}[/-]\d{1,2}[/-]\d{2,4}' \
-      "|#{MONTH}" '\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s+\d{4})?' \
-      '|\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+)?' "#{MONTH}" '(?:,?\s+\d{4})?)'
+      "|#{MONTH}" '\p{White_Space}+\d{1,2}(?:st|nd|rd|th)?(?:,?\p{White_Space}+\d{4})?' \
+      '|\d{1,2}(?:st|nd|rd|th)?\p{White_Space}+(?:of\p{White_Space}+)?' "#{MONTH}" '(?:,?\p{White_Space}+\d{4})?)'
     # Date of birth after a cue; the cue is masked with the date, as before.
     DOB = Regexp.new(
-      '\b(?:date\s+of\s+birth|d\.?o\.?b\.?|born(?:\s+on)?|birthday\s+(?:is|was)(?:\s+on)?)' \
-      '\s*:?\s*' "#{DOB_DATE}" '\b',
+      '\b(?:date\p{White_Space}+of\p{White_Space}+birth|d\.?o\.?b\.?|born(?:\p{White_Space}+on)?|birthday\p{White_Space}+(?:is|was)(?:\p{White_Space}+on)?)' \
+      '\p{White_Space}*:?\p{White_Space}*' "#{DOB_DATE}" '\b',
       Regexp::IGNORECASE,
     )
 
@@ -311,7 +311,7 @@ module Vicary
         first = identity_field(identity, :first_name)
         last = identity_field(identity, :last_name)
         school = identity_field(identity, :school_name)
-        extras = extra_names(identity).map { |raw| raw.to_s.strip }
+        extras = extra_names(identity).map { |raw| Whitespace.strip(raw.to_s) }
 
         # Keyed on the field VALUES, never on the identity object: a host that
         # reuses one mutable struct per request would otherwise get the previous
@@ -479,7 +479,7 @@ module Vicary
       def identity_field(identity, name)
         return "" unless identity.respond_to?(name)
 
-        identity.public_send(name).to_s.strip
+        Whitespace.strip(identity.public_send(name).to_s)
       end
 
       def extra_names(identity)

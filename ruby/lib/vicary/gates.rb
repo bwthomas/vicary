@@ -131,7 +131,7 @@ module Vicary
         # sentence containing a newline would otherwise let a partial
         # reconstruction satisfy the pattern and report `ok`.
         pattern = +"\\A" + Regexp.escape(parts[0])
-        parts[1..].each { |chunk| pattern << "([\\s\\S]*?)#{Regexp.escape(chunk)}" }
+        parts[1..].each { |chunk| pattern << "([\\p{White_Space}\\P{White_Space}]*?)#{Regexp.escape(chunk)}" }
         pattern << "\\z"
 
         found = Regexp.new(pattern).match(original)
@@ -179,7 +179,7 @@ module Vicary
         return [] unless %w[NAME SCHOOL ORGANIZATION LOCATION].include?(span.entity)
 
         span.literal
-            .split(/[\s\-]+/)
+            .split(/[\p{White_Space}\-]+/)
             .reject(&:empty?)
             .map { |t| t.sub(/\A[.,']+/, "").sub(/[.,']+\z/, "") }
             .select { |t| t.length >= 3 && !WEAK_TOKENS.include?(t.downcase) }

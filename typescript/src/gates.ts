@@ -20,6 +20,7 @@
  * the masker to report on itself.
  */
 
+import { pin } from "./whitespace.js";
 import {
   barFor,
   score,
@@ -211,7 +212,7 @@ export function leakProbes(span: SpecSpan): string[] {
     return [];
   }
   return span.literal
-    .split(/[\s\-]+/)
+    .split(pin(/[\s\-]+/))
     .filter((t) => t !== "")
     .map((t) => t.replace(/^[.,']+/, "").replace(/[.,']+$/, ""))
     .filter((t) => t.length >= 3 && !WEAK_TOKENS.has(t.toLowerCase()));

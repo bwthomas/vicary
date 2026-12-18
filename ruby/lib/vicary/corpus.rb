@@ -127,7 +127,7 @@ module Vicary
       end
 
       def asap_token?(region)
-        ASAP_TOKEN_RE.match?(region.strip)
+        ASAP_TOKEN_RE.match?(Whitespace.strip(region))
       end
 
       # Configured path to the corpus TSV, or `""`.

@@ -35,6 +35,7 @@
  * `asset/tests/test_lexicon.py` pins the other two against.
  */
 
+import { split as splitWs, strip as stripWs } from "./whitespace.js";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -116,9 +117,9 @@ export function parseLexicon(
   const lines = text.split(/\r?\n/);
   for (let i = 0; i < lines.length; i += 1) {
     const lineno = i + 1;
-    const stripped = (lines[i] ?? "").trim();
+    const stripped = stripWs(lines[i] ?? "");
     if (stripped.startsWith("#!")) {
-      const parts = stripped.slice(2).split(/\s+/).filter((part) => part !== "");
+      const parts = splitWs(stripped.slice(2));
       if (parts.length === 0) {
         throw new LexiconError(`${where}:${lineno}: empty directive`);
       }
@@ -159,7 +160,7 @@ export function parseLexicon(
       continue;
     }
     if (stripped === "" || stripped.startsWith("#")) continue;
-    for (const word of stripped.split(/\s+/)) {
+    for (const word of splitWs(stripped)) {
       if (word !== "") words.add(word.toLowerCase());
     }
   }

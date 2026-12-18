@@ -355,7 +355,7 @@ module Vicary
       end
 
       def keeps?(name)
-        key = name.downcase.split.map { |word| Sources.without_possessive(word) }.join(" ")
+        key = Whitespace.split(name.downcase).map { |word| Sources.without_possessive(word) }.join(" ")
         return false unless @allowlist.terms.include?(key)
         return true if @allowlist.rule == RULE_EVERY
 
@@ -390,7 +390,7 @@ module Vicary
           if after.match?(patterns.acts_on_writer)
             # "Don asked me" retells the source when Don is a companion it names
             # and the sentence shares a word with the source's sentences on him.
-            echo = @allowlist.companions[@text[start...finish].split.first.downcase]
+            echo = @allowlist.companions[Whitespace.split(@text[start...finish]).first.downcase]
             return true if echo.nil?
 
             sentence = sentence_around(start, finish)
@@ -398,7 +398,7 @@ module Vicary
           end
         end
         # A full name ("Jim Garvin") is the source's; only a cue beside it ties it to the writer.
-        full_name = @text[start...finish].strip.include?(" ")
+        full_name = Whitespace.strip(@text[start...finish]).include?(" ")
         @allowlist.types.each_value do |type|
           if type.cue == CUE_ROLE
             return true if before.match?(type.before)
@@ -421,9 +421,9 @@ module Vicary
         span.to_enum(:scan, type.near).any? do
           # "my best friend" with "best friend" ignored: the filler words took "best",
           # so an ignored phrase is checked against the match's tail.
-          words = Regexp.last_match[0].split
+          words = Whitespace.split(Regexp.last_match[0])
           !@allowlist.vocabulary.include?(words.last) &&
-            type.ignore.none? { |phrase| (parts = phrase.split) && words.last(parts.length) == parts }
+            type.ignore.none? { |phrase| (parts = Whitespace.split(phrase)) && words.last(parts.length) == parts }
         end
       end
 
@@ -447,8 +447,8 @@ module Vicary
       # Up to `words` words either side of start...finish, inside its sentence.
       def window(sentence, start, finish, words)
         text, head = sentence
-        left = text[0, start - head].split
-        right = text[(finish - head)..].split
+        left = Whitespace.split(text[0, start - head])
+        right = Whitespace.split(text[(finish - head)..])
         "#{left.last(words).join(" ")} #{text[(start - head)...(finish - head)]} #{right.first(words).join(" ")}"
       end
     end
