@@ -13,7 +13,7 @@ import pytest
 from vicary import config, gazetteer, lists, name_candidates
 from vicary.eval.conformance import PRIMITIVE_LIST_QUESTIONS, PRIMITIVE_LIST_REFUSALS
 from vicary.local_classifier import StudentIdentity
-from vicary.redaction import Redactor, build_redactor_if_enabled
+from vicary.redaction import Redactor, build_redactor_if_enabled, render_adlib
 
 JANE = StudentIdentity(first_name="Jane", last_name="Smith", school_name="Lincoln High")
 WORK = "I loved Crimson Zorblax so much."
@@ -196,6 +196,56 @@ def test_adlib_never_invents_a_swapped_stop_word(monkeypatch: pytest.MonkeyPatch
     assert seen and "zorblax" in seen[0]
 
 
+def _stand_in(rendered: str) -> str:
+    match = re.fullmatch(r"My friend (.+) came over\.", rendered)
+    assert match is not None, rendered
+    return match.group(1)
+
+
+def test_render_adlib_on_its_own_reads_its_lists_option_then_the_variable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    text = "My friend Okafor came over."
+    placeholders = _redactor().redact_inbound(text)
+    bundled = render_adlib(placeholders, text).text
+    # Make the bundled stand-in a stop word: any reader of the swap must pick another.
+    swap = {"stop_words_never_capitalised": [_stand_in(bundled).lower()]}
+    assert render_adlib(placeholders, text, lists=swap).text != bundled
+    assert render_adlib(placeholders, text, lists=lists.resolve(swap)).text != bundled
+    settings = tmp_path / "lists.json"
+    settings.write_text(json.dumps(swap), encoding="utf-8")
+    monkeypatch.setenv(config.LISTS_ENV_VAR, str(settings))
+    assert render_adlib(placeholders, text).text != bundled
+    # lists={} beats the variable, called on its own or through a redactor.
+    assert render_adlib(placeholders, text, lists={}).text == bundled
+    opted_out = build_redactor_if_enabled("guard-native", identity=JANE, render="adlib", lists={})
+    assert opted_out is not None
+    assert opted_out.redact_inbound(text).text == bundled
+
+
+def test_swapped_given_names_and_notable_people_decide_the_stand_in() -> None:
+    # A lone name the given-name tier lacks is a surname; listed, it draws a given name.
+    lone = "My friend Okafor came over."
+    placeholders = _redactor().redact_inbound(lone)
+    bundled = render_adlib(placeholders, lone).text
+    assert render_adlib(placeholders, lone, lists={"given_names": ["okafor"]}).text != bundled
+    # A stand-in pair the notable list names is re-drawn.
+    pair = "My friend Maria Okafor came over."
+    placeholders = _redactor().redact_inbound(pair)
+    bundled = render_adlib(placeholders, pair).text
+    notable = {"notable_people": [_stand_in(bundled)]}
+    assert render_adlib(placeholders, pair, lists=notable).text != bundled
+
+
+def test_render_adlib_with_lists_unset_reads_the_callers_use_scope() -> None:
+    pair = "My friend Maria Okafor came over."
+    placeholders = _redactor().redact_inbound(pair)
+    bundled = render_adlib(placeholders, pair).text
+    with lists.use(lists.resolve({"notable_people": [_stand_in(bundled)]})):
+        assert render_adlib(placeholders, pair).text != bundled
+        assert render_adlib(placeholders, pair, lists={}).text == bundled
+
+
 def test_a_path_extends_and_replace_takes_a_path(tmp_path: Path) -> None:
     works = tmp_path / "works.txt"
     works.write_text("# a class's reading list\n\nCrimson Zorblax\n", encoding="utf-8")
@@ -258,7 +308,6 @@ def test_empty_lists_at_the_call_site_beat_the_variable(
 ) -> None:
     _env_lists(tmp_path, monkeypatch)
     assert _inbound(WORK) == WORK
-    assert _redactor({}).word_lists is None
     assert _inbound(WORK, {}) == "I loved {NAME_1} so much."
 
 

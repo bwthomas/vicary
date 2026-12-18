@@ -274,7 +274,8 @@ module Vicary
         # map is the adlib inverse, `{stand-in: original}`, as in the reference.
         adlib = render_adlib(masked, minter.assigned, text,
                              seed: resolve_adlib_seed(options[:adlib_seed]), identity: identity,
-                             peers: options[:adlib_peers] ? true : false)
+                             peers: options[:adlib_peers] ? true : false,
+                             lists: Lists.active || {})
         return [adlib.text, n, adlib.restore_map, adlib]
       end
 

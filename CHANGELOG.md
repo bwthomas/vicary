@@ -45,6 +45,7 @@ Behaviour change in all three ports, pinned by new `source_allowlist` conformanc
 - Ruby: the gazetteer's fold applies Unicode's Final_Sigma rule, so `ΟΔΟΣ` folds to `οδος` as in Python and JavaScript (Ruby gave `οδοσ`, which missed every Greek name ending in sigma). `conformance/primitives.json` pins it in `gazetteer_normalize`.
 - Python's `mask_candidates` takes `skip_kinds` and `candidate_source`, as TypeScript's and Ruby's already did.
 - README: the keep carry across the two passes is Python-only.
+- `render_adlib` (`renderAdlib`) takes `lists` in every port, read as the redactor's is; called on its own it used to ignore `VICARY_LISTS` and could invent a swapped stop word. Through a redactor, output is unchanged.
 
 ### A literary cue's distance is counted in the writer's words
 

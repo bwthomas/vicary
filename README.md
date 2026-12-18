@@ -300,7 +300,10 @@ restore_adlib("Aven wrote it.", result.restore_map, result.adlib_tokens)  # "Mar
   puts originals back into a model reply, a lone token included.
 
 Adlib needs `guard-native` mode and applies to the inbound pass only. `render_adlib(result,
-original, seed=…, identity=…)` renders any numbered `guard-native` result after the fact.
+original, seed=…, identity=…, lists=…)` renders any numbered `guard-native` result after the
+fact. Its `lists` is read as the redactor's is (unset: the set in scope, else
+`VICARY_LISTS`, else the bundled lists), so pass the redactor's own `lists` to render with
+the same stop words and names.
 
 #### The algorithm, byte for byte
 

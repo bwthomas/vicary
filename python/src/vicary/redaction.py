@@ -1034,7 +1034,8 @@ class Redactor:
         result = self._apply(text, source="OUTPUT")
         if self.render == RENDER_ADLIB:
             return render_adlib(result, text, seed=self.adlib_seed,
-                                identity=self.identity, peers=self.adlib_peers)
+                                identity=self.identity, peers=self.adlib_peers,
+                                lists={} if self.word_lists is None else self.word_lists)
         return result
 
     @property
@@ -1240,6 +1241,7 @@ def render_adlib(
     seed: int | str = 0,
     identity: StudentIdentity | None = None,
     peers: bool = False,
+    lists: Mapping[str, Any] | word_lists.ListSet | None = None,
 ) -> RedactionResult:
     """Rewrite a placeholder result with invented values in place of every placeholder.
 
@@ -1254,6 +1256,11 @@ def render_adlib(
     ``original`` is the text ``result`` was redacted from: every word in it is
     off-limits as an invented token, and it keys the draw together with
     ``seed``. ``identity``'s words are off-limits too.
+
+    ``lists`` is read as :class:`Redactor`'s is (unset: the set a caller's
+    ``lists.use`` put in scope, else ``VICARY_LISTS``, else the bundled lists): a
+    swapped stop word is never invented, and a swapped given
+    name or notable person decides what an invented one may be.
 
     Raises :class:`ValueError` when ``result`` carries placeholders its restore
     map cannot place — an unnumbered or Guardrail result.
@@ -1287,13 +1294,15 @@ def render_adlib(
         identity_values = tuple(v for v in (identity.first_name, identity.last_name,
                                             identity.school_name, *identity.extra_names)
                                 if v)
-    swapped = word_lists.active()
-    invented = invent(
-        kinded, document=original, seed=seed,
-        stop_words=stop_words() if swapped is None else swapped.stop_words,
-        given_name=gazetteer.is_common_given_name, notable=gazetteer.is_notable,
-        identity=identity_values, peers=peers,
-    )
+    in_scope = word_lists.active() if lists is None else None
+    swapped = in_scope if in_scope is not None else word_lists.resolve(lists)
+    with word_lists.use(swapped):
+        invented = invent(
+            kinded, document=original, seed=seed,
+            stop_words=stop_words() if swapped is None else swapped.stop_words,
+            given_name=gazetteer.is_common_given_name, notable=gazetteer.is_notable,
+            identity=identity_values, peers=peers,
+        )
     out: list[str] = []
     rendered: list[tuple[RedactionSpan, str]] = []
     restore: dict[str, str] = {}

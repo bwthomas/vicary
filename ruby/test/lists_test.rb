@@ -80,11 +80,16 @@ class ListsTest < Minitest::Test
   end
 
   def test_replacing_given_names_drops_the_corroboration_increment_too
-    swapped = L.resolve("given_names" => { "replace" => ["zorblax"] })
-    L.use(swapped) do
+    # "aadam" is in the corroboration increment only, so only the swap can drop it.
+    refute Vicary::Gazetteer.common_given_name?("aadam")
+    assert Vicary::Gazetteer.vouches_for_a_given_name_in_corroboration?("aadam")
+    L.use(L.resolve("given_names" => ["zorblax"])) do
+      assert Vicary::Gazetteer.vouches_for_a_given_name_in_corroboration?("aadam")
+    end
+    L.use(L.resolve("given_names" => { "replace" => ["zorblax"] })) do
       assert Vicary::Gazetteer.common_given_name?("zorblax")
       refute Vicary::Gazetteer.common_given_name?("terrence")
-      refute Vicary::Gazetteer.vouches_for_a_given_name_in_corroboration?("terrence")
+      refute Vicary::Gazetteer.vouches_for_a_given_name_in_corroboration?("aadam")
     end
   end
 
@@ -185,6 +190,53 @@ class ListsTest < Minitest::Test
     end
     refute_empty seen
     assert_includes seen.first, "zorblax"
+  end
+
+  def render(text, lists = :unset)
+    masked, _, map = Vicary.redact_with_report(text, JANE)
+    opts = lists == :unset ? {} : { lists: lists }
+    Vicary.render_adlib(masked, map, text, **opts).text
+  end
+
+  def stand_in(rendered)
+    rendered[/\AMy friend (.+) came over\.\z/, 1] or flunk(rendered)
+  end
+
+  def test_render_adlib_on_its_own_reads_its_lists_option_then_the_variable
+    text = "My friend Okafor came over."
+    bundled = render(text)
+    # Make the bundled stand-in a stop word: any reader of the swap must pick another.
+    swap = { "stop_words_never_capitalised" => [stand_in(bundled).downcase] }
+    refute_equal bundled, render(text, swap)
+    refute_equal bundled, render(text, L.resolve(swap))
+    Dir.mktmpdir do |dir|
+      settings = File.join(dir, "lists.json")
+      File.write(settings, JSON.generate(swap))
+      ENV[Vicary::LISTS_ENV_VAR] = settings
+      refute_equal bundled, render(text)
+      # lists: {} beats the variable, called on its own or through redact.
+      assert_equal bundled, render(text, {})
+      assert_equal bundled, Vicary.redact(text, JANE, render: "adlib", lists: {})
+    end
+  end
+
+  def test_swapped_given_names_and_notable_people_decide_the_stand_in
+    # A lone name the given-name tier lacks is a surname; listed, it draws a given name.
+    lone = "My friend Okafor came over."
+    refute_equal render(lone), render(lone, "given_names" => ["okafor"])
+    # A stand-in pair the notable list names is re-drawn.
+    pair = "My friend Maria Okafor came over."
+    bundled = render(pair)
+    refute_equal bundled, render(pair, "notable_people" => [stand_in(bundled)])
+  end
+
+  def test_render_adlib_with_lists_unset_reads_the_callers_use_scope
+    pair = "My friend Maria Okafor came over."
+    bundled = render(pair)
+    L.use(L.resolve("notable_people" => [stand_in(bundled)])) do
+      refute_equal bundled, render(pair)
+      assert_equal bundled, render(pair, {})
+    end
   end
 
   def test_a_path_extends_and_replace_takes_a_path

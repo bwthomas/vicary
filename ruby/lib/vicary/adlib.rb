@@ -1019,8 +1019,10 @@ module Vicary
 
     # Rewrite a numbered placeholder result with invented values (see {Adlib}).
     # `original` is the text `masked` was redacted from. Raises ArgumentError when
-    # `masked` carries placeholders `restore_map` cannot place.
-    def render_adlib(masked, restore_map, original, seed: 0, identity: nil, peers: false)
+    # `masked` carries placeholders `restore_map` cannot place. `lists` is read as
+    # `redact`'s is (unset: the set a caller's `Lists.use` put in scope, else VICARY_LISTS, else
+    # the bundled lists).
+    def render_adlib(masked, restore_map, original, seed: 0, identity: nil, peers: false, lists: nil)
       spans = Spans.derive(masked, restore_map)
       if spans.empty?
         raise ArgumentError, "adlib needs a numbered restore map to render over" if masked.match?(Spans::PLACEHOLDER)
@@ -1046,12 +1048,15 @@ module Vicary
         identity_values = [identity.first_name, identity.last_name, identity.school_name, *extra]
                           .reject { |v| v.nil? || v.empty? }
       end
-      invented = Adlib.invent(
-        kinded, document: original, seed: seed, stop_words: Lists.stop_words,
-                given_name: ->(t) { Gazetteer.common_given_name?(t) },
-                notable: ->(n) { Gazetteer.notable?(n) }, identity: identity_values,
-                peers: peers
-      )
+      in_scope = Lists.active if lists.nil?
+      invented = Lists.use(in_scope || Lists.resolve(lists)) do
+        Adlib.invent(
+          kinded, document: original, seed: seed, stop_words: Lists.stop_words,
+                  given_name: ->(t) { Gazetteer.common_given_name?(t) },
+                  notable: ->(n) { Gazetteer.notable?(n) }, identity: identity_values,
+                  peers: peers
+        )
+      end
       out = +""
       rendered = []
       restore = {}

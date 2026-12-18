@@ -270,8 +270,13 @@ def _is_short(key: str) -> bool:
     return len(tokens) == 1 or (len(tokens) <= 3 and tokens[0] in PARTICLES)
 
 
-def resolve(lists: Mapping[str, Any] | None = None) -> ListSet | None:
-    """The list set for ``lists``, else ``VICARY_LISTS``, else ``None`` (the bundled lists)."""
+def resolve(lists: Mapping[str, Any] | ListSet | None = None) -> ListSet | None:
+    """The list set for ``lists``, else ``VICARY_LISTS``, else ``None`` (the bundled lists).
+
+    A resolved :class:`ListSet` passes straight through, as in the other ports.
+    """
+    if isinstance(lists, ListSet):
+        return lists
     if lists is not None:
         return _compiled(parse(lists))
     path = os.environ.get(config.LISTS_ENV_VAR, "").strip()

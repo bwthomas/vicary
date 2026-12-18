@@ -10,14 +10,14 @@ import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
-import { stopWords } from "../src/adlib.js";
+import { renderAdlib, stopWords } from "../src/adlib.js";
 import { CANDIDATE_RE, isNeverCapitalised } from "../src/candidates.js";
 import { conformanceDir } from "../src/conformance.js";
 import {
   isCommonGivenName, isTitle, isTitlePrefix, vouchesForAGivenNameInCorroboration,
 } from "../src/gazetteer.js";
 import {
-  LISTS_ENV_VAR, NAMES, OPERATIONS, active, invalidUtf8Offset, parse, resolve, use,
+  LISTS_ENV_VAR, NAMES, OPERATIONS, active, invalidUtf8Offset, parse, resolve, use, type ListSet,
 } from "../src/lists.js";
 import { redactBatchWithReport, redactWithReport } from "../src/redact.js";
 
@@ -118,10 +118,16 @@ test("title heads and prefixes rederive from the swapped works", () => {
 });
 
 test("replacing given names drops the corroboration increment too", () => {
+  // "aadam" is in the corroboration increment only, so only the swap can drop it.
+  assert.ok(!isCommonGivenName("aadam"));
+  assert.ok(vouchesForAGivenNameInCorroboration("aadam"));
+  use(resolve({ given_names: ["zorblax"] }), () => {
+    assert.ok(vouchesForAGivenNameInCorroboration("aadam"));
+  });
   use(resolve({ given_names: { replace: ["zorblax"] } }), () => {
     assert.ok(isCommonGivenName("zorblax"));
     assert.ok(!isCommonGivenName("terrence"));
-    assert.ok(!vouchesForAGivenNameInCorroboration("terrence"));
+    assert.ok(!vouchesForAGivenNameInCorroboration("aadam"));
   });
 });
 
@@ -159,6 +165,46 @@ test("adlib never invents a swapped stop word", () => {
     render: "adlib", lists: { stop_words_never_capitalised: ["zorblax"] },
   });
   assert.equal(result.render, "adlib");
+});
+
+const render = (text: string, options: { lists?: Record<string, unknown> | ListSet } = {}) =>
+  renderAdlib(redactWithReport(text, JANE), text, options).text;
+const standIn = (rendered: string): string =>
+  (rendered.match(/^My friend (.+) came over\.$/) as RegExpMatchArray)[1] as string;
+
+test("renderAdlib on its own reads its lists option, then the variable", () => {
+  const text = "My friend Okafor came over.";
+  const bundled = render(text);
+  // Make the bundled stand-in a stop word: any reader of the swap must pick another.
+  const swap = { stop_words_never_capitalised: [standIn(bundled).toLowerCase()] };
+  assert.notEqual(render(text, { lists: swap }), bundled);
+  assert.notEqual(render(text, { lists: resolve(swap) as ListSet }), bundled);
+  const dir = mkdtempSync(join(tmpdir(), "vicary-lists-"));
+  process.env[LISTS_ENV_VAR] = join(dir, "lists.json");
+  writeFileSync(process.env[LISTS_ENV_VAR], JSON.stringify(swap), "utf8");
+  assert.notEqual(render(text), bundled);
+  // lists: {} beats the variable, called on its own or through redact.
+  assert.equal(render(text, { lists: {} }), bundled);
+  assert.equal(redactWithReport(text, JANE, { render: "adlib", lists: {} }).text, bundled);
+});
+
+test("swapped given names and notable people decide the stand-in", () => {
+  // A lone name the given-name tier lacks is a surname; listed, it draws a given name.
+  const lone = "My friend Okafor came over.";
+  assert.notEqual(render(lone, { lists: { given_names: ["okafor"] } }), render(lone));
+  // A stand-in pair the notable list names is re-drawn.
+  const pair = "My friend Maria Okafor came over.";
+  const bundled = render(pair);
+  assert.notEqual(render(pair, { lists: { notable_people: [standIn(bundled)] } }), bundled);
+});
+
+test("renderAdlib with lists unset reads the caller's use scope", () => {
+  const pair = "My friend Maria Okafor came over.";
+  const bundled = render(pair);
+  use(resolve({ notable_people: [standIn(bundled)] }), () => {
+    assert.notEqual(render(pair), bundled);
+    assert.equal(render(pair, { lists: {} }), bundled);
+  });
 });
 
 test("a path extends and replace takes a path", () => {
