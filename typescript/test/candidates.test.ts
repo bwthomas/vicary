@@ -305,12 +305,11 @@ test("the lowercase route cannot claim the tail of a capitalised word", () => {
 test("an accented letter is a word character, as it is in the reference", () => {
   // The divergence the parity sweep caught. JavaScript's `\b` is ASCII-only, so a
   // transliterated `\b[a-z]` finds a boundary inside "naïve" and emits "ve" —
-  // a lowercase token the reference never produces. The reference emits "na" and
-  // stops, because `ï` is a word character to Python and the boundary is not
-  // there.
+  // a lowercase token the reference never produces. Since Latin-1 letters joined
+  // the word classes, the reference emits the whole word, accents included.
   assert.deepEqual(matches(LOWER_TOKEN, "naïve café Renée went home. i did too."), [
-    [0, 2, "na"],
-    [6, 9, "caf"],
+    [0, 5, "naïve"],
+    [6, 10, "café"],
     [17, 21, "went"],
     [22, 26, "home"],
     [28, 29, "i"],

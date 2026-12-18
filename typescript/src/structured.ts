@@ -40,6 +40,7 @@
 import { pin, rx, strip as stripWs } from "./whitespace.js";
 import { ALL_ON, KEEP, ON, SKIP } from "./categories.js";
 import { ibanSpans, vinSpans } from "./identifiers.js";
+import { literaryReading } from "./candidates.js";
 import { global, PlaceholderMinter } from "./minter.js";
 
 // ---------------------------------------------------------------------------
@@ -472,6 +473,9 @@ export interface StructuredResult {
   /** `[start, end, shift]` of each kept span in `reading`: the output's offset
    * minus the reading's just past it. */
   keptTokens: ReadonlyArray<readonly [number, number, number]>;
+  /** The writer's text with each structured span's letters overwritten, so a
+   * literary cue's distance is counted in the writer's words. */
+  literaryText: string;
 }
 
 /**
@@ -487,7 +491,7 @@ export function maskStructured(
   minter: PlaceholderMinter,
   detectorModes: Readonly<Record<string, string>> = ALL_ON,
 ): StructuredResult {
-  if (!text) return { text, nMasked: 0, reading: text, keptTokens: [] };
+  if (!text) return { text, nMasked: 0, reading: text, keptTokens: [], literaryText: text };
   const modeOf = (kind: string): string => detectorModes[kind] ?? ON;
 
   // The detectors read the writer's text and report spans; an overlap goes to
@@ -577,5 +581,7 @@ export function maskStructured(
     nMasked: maskedSpans.length,
     reading: keptTokens.length > 0 ? reading : masked,
     keptTokens,
+    // A literary cue's distance is the writer's, not the placeholders'.
+    literaryText: spans.length > 0 ? literaryReading(text, spans) : text,
   };
 }

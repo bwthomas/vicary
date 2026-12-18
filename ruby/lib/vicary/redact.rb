@@ -219,7 +219,7 @@ module Vicary
       minter = PlaceholderMinter.new(number: number_placeholders)
       return [text, 0, minter.assigned] if text.nil? || text.empty?
 
-      masked, n, reading, kept_tokens = Structured.mask_with_reading(text, identity, minter, modes)
+      masked, n, reading, kept_tokens, literary_text = Structured.mask_with_reading(text, identity, minter, modes)
 
       # Names read the text with structured spans already replaced: a URL or
       # email is not prose, and "www.Google.com" must not corroborate "Google"
@@ -238,6 +238,7 @@ module Vicary
             relation_refusal: relation_refusal,
             title_relation_refusal: title_relation_refusal,
             literary_cue_window: literary_cue_window,
+            literary_text: literary_text,
             sources: sources,
             skip_kinds: skipped,
             candidate_source: options[:candidate_source],

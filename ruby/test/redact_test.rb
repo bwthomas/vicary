@@ -332,6 +332,15 @@ class RedactTest < Minitest::Test
     refute_includes Vicary.redact(near, IDENTITY, literary_cue_window: 0), "Thor"
   end
 
+  def test_a_corroborated_surname_keeps_no_uncued_literary_name
+    # "Abraham Lincoln" corroborates bare "Lincoln"; that must not keep a bare "Thor" no cue vouches for.
+    text = "Abraham Lincoln gave a speech, and Lincoln won. Then Thor and I walked home."
+    masked = Vicary.redact(text, IDENTITY)
+    assert_includes masked, "and Lincoln won"
+    refute_includes masked, "Thor"
+    assert_includes Vicary.redact(text.sub("Then", "The myth says"), IDENTITY), "Thor"
+  end
+
   # --- D4 (0.4.0): collect structured spans, then names on the rendered text ---
 
   def test_a_candidate_inside_another_is_masked_whole_not_spliced_twice
@@ -364,5 +373,46 @@ class RedactTest < Minitest::Test
     assert_equal "Write to {EMAIL_1} or {NAME_1}.", masked
     assert_equal({ "{EMAIL_1}" => "maya.lopez@example.com", "{NAME_1}" => "Maya Lopez" },
                  restore_map.to_h)
+  end
+
+  # Every word class was `[A-Za-z]`, so "Dueñas" became "{NAME_1}ñas".
+  def test_an_accented_name_is_masked_whole_not_cut_at_the_accent
+    {
+      "María José Dueñas came." => "{NAME_1} came.",
+      "Inés Orta came." => "{NAME_1} came.",
+      "My sister Úrsula Galván is in college." => "My sister {NAME_1} is in college.",
+    }.each do |text, masked|
+      assert_equal masked, Vicary.redact(text, IDENTITY, names: Vicary::NAMES_GAZETTEER), text
+    end
+  end
+
+  def test_mask_unless_vouched_masks_an_unvouched_subject_of_a_person_verb
+    none = Person.new(first_name: "", last_name: "", school_name: "")
+    run = ->(t) { Vicary.redact(t, none, names: "gazetteer-lowercase") }
+    [['We went home. Horus said, "I will go."', "Horus"],
+     ["Zorvath always finishes the draft early.", "Zorvath"],
+     ["Don said hello.", "Don"]].each do |text, name|
+      refute_includes run.call(text), name, text
+    end
+    # Vouched for, ordinary, or written lower case elsewhere: kept.
+    [["Laughter played a big role in the story.", "Laughter"],
+     ["Will said no.", "Will"],
+     ["Gatsby walked to the dock in The Great Gatsby.", "Gatsby"],
+     ["Frodo said hi. He liked frodo a lot.", "Frodo"]].each do |text, kept|
+      assert_includes run.call(text), kept, text
+    end
+  end
+
+  def test_a_literary_cue_distance_is_counted_in_the_writers_words
+    own = Person.new(first_name: "Marguerite", last_name: "Delacroix-Whitfield", school_name: "")
+    none = Person.new(first_name: "", last_name: "", school_name: "")
+    run = ->(t, who) { Vicary.redact(t, who, names: "gazetteer-lowercase") }
+    assert_equal "The myth of {NAME_1} and {NAME_2}.",
+                 run.call("The myth of Marguerite Delacroix-Whitfield and Thor.", own)
+    assert_equal "The myth said call {PHONE_1} or Thor.",
+                 run.call("The myth said call 555 867 5309 or Thor.", none)
+    # Inside the name pass the text was already the writer's.
+    refute_includes run.call("The myth said Terrence Okonkwo and Thor left.", none), "Thor"
+    assert_includes run.call("The myth of Terrence and Thor.", none), "Thor"
   end
 end

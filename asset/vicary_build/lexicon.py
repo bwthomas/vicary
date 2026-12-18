@@ -42,6 +42,11 @@ def lexicon_path(name: str) -> Path:
 NEVER_CAPITALISED = "stop_words_never_capitalised"
 SOMETIMES_CAPITALISED = "stop_words_sometimes_capitalised"
 STOP_WORD_LISTS: tuple[str, str] = (NEVER_CAPITALISED, SOMETIMES_CAPITALISED)
+#: Measured from corpus casing by :mod:`vicary_build.casing`, not authored, so it
+#: carries no generated inflection region: its plurals are measured words too.
+COMMON_LOWER_CASE = "common_lower_case_words"
+#: The authored lists `python -m vicary_build lexicon` inflects.
+INFLECTED_LISTS: tuple[str, ...] = STOP_WORD_LISTS
 
 
 def stop_words() -> frozenset[str]:

@@ -153,6 +153,7 @@ test("the asset check names every file it needs, and passes only on all of them"
     "assets/MANIFEST.json",
     "assets/stop_words_never_capitalised.txt",
     "assets/stop_words_sometimes_capitalised.txt",
+    "assets/common_lower_case_words.txt",
   ]);
 });
 

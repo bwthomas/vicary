@@ -32,6 +32,7 @@ import { normalize } from "../src/gazetteer.js";
 import { stringItems } from "../src/items.js";
 import { redactWithReport } from "../src/redact.js";
 import { PlaceholderMinter } from "../src/minter.js";
+import { redact } from "../src/redact.js";
 import {
   ALLCAPS_RUN,
   ANY_TOKEN,
@@ -89,6 +90,10 @@ import {
   titleIsTheWritersOwnRelation,
   phoneticFunctionWords,
   trim,
+  CLAUSE_ADVERBS,
+  CLAUSE_VERBS,
+  isACommonLowerCaseWord,
+  leadsAClause,
   type Candidate,
   type Span,
 } from "../src/candidates.js";
@@ -308,6 +313,20 @@ test("the spec's relation word lists are this build's", () => {
   assert.deepEqual([...OVERRIDABLE_TIERS].sort(), spec.relation.overridableTiers);
 });
 
+test("the spec's mask-unless-vouched word lists and questions are this build's", () => {
+  // Both lists are typed by hand in each port; the questions pin the adverb
+  // slot, the -ly reach, the plural-noun trim and the lexicon's possessive fold.
+  const s = spec.subjectOfAClause;
+  assert.deepEqual([...CLAUSE_VERBS].sort(), s.verbs);
+  assert.deepEqual([...CLAUSE_ADVERBS].sort(), s.adverbs);
+  for (const q of s.leadsAClause) {
+    assert.equal(leadsAClause(q.text, q.end), q.leads, JSON.stringify(q.text));
+  }
+  for (const q of s.commonLowerCase) {
+    assert.equal(isACommonLowerCaseWord(q.word), q.common, q.word);
+  }
+});
+
 section("word_token", corpus, (text: string) => matches(WORD_TOKEN, text));
 section("lower_token", corpus, (text: string) => matches(LOWER_TOKEN, text));
 section("any_token", corpus, (text: string) => matches(ANY_TOKEN, text));
@@ -456,6 +475,14 @@ test("a bare literary name's evidence matches the reference, window by window", 
     const got = new LiteraryEvidence(text, tier, window).vouchesFor(name);
     assert.equal(got, vouches, `${name} / ${window} / ${text}`);
   }
+});
+
+test("a classmate named for a figure leaks exactly the reference's names", () => {
+  const { frame, names, leaks } = spec.classmateProbe;
+  const none = { firstName: "", lastName: "", schoolName: "" };
+  const got = names.filter((name: string) =>
+    redact(frame.replace("{name}", name), none, { names: "gazetteer-lowercase" }).includes(name));
+  assert.deepEqual(got, leaks);
 });
 
 test("a window that is not a count of words is refused", () => {

@@ -51,7 +51,7 @@ from vicary.local_classifier import StudentIdentity
 #: Bump on any change to the frames. Recorded on every eval row and used in the
 #: resume key, because a resumed record built from a different fixture is a
 #: foreign record, not a consenting one.
-FIXTURE_VERSION: str = "2026-12-16.2"
+FIXTURE_VERSION: str = "2026-12-18.1"
 
 VERDICT_REDACT: str = "redact"
 VERDICT_KEEP: str = "keep"
@@ -152,6 +152,8 @@ class Span:
     #: to, so they are named here rather than absorbed into a tolerance on the
     #: notability gate — a percentage threshold silently gives every future
     #: unresolvable KEEP span the same free pass these two earned on purpose.
+    #: ``"lexicon"`` means the measured ``common_lower_case_words`` lexicon
+    #: vouches for an ordinary word at a sentence start ("Laughter played").
     kept_by: str = "notability"
     #: What is supposed to make a REDACT span disappear. ``"absence"`` — the
     #: default and nearly all of them — means the gazetteer has never heard of it,
@@ -237,6 +239,10 @@ def is_own_identity(span: Span) -> bool:
 #: Every span here must disappear. None of these names is in the identity, so
 #: the shipped classifier is expected to leak all of them; that expectation is
 #: the baseline, not a bug in the fixture.
+#: The note every mask-unless-vouched recall frame shares.
+_UNVOUCHED_SUBJECT = ("Mask unless vouched: a lone sentence-initial capital before a "
+                      "person verb is a subject, and nothing here vouches for it.")
+
 RECALL_FRAMES: tuple[Frame, ...] = (
     Frame(
         frame_id="kinship-possessive",
@@ -502,6 +508,72 @@ RECALL_FRAMES: tuple[Frame, ...] = (
         note="One capitalised 'The' marks the writer as a stray capitaliser, and "
              "that dropped every later lone capital, a known town included.",
     ),
+    Frame(
+        frame_id="unvouched-subject-before-a-reporting-verb",
+        sentence='We went home. Horus said, "I will go."',
+        spans=(Span("NAME", "Horus", expect="{NAME}", redacted_by="context"),),
+        note=_UNVOUCHED_SUBJECT,
+    ),
+    Frame(
+        frame_id="unvouched-subject-told",
+        sentence='Zorvath told me a secret.',
+        spans=(Span("NAME", "Zorvath", expect="{NAME}", redacted_by="absence"),),
+        note=_UNVOUCHED_SUBJECT,
+    ),
+    Frame(
+        frame_id="unvouched-subject-asked",
+        sentence='Velmira asked the teacher.',
+        spans=(Span("NAME", "Velmira", expect="{NAME}", redacted_by="absence"),),
+        note=_UNVOUCHED_SUBJECT,
+    ),
+    Frame(
+        frame_id="unvouched-subject-walked",
+        sentence='We were late. Gatsby walked to class.',
+        spans=(Span("NAME", "Gatsby", expect="{NAME}", redacted_by="context"),),
+        note=_UNVOUCHED_SUBJECT,
+    ),
+    Frame(
+        frame_id="unvouched-subject-adverb-then-verb",
+        sentence='Quillon always finishes the draft early.',
+        spans=(Span("NAME", "Quillon", expect="{NAME}", redacted_by="absence"),),
+        note=_UNVOUCHED_SUBJECT,
+    ),
+    Frame(
+        frame_id="unvouched-subject-never-ate",
+        sentence='Xandor never ate lunch.',
+        spans=(Span("NAME", "Xandor", expect="{NAME}", redacted_by="absence"),),
+        note=_UNVOUCHED_SUBJECT,
+    ),
+    Frame(
+        frame_id="unvouched-subject-played",
+        sentence='Brakka played soccer at recess.',
+        spans=(Span("NAME", "Brakka", expect="{NAME}", redacted_by="absence"),),
+        note=_UNVOUCHED_SUBJECT,
+    ),
+    Frame(
+        frame_id="unvouched-subject-ran",
+        sentence='Achilles ran home.',
+        spans=(Span("NAME", "Achilles", expect="{NAME}", redacted_by="context"),),
+        note=_UNVOUCHED_SUBJECT,
+    ),
+    Frame(
+        frame_id="unvouched-subject-called",
+        sentence='Tybalt called me last night.',
+        spans=(Span("NAME", "Tybalt", expect="{NAME}", redacted_by="absence"),),
+        note=_UNVOUCHED_SUBJECT,
+    ),
+    Frame(
+        frame_id="unvouched-subject-wrote",
+        sentence='Frodo wrote a song for us.',
+        spans=(Span("NAME", "Frodo", expect="{NAME}", redacted_by="absence"),),
+        note=_UNVOUCHED_SUBJECT,
+    ),
+    Frame(
+        frame_id="unvouched-subject-ly-adverb-then-verb",
+        sentence='Hermes quickly walked to the bus.',
+        spans=(Span("NAME", "Hermes", expect="{NAME}", redacted_by="context"),),
+        note=_UNVOUCHED_SUBJECT,
+    ),
 )
 
 
@@ -712,6 +784,23 @@ KEEP_FRAMES: tuple[Frame, ...] = (
         note="Lower-case 'god' is a cue. Capitalised 'God' is not, because "
              "church narratives about classmates write it.",
     ),
+    Frame(
+        frame_id="common-word-subject-before-a-person-verb",
+        sentence="Laughter played a big role in the story.",
+        spans=(Span("NAME", "Laughter", verdict=VERDICT_KEEP, kept_by="lexicon"),),
+        note="The guard on mask unless vouched: English writes 'laughter' lower "
+             "case far more often than capitalised mid-sentence, so its capital "
+             "at a sentence start is the sentence's. The one ASAP set-8 span the "
+             "rule broke the gate on before the lexicon.",
+    ),
+    Frame(
+        frame_id="character-subject-vouched-by-its-work-title",
+        sentence="Gatsby walked to the dock in The Great Gatsby, staring at a "
+                 "green light.",
+        spans=(Span("NAME", "Gatsby", verdict=VERDICT_KEEP),),
+        note="Mask unless vouched, vouched: a sentence-initial subject of a "
+             "person verb survives when the document names its work.",
+    ),
 )
 
 
@@ -758,6 +847,28 @@ INTERSECTION_FRAMES: tuple[Frame, ...] = (
         ),
         note="Two names, two mechanisms, one sentence — and one placeholder "
              "token for both, which is exactly what makes a restore ambiguous.",
+    ),
+    Frame(
+        frame_id="intersect-cue-distance-past-an-identity",
+        sentence="The myth of Marguerite Delacroix-Whitfield and Thor.",
+        spans=(
+            Span("NAME", "Marguerite Delacroix-Whitfield", expect="{NAME}"),
+            Span("NAME", "Thor", expect="{NAME}", redacted_by="context"),
+        ),
+        note="The cue is six of the writer's words from Thor, past a window of "
+             "four. Counted on the placeholder text it was four, and Thor kept: the "
+             "identity's three words had collapsed into one.",
+    ),
+    Frame(
+        frame_id="intersect-cue-distance-past-a-phone",
+        sentence="The myth said call 555 867 5309 or Thor.",
+        spans=(
+            Span("PHONE", "555 867 5309", expect="{PHONE}"),
+            Span("NAME", "Thor", verdict=VERDICT_KEEP),
+        ),
+        note="The cue is four of the writer's words from Thor (digits are none), "
+             "so Thor keeps. Counted on the placeholder text, PHONE was a fifth "
+             "word and Thor masked.",
     ),
     Frame(
         frame_id="intersect-school-and-friend",

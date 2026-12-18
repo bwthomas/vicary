@@ -390,7 +390,7 @@ module Vicary
       #
       # Returns `[masked_text, n_masked, reading, kept_tokens]`.
       def mask_with_reading(text, identity, minter, modes = nil)
-        return [text, 0, text, []] if text.nil? || text.empty?
+        return [text, 0, text, [], text] if text.nil? || text.empty?
 
         modes ||= {}
 
@@ -466,7 +466,9 @@ module Vicary
         masked = pieces.join
         reading = kept_tokens.empty? ? masked : reading_pieces.join
 
-        [masked, masked_spans.length, reading, kept_tokens]
+        # A literary cue's distance is the writer's, not the placeholders'.
+        literary_text = spans.empty? ? text : Candidates.literary_reading(text, spans)
+        [masked, masked_spans.length, reading, kept_tokens, literary_text]
       end
 
       private

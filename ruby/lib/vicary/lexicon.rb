@@ -57,6 +57,9 @@ module Vicary
     NEVER_CAPITALISED = "stop_words_never_capitalised"
     SOMETIMES_CAPITALISED = "stop_words_sometimes_capitalised"
     STOP_WORD_LISTS = [NEVER_CAPITALISED, SOMETIMES_CAPITALISED].freeze
+    # Words English writes lower case far more often than capitalised mid-sentence,
+    # measured from corpus casing by `vicary_build.casing`. Not a stop word list.
+    COMMON_LOWER_CASE = "common_lower_case_words"
 
     # Every word that must never become a name candidate: both halves, unioned.
     # Word for word the list that shipped as a single `stop_words.txt` through

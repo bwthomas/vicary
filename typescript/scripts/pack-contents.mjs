@@ -33,6 +33,7 @@ export const REQUIRED_ASSET_FILES = [
   "assets/MANIFEST.json",
   "assets/stop_words_never_capitalised.txt",
   "assets/stop_words_sometimes_capitalised.txt",
+  "assets/common_lower_case_words.txt",
 ];
 
 /**

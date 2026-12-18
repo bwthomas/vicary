@@ -263,6 +263,9 @@ _LANDMARK_SUFFIXES: frozenset[str] = frozenset(
 _NEVER_CAPITALISED: frozenset[str] = lexicon.load(lexicon.NEVER_CAPITALISED)
 _SOMETIMES_CAPITALISED: frozenset[str] = lexicon.load(lexicon.SOMETIMES_CAPITALISED)
 _STOP_WORDS: frozenset[str] = lexicon.stop_words()
+#: Words whose capital at a sentence start is the sentence's, not a name's: the
+#: measured lexicon :func:`_subject_of_a_clause` exempts ("Laughter played").
+_COMMON_LOWER_CASE: frozenset[str] = lexicon.load(lexicon.COMMON_LOWER_CASE)
 
 #: Contraction and possessive tails. ``[A-Z][A-Za-z'’]*`` matches "I'm" as one
 #: token, so without stripping these the stoplist never sees the word — "I'm"
@@ -284,8 +287,18 @@ _CLITICS: tuple[str, ...] = (
 #: documents, short all-caps runs were emphasis in every instance.
 _ALLCAPS_RUN: int = 3
 
+#: The letters a word is made of, pinned as explicit ranges so all three ports
+#: agree byte for byte: ASCII plus the Latin-1 letters (U+00C0-U+00FF less the
+#: multiplication and division signs). Before these, every class was ``[A-Za-z]``
+#: and "María José Dueñas" was cut at each accent into "Mar", "Jos" and "Due",
+#: which masked the fragments and left "ía", "é" and "ñas" behind. Letters past
+#: Latin-1 (Ł, Ž, ş) still break a word; see the CHANGELOG.
+_UPPER = "A-Z\u00c0-\u00d6\u00d8-\u00de"
+_LOWER = "a-z\u00df-\u00f6\u00f8-\u00ff"
+_LETTER = _UPPER + _LOWER
+
 #: Any word token, used to find all-caps runs and mid-sentence capitals.
-_WORD_TOKEN = re.compile(r"[A-Za-z][A-Za-z'’-]*")
+_WORD_TOKEN = re.compile(rf"[{_LETTER}][{_LETTER}'’-]*")
 
 #: Where a sentence begins: start of text, after terminal punctuation and any
 #: closing quote, after a line break, or immediately inside an *opening* quote. A
@@ -303,14 +316,14 @@ _WORD_TOKEN = re.compile(r"[A-Za-z][A-Za-z'’-]*")
 #: An apostrophe inside a word cannot match: the quote must not be preceded by a
 #: letter, so "don't" and "Narciso's" are untouched.
 _SENTENCE_BREAK = re.compile(
-    r"(?:\A|[.!?][\"'’”\)]*\s+|\n+|(?:(?<=\s)|\A)[\"'‘“](?=[A-Za-z]))\s*"
+    rf"(?:\A|[.!?][\"'’”\)]*\s+|\n+|(?:(?<=\s)|\A)[\"'‘“](?=[{_LETTER}]))\s*"
 )
 
 #: One entirely-lowercase word. The leading ``\b`` is what keeps this from
 #: matching the tail of a capitalised word — there is no word boundary between
 #: the "T" and the "errence" of "Terrence", so the capitalised route keeps
 #: exclusive claim on anything it can see.
-_LOWER_TOKEN = re.compile(r"\b[a-z][a-z'’-]*")
+_LOWER_TOKEN = re.compile(rf"\b[{_LOWER}][{_LOWER}'’-]*")
 
 #: Word-initial particles that legitimately carry an interior capital, so an
 #: interior capital on one of them is a name shape rather than orthographic
@@ -350,7 +363,7 @@ _PIECE = re.compile(r"[^'’\-‐-―]+")
 #: walk is in :func:`_capitalises_inside_a_word`; the word it reaches is the
 #: same substring :data:`_WORD_TOKEN` would have produced, because the walk uses
 #: that token's own continuation class.
-_INTERIOR_CAP_HINT = re.compile(r"[A-Za-z'’-][A-Z]")
+_INTERIOR_CAP_HINT = re.compile(rf"[{_LETTER}'’-][{_UPPER}]")
 
 #: The characters :data:`_WORD_TOKEN` continues a word through, and the ones it
 #: can *begin* a word on. Sets rather than the patterns themselves because the
@@ -427,7 +440,7 @@ _PHONETIC_REGISTER_MIN: int = 2
 _PHONETIC_ALT = "|".join(
     sorted(_PHONETIC_FUNCTION_WORDS, key=lambda w: (-len(w), w))
 )
-_PHONETIC_TOKEN = re.compile(rf"(?<![A-Za-z'’-])(?:{_PHONETIC_ALT})(?![A-Za-z'’-])")
+_PHONETIC_TOKEN = re.compile(rf"(?<![{_LETTER}'’-])(?:{_PHONETIC_ALT})(?![{_LETTER}'’-])")
 
 
 def phonetic_function_words(
@@ -483,7 +496,7 @@ _PARTICLE_ALT = "|".join(_PARTICLES)
 #: One capitalised word, hyphens and apostrophes included so
 #: "Raghunathan-Bell" and "O'Brien" stay whole, and the possessive comes with
 #: the name rather than being left behind as a fragment.
-_WORD = r"[A-Z][A-Za-z'’]*(?:-[A-Z][A-Za-z'’]*)*"
+_WORD = rf"[{_UPPER}][{_LETTER}'’]*(?:-[{_UPPER}][{_LETTER}'’]*)*"
 
 def _compile_candidate_re(honorifics: tuple[str, ...]) -> re.Pattern[str]:
     """The candidate pattern for one honorific list (swappable; see :mod:`vicary.lists`)."""
@@ -493,7 +506,7 @@ def _compile_candidate_re(honorifics: tuple[str, ...]) -> re.Pattern[str]:
         rf"""
         \b
         {lead}                                     # Mrs. / Coach
-        (?: [A-Z] \. \s* )*                        # J.
+        (?: [{_UPPER}] \. \s* )*                  # J.
         {_WORD}
         (?: \s+ (?: (?: {_PARTICLE_ALT} ) \s+ )? {_WORD} )*
         """,
@@ -755,7 +768,7 @@ def _trim(
 
 #: Any word token, either case. Used only by the title scan, which cannot key on
 #: capitalisation because a student may write a title however they like.
-_ANY_TOKEN = re.compile(r"[A-Za-z][A-Za-z'’-]*")
+_ANY_TOKEN = re.compile(rf"[{_LETTER}][{_LETTER}'’-]*")
 
 #: The one fold the title scan applies before consulting the prefix index. A word
 #: processor turns every apostrophe curly, so "Charlotte’s Web" tokenises with a
@@ -769,7 +782,7 @@ _CURLY_APOSTROPHE = str.maketrans({"’": "'", "‘": "'", "ʼ": "'", "′": "'"
 #: A capitalised word that is *not* sentence-initial. "I" is excluded because
 #: every writer capitalises it whether or not they capitalise names, so it is the
 #: one capital that says nothing about their habits.
-_MID_SENTENCE_CAP = re.compile(r"(?<=[a-z,;:]\s)([A-Z][a-z]{2,})")
+_MID_SENTENCE_CAP = re.compile(rf"(?<=[{_LOWER},;:]\s)([{_UPPER}][{_LOWER}]{{2,}})")
 
 #: Mid-sentence capitals above which a document is taken to mark its proper nouns
 #: with capitals — at which point a *lowercase* token is evidence against a name.
@@ -803,7 +816,7 @@ _MARKS_PROPER_NOUNS_MIN: int = 2
 #: directly that they are not keeping standard capitalisation. Matched at the
 #: start of the text as well as after a sentence break.
 _LOWERCASE_SENTENCE_START = re.compile(
-    r"(?:\A|(?<=[.!?]\s))\s*[a-z]", re.MULTILINE
+    rf"(?:\A|(?<=[.!?]\s))\s*[{_LOWER}]", re.MULTILINE
 )
 
 #: A bare lower-case first-person "i" — the other unambiguous tell, and the one
@@ -1000,7 +1013,7 @@ _TITLE_ABBREVIATIONS: frozenset[str] = frozenset({
 })
 
 #: Matches the abbreviation a break candidate sits directly behind.
-_TRAILING_WORD = re.compile(r"([A-Za-z]+)\.\s*\Z")
+_TRAILING_WORD = re.compile(rf"([{_LETTER}]+)\.\s*\Z")
 
 #: Words that name the letter after them as a letter: "a capital C", "a big M".
 #: Feedback on spelling and capitals says this all the time, and the letter then
@@ -1011,7 +1024,7 @@ LETTER_NAMING_WORDS: frozenset[str] = frozenset({
 })
 
 #: The word directly before a span, read back over whitespace and an opening quote.
-_PRECEDING_WORD = re.compile(r"([A-Za-z]+)[\s'\"‘“]*\Z")
+_PRECEDING_WORD = re.compile(rf"([{_LETTER}]+)[\s'\"‘“]*\Z")
 
 
 def is_a_letter_not_a_name(text: str, start: int, end: int) -> bool:
@@ -1670,6 +1683,80 @@ def suppressed_as_an_unevidenced_capital(
     )
 
 
+#: Verbs whose subject is almost always a person: reporting verbs and the common
+#: things people do, in the past and third-person present forms a sentence-initial
+#: subject takes. Closed on purpose: an open class ("any word ending -s") would read
+#: "Technology changes" as a person, and a present form that is also a plural noun
+#: ("laughs", "screams", "studies") is left out because "Boisterous laughs rang"
+#: reads as a subject and verb. Pinned in ``conformance/primitives.json``.
+_CLAUSE_VERBS: frozenset[str] = frozenset({
+    "said", "says", "asked", "asks", "told", "tells", "replied", "answered",
+    "explained", "explains", "shouted", "yelled", "whispered", "wrote",
+    "writes", "added", "laughed", "smiled", "cried", "nodded", "agreed",
+    "agrees", "argued", "argues", "insisted", "insists", "admitted", "admits",
+    "warned", "warns", "promised", "mentioned", "exclaimed", "muttered",
+    "screamed", "sighed", "thinks", "believes", "knew", "wants", "wanted",
+    "wondered", "wonders", "finishes", "finished", "walked", "ran", "went",
+    "came", "played", "lived", "sat", "stood", "ate", "slept", "studied",
+    "learned", "met", "visited", "loves", "loved", "liked", "hates", "hated",
+    "decided", "decides", "tried", "texted", "drove", "called",
+})
+#: Adverbs that may stand between the subject and the verb ("X always finishes"),
+#: beside any lower-case word ending in -ly.
+_CLAUSE_ADVERBS: frozenset[str] = frozenset({
+    "always", "never", "often", "also", "just", "then", "still", "even",
+    "sometimes", "once", "soon", "already", "again", "almost", "seldom",
+})
+_FOLLOWING_WORDS = re.compile(rf"[ \t]+([{_LOWER}]+)(?:[ \t]+([{_LOWER}]+))?(?![{_LETTER}'’-])")
+
+
+def _subject_of_a_clause(
+    run: list[str], start: int, end: int, text: str, starts: frozenset[int],
+    emphasis: tuple[tuple[int, int], ...],
+) -> bool:
+    """A lone sentence-initial capital, outside emphasis, that :func:`leads_a_clause`
+    and that the document never writes lower-case. A heading does not exempt it:
+    the lower-case verb shows the line is not in title case, so its first capital
+    is a sentence start's."""
+    return (len(run) == 1 and start in starts
+            and not is_a_common_lower_case_word(run[0])
+            and not any(start < e and end > s for s, e in emphasis)
+            and leads_a_clause(text, end)
+            and not _written_lower_case_elsewhere(text, run[0]))
+
+
+def is_a_common_lower_case_word(word: str) -> bool:
+    """Whether English writes ``word`` lower case far more often than capitalised
+    mid-sentence, per the measured ``common_lower_case_words`` lexicon. "Laughter",
+    "Will" and "Hope" are; "Don" and "Bob" are not."""
+    return without_possessive(word).lower() in _COMMON_LOWER_CASE
+
+
+def _written_lower_case_elsewhere(text: str, word: str) -> bool:
+    """Whether ``text`` also writes ``word`` as a lower-case word: "Laughter played
+    a big role" in an essay about laughter. Read whatever the writer's habit, since
+    it only ever leaves a capital as dropped as it was before."""
+    lowered = without_possessive(word.lower())
+    return any(without_possessive(m.group(0)) == lowered
+               for m in _LOWER_TOKEN.finditer(text))
+
+
+def leads_a_clause(text: str, end: int) -> bool:
+    """Whether the span ending at ``end`` is followed by a verb a person does:
+    "Horus said", "Zorvath always finishes". Such a capital is the subject of its
+    sentence, which a name is far more often than an ordinary word, so a
+    sentence-initial capital here is masked unless something vouches for it (a
+    title, a genre word, the sources) rather than dropped as orthography."""
+    match = _FOLLOWING_WORDS.match(text, end)
+    if match is None:
+        return False
+    first, second = match.group(1), match.group(2)
+    if first in _CLAUSE_VERBS:
+        return True
+    return (second is not None and second in _CLAUSE_VERBS
+            and (first in _CLAUSE_ADVERBS or (first.endswith("ly") and len(first) > 3)))
+
+
 def find_title_spans(
     text: str,
     is_title: TitleOracle,
@@ -1874,7 +1961,7 @@ def _find_lowercase_candidates(
 #: because a bare ``ms`` or ``dr`` is as often "ms paint" or "dr" for drive.
 _TITLED_WORD_RE = re.compile(
     r"\b(?:(?:mrs|mr|ms|dr|prof)\.[ \t]+|(?:mrs|mr)[ \t]+)"
-    r"([A-Za-z][A-Za-z'’]*(?:-[A-Za-z][A-Za-z'’]*)*)",
+    rf"([{_LETTER}][{_LETTER}'’]*(?:-[{_LETTER}][{_LETTER}'’]*)*)",
     re.IGNORECASE,
 )
 
@@ -2069,9 +2156,13 @@ def find_candidates(
             # Requiring a second signal is only sound when there is a second
             # signal to require, which is why this is reached only where an
             # oracle exists — see :func:`suppressed_as_an_unevidenced_capital`.
+            # ...except a sentence-initial subject of a verb a person does, which
+            # is masked unless a title, a genre word or the sources vouch for it.
             if given_name is not None and suppressed_as_an_unevidenced_capital(
                 run, start, starts, emphasis, headings,
                 written_as_a_capital, given_name, given_name_corroboration,
+            ) and not _subject_of_a_clause(
+                run, start, start + len(joined), text, starts, emphasis,
             ):
                 continue
             # ...and the other half of the same question, for the capital the
@@ -2402,7 +2493,7 @@ _RELATION_ALTERNATION: str = "|".join(sorted(_RELATION_CUES))
 #: Up to two words may sit between the possessive and the relation noun — "my
 #: next-door neighbor", "my best friend", "my old soccer coach". Lower-case only,
 #: so a capitalised name cannot be swallowed as a modifier.
-_MODIFIERS: str = r"(?:[a-z][a-z'’-]*\s+){0,2}"
+_MODIFIERS: str = rf"(?:[{_LOWER}][{_LOWER}'’-]*\s+){{0,2}}"
 
 #: "my cousin " immediately before the span. Anchored at the end: the relation
 #: phrase has to run right up to the name, which is what makes it name *that*
@@ -2513,17 +2604,25 @@ _LITERARY_CUES: frozenset[str] = frozenset({
     "poem", "poems", "poet", "playwright", "author", "authors", "protagonist",
     "antagonist", "character", "characters", "narrator",
 })
+#: Each cue as written with a possessive too ("the poet's Thor"), so the read stays a
+#: set lookup per word; "god" in lower case only. A name's own possessive is no cue.
+_LITERARY_CUE_SPELLINGS: frozenset[str] = frozenset(
+    cue + ending for cue in _LITERARY_CUES for ending in ("", "'s", "’s", "'", "’")
+)
+_GOD_SPELLINGS: frozenset[str] = frozenset(
+    "god" + ending for ending in ("", "'s", "’s", "'", "’")
+)
 #: Everyday phrases that spell a cue word without being about literature.
 _NOT_A_LITERARY_CUE = re.compile(
-    r"(?<![A-Za-z])(?:oh,? my god|oh,? god|my god|thank god|thank the gods|god knows"
+    rf"(?<![{_LETTER}])(?:oh,? my god|oh,? god|my god|thank god|thank the gods|god knows"
     r"|swear to god|for god'?s sake|god forbid|god bless"
     r"|(?:great|good|strong|bad|real|nice|such a|what a|of|in|out of) characters?"
     r"|(?:a|the|total|living|absolute|local) legend|legend (?:in|on|at|of our)"
     r"|(?:so|was|is|pretty|really|totally|super|kind of|kinda) epic"
-    r"|epic (?:fail|win|day|time|night|game|moment|party)|novel idea)(?![A-Za-z])",
+    r"|epic (?:fail|win|day|time|night|game|moment|party)|novel idea)(?![{_LETTER}])",
     re.IGNORECASE,
 )
-_LITERARY_WORD = re.compile(r"[A-Za-z][A-Za-z'’]*")
+_LITERARY_WORD = re.compile(rf"[{_LETTER}][{_LETTER}'’]*")
 _NON_CUE_WORDS: tuple[str, ...] = ("god", "character", "legend", "epic", "novel")
 
 
@@ -2550,6 +2649,27 @@ def check_literary_cue_window(window: float | None) -> int | None:
     )
 
 
+_LETTER_RE = re.compile(f"[{_LETTER}]")
+
+
+def literary_reading(text: str, spans: Iterable[tuple[int, int]]) -> str:
+    """The writer's ``text`` as :class:`LiteraryEvidence` reads it beside placeholders.
+
+    Each letter inside a span (an identity, email or phone the structured pass
+    claimed) is overwritten in place, so the span keeps the words the writer wrote:
+    a placeholder can't move a name into or out of the cue window ("The myth of
+    Marguerite Delacroix-Whitfield and Thor" stays six words from the cue, not four),
+    but no word of it is a cue, a mention or part of a longer name.
+    """
+    pieces: list[str] = []
+    cursor = 0
+    for start, end in sorted(spans):
+        pieces += [text[cursor:start], _LETTER_RE.sub("x", text[start:end])]
+        cursor = end
+    pieces.append(text[cursor:])
+    return "".join(pieces)
+
+
 class LiteraryEvidence:
     """Which bare literary-tier names one document vouches for.
 
@@ -2559,7 +2679,8 @@ class LiteraryEvidence:
     keeps only on evidence: it also stands inside a title or full name ("The Great
     Gatsby", "Jay Gatsby"), or a word from :data:`_LITERARY_CUES` is within
     ``window`` words of one of its mentions (anywhere, when ``window`` is ``None``).
-    A literary possessive is no cue: "Thor's mom and Krishna" would vouch for both.
+    A cue's possessive counts ("the poet's Thor"); a name's own possessive is no
+    cue: "Thor's mom and Krishna" would vouch for both.
 
     The text is read once, on the first question, and each name answered once, so
     a long essay costs its length rather than its square.
@@ -2593,7 +2714,7 @@ class LiteraryEvidence:
         found = _LITERARY_WORD.findall(text)
         self._lowered = lowered = [word.lower() for word in found]
         self._cues = [i for i, word in enumerate(lowered)
-                      if word in _LITERARY_CUES or found[i] == "god"]
+                      if word in _LITERARY_CUE_SPELLINGS or found[i] in _GOD_SPELLINGS]
         return [match.span() for match in _LITERARY_WORD.finditer(text)]
 
     def _mentions(self, key: str) -> list[int]:
@@ -2813,6 +2934,7 @@ def candidates_to_mask(
     mid_sentence_corroboration: bool = True,
     skip_kinds: frozenset[str] = frozenset(),
     candidate_source: CandidateSource | None = None,
+    literary_text: str | None = None,
 ) -> list[Candidate]:
     """The candidates :func:`mask_candidates` would mask, right to left.
 
@@ -2827,6 +2949,9 @@ def candidates_to_mask(
     document's sources, the landmark/settlement table, the notability filter or
     surname corroboration kept. A span reaching past that
     kept span still masks, and a span ``skip_kinds`` dropped absorbs nothing.
+    ``literary_text`` is the text a bare literary name's cue distance is counted
+    on, when ``text`` has placeholders in it (see :func:`literary_reading`); it
+    defaults to ``text``.
     """
     literary_cue_window = check_literary_cue_window(literary_cue_window)
     lowered_keep = {k.lower() for k in keep}
@@ -2852,7 +2977,10 @@ def candidates_to_mask(
         )
     # Built on the writer's text, before any of it is masked.
     literary = (
-        LiteraryEvidence(text, notability_tier, literary_cue_window)
+        LiteraryEvidence(
+            text if literary_text is None else literary_text,
+            notability_tier, literary_cue_window,
+        )
         if notability_tier is not None else None
     )
     from_sources = DocumentSources(sources, text) if sources is not None else None

@@ -46,6 +46,22 @@ Behaviour change in all three ports, pinned by new `source_allowlist` conformanc
 - Python's `mask_candidates` takes `skip_kinds` and `candidate_source`, as TypeScript's and Ruby's already did.
 - README: the keep carry across the two passes is Python-only.
 
+### A literary cue's distance is counted in the writer's words
+
+The cue window was counted on the text after identities, emails and phones became placeholders, so a placeholder moved names in and out of it. "The myth of Marguerite Delacroix-Whitfield and Thor" kept Thor, because the identity's three words had collapsed into one `{NAME}`. "The myth said call 555 867 5309 or Thor" masked Thor, because `{PHONE}` added a word that the digits never were. The distance is now counted on the writer's text, so the first masks Thor and the second keeps it. A structured span's words count toward the distance, but none of them is a cue, a mention or part of a longer name.
+
+### A genre word's possessive vouches for a literary name
+
+"The poet's Thor" and "the author’s Thor" masked Thor, because the cue check compared the whole word, possessive and all, against the genre list. A genre word now counts with its possessive (`'s`, `’s`, `'`, `’`), as does lower-case "god's"; a name's own possessive still never vouches, so "Thor's mom and Krishna" masks Krishna. The read stays one set lookup per word. Same behaviour in all three ports; pinned by six new `literary_evidence` questions in `conformance/primitives.json`.
+
+### A sentence-initial subject of a person verb is masked unless vouched for
+
+A lone sentence-initial capital that no tier knew was dropped as orthography, so "Horus said, \"I will go.\"" and "Zorvath always finishes the draft early." left the name in the text. It is now masked when a closed-list person verb follows it, directly or after an adverb, unless a title, a genre word or the sources vouch for it. A word the document also writes lower case, or one in the new measured `common_lower_case_words` lexicon ("Laughter", "Will", "Hope"), is exempt. On a 20-name by 13-frame leak probe, leaks fell from 144/260 to 24/260 (the rest are verbs outside the list, such as "grabbed" and "is"); the ASAP set-8 over-fire gate stays at 0.6087 against its 0.61 bar and persuade-20 at 6.90 against 7.4. Same behaviour in all three ports; pinned by 13 new frames (fixture 2026-12-18.1) and a `subject_of_a_clause` block in `conformance/primitives.json`.
+
+### Accented names are masked whole
+
+Every word class in name detection was `[A-Za-z]`, so an accented name was cut at each accent: `María José Dueñas` came out as `{NAME_2}ía {LOCATION_1}é {NAME_1}ñas` and `Inés Orta` as `Inés {NAME_1}`. Word classes now include the Latin-1 letters (U+00C0-U+00FF less × and ÷), pinned as the same explicit ranges in all three ports. On 9,000 held-out name cases (fresh templates, ASAP sets 1-7, Faker en_US/es_MX/en_IN), surviving accent fragments fell from 475 to 0. Letters past Latin-1 (Ł, Ž, ş) still break a word.
+
 ### Candidate sources: a host's own detector feeds guard-native's filters
 
 A host can now hand guard-native its own detector (an ONNX model, an LLM, a customer's list) as a candidate source. Its spans join the native candidates and then face every keep, source, notability and relation filter, so the detector adds recall without bypassing them. Overlaps resolve after the filters: a native span that is itself masked wins every overlap, while one a filter keeps (a notable name, a keep-list entry, a skipped kind) no longer blocks a source span that reaches past it, so a name only the source saw cannot leak behind it. A source span lying wholly inside a native span that a filter kept is a fragment of that name and is dropped. Candidates carry a kind, so a source can contribute places and organisations as well as names.

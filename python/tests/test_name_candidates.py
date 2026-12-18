@@ -2130,3 +2130,64 @@ def test_mask_candidates_takes_skip_kinds_like_its_siblings():
     skipped, n_skipped = mask_candidates(text, skip_kinds=frozenset({"NAME"}))
     assert n_plain >= 1 and "Daniel" not in plain
     assert (skipped, n_skipped) == (text, 0)
+
+
+# ---------------------------------------------------------------------------
+# Mask unless vouched: a sentence-initial subject of a person verb
+# ---------------------------------------------------------------------------
+
+def _redact_lowercase(text: str) -> str:
+    return build_redactor_if_enabled(
+        "guard-native", names="gazetteer-lowercase", render="placeholder",
+    ).redact_inbound(text).text
+
+
+@pytest.mark.parametrize("text, end, leads", [
+    ("Horus said, hello", 5, True),
+    ("Zorvath always finishes", 7, True),
+    ("Velmira quickly walked", 7, True),
+    ("Velmira fly walked", 7, False),
+    ("Boisterous laughs rang", 10, False),
+    ("Odin\tsaid nothing", 4, True),
+    ("Odin, said", 4, False),
+    ("Technology changes everything", 10, False),
+])
+def test_leads_a_clause_reads_a_person_verb_after_the_span(text, end, leads) -> None:
+    assert nc.leads_a_clause(text, end) is leads
+
+
+@pytest.mark.parametrize("word, common", [
+    ("Don", False), ("Bob", False), ("Will", True), ("Hope", True),
+    ("Laughter", True), ("Hope's", True), ("Horus", False),
+])
+def test_the_lexicon_holds_ordinary_words_and_not_names(word, common) -> None:
+    assert nc.is_a_common_lower_case_word(word) is common
+
+
+@pytest.mark.parametrize("text, name", [
+    ('We went home. Horus said, "I will go."', "Horus"),
+    ("Zorvath always finishes the draft early.", "Zorvath"),
+    ("Don said hello.", "Don"),
+])
+def test_an_unvouched_subject_of_a_person_verb_is_masked(text, name) -> None:
+    assert name not in _redact_lowercase(text)
+
+
+@pytest.mark.parametrize("text, kept", [
+    ("Laughter played a big role in the story.", "Laughter"),
+    ("Will said no.", "Will"),
+    ("Gatsby walked to the dock in The Great Gatsby.", "Gatsby"),
+    # The document writes the word lower case, so the capital is orthography.
+    ("Frodo said hi. He liked frodo a lot.", "Frodo"),
+    # Outside the rule: "waits" is not a closed-list person verb.
+    ("Gatsby waits by the dock.", "Gatsby"),
+])
+def test_a_vouched_or_ordinary_subject_is_kept(text, kept) -> None:
+    assert kept in _redact_lowercase(text)
+
+
+def test_a_known_miss_an_author_subject_without_a_cue_is_masked() -> None:
+    # Pinned so a change shows: "wrote" makes Homer a subject and nothing in the
+    # sentence vouches for him (no cue, no title). Not a frame, because a KEEP
+    # frame that misses would break the 100% KEEP-precision gate.
+    assert "Homer" not in _redact_lowercase("Homer wrote the Iliad.")

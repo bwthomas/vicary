@@ -79,7 +79,7 @@ def _cmd_lexicon(args: argparse.Namespace) -> int:
     except reference.ReferenceError as exc:
         print(exc, file=sys.stderr)
         return 2
-    for name in lexicon.names():
+    for name in lexicon.INFLECTED_LISTS:
         path, changed = lexicon.rewrite(name, veto=veto)
         entries = len(lexicon.load(name))
         state = "rewritten" if changed else "unchanged"
@@ -140,6 +140,16 @@ def _cmd_literary_tier(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_common_words(args: argparse.Namespace) -> int:
+    """Re-measure ``common_lower_case_words`` from the operator's corpora, offline."""
+    from vicary_build import casing
+
+    path, entries = casing.write(Path(args.persuade), Path(args.clear),
+                                 Path(args.exclude_profile))
+    print(f"{path.name} rewritten — {entries} words", file=sys.stderr)
+    return 0
+
+
 def _cmd_manifest(args: argparse.Namespace) -> int:
     """Refresh the manifest without rebuilding, for when a lexicon changed.
 
@@ -187,6 +197,21 @@ def main(argv: list[str] | None = None) -> int:
              "tracked census and given-name tables",
     )
     inflect.set_defaults(func=_cmd_lexicon)
+
+    common = sub.add_parser(
+        "common-words",
+        help="re-measure the common lower-case word list from corpus casing",
+    )
+    common.add_argument("--persuade", required=True,
+                        help="Persuade 2.0 train CSV, or its zip")
+    common.add_argument("--clear", required=True, help="CLEAR corpus xlsx")
+    common.add_argument(
+        "--exclude-profile",
+        default=str(config.REPO_ROOT / "conformance" / "corpora" / "persuade-20"
+                    / "profile.json"),
+        help="a gate corpus profile whose essays the measure must not read",
+    )
+    common.set_defaults(func=_cmd_common_words)
 
     recut = sub.add_parser(
         "given-tiers",

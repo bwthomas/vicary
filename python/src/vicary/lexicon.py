@@ -123,6 +123,9 @@ def load(name: str) -> frozenset[str]:
 NEVER_CAPITALISED = "stop_words_never_capitalised"
 SOMETIMES_CAPITALISED = "stop_words_sometimes_capitalised"
 STOP_WORD_LISTS: tuple[str, str] = (NEVER_CAPITALISED, SOMETIMES_CAPITALISED)
+#: Words English writes lower case far more often than capitalised mid-sentence,
+#: measured from corpus casing by ``vicary_build.casing``. Not a stop word list.
+COMMON_LOWER_CASE = "common_lower_case_words"
 
 
 def stop_words() -> frozenset[str]:

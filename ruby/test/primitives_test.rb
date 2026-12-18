@@ -195,6 +195,20 @@ class PrimitivesTest < Minitest::Test
     assert_equal SPEC["relation"]["overridable_tiers"], C::OVERRIDABLE_TIERS.to_a.sort
   end
 
+  def test_the_specs_mask_unless_vouched_lists_and_questions_are_this_builds
+    # Both lists are typed by hand in each port; the questions pin the adverb
+    # slot, the -ly reach, the plural-noun trim and the lexicon's possessive fold.
+    spec = SPEC["subject_of_a_clause"]
+    assert_equal spec["verbs"], C::CLAUSE_VERBS.to_a.sort
+    assert_equal spec["adverbs"], C::CLAUSE_ADVERBS.to_a.sort
+    spec["leads_a_clause"].each do |q|
+      assert_equal q["leads"], C.leads_a_clause?(q["text"], q["end"]), q["text"].inspect
+    end
+    spec["common_lower_case"].each do |q|
+      assert_equal q["common"], C.common_lower_case_word?(q["word"]), q["word"]
+    end
+  end
+
   def test_the_specs_corroborating_tier_is_this_builds
     # The policy string, checked separately for the reason `constants` is: a port
     # that compared against "person" or "notable" corroborates nothing, and every
@@ -212,6 +226,16 @@ class PrimitivesTest < Minitest::Test
       got = C::LiteraryEvidence.new(row["text"], tier, row["window"]).vouches_for?(row["name"])
       assert_equal row["vouches"], got, row.inspect
     end
+  end
+
+  def test_a_classmate_named_for_a_figure_leaks_exactly_the_references_names
+    spec = SPEC["classmate_probe"]
+    none = Struct.new(:first_name, :last_name, :school_name, keyword_init: true)
+                 .new(first_name: "", last_name: "", school_name: "")
+    got = spec["names"].select do |name|
+      Vicary.redact(spec["frame"].sub("{name}", name), none, names: "gazetteer-lowercase").include?(name)
+    end
+    assert_equal spec["leaks"], got
   end
 
   def test_an_assignments_sources_give_the_references_list_and_answers

@@ -145,6 +145,39 @@ module Vicary
       @sometimes_capitalised ||= Lexicon.load(Lexicon::SOMETIMES_CAPITALISED)
     end
 
+    # Words whose capital at a sentence start is the sentence's, not a name's: the
+    # measured lexicon {.subject_of_a_clause?} exempts ("Laughter played").
+    def self.common_lower_case
+      @common_lower_case ||= Lexicon.load(Lexicon::COMMON_LOWER_CASE)
+    end
+
+    # Verbs whose subject is almost always a person: reporting verbs and the
+    # common things people do, in the past and third-person present forms a
+    # sentence-initial subject takes. Closed on purpose: an open class ("any word
+    # ending -s") would read "Technology changes" as a person, and a present form
+    # that is also a plural noun ("laughs", "screams", "studies") is left out
+    # because "Boisterous laughs rang" reads as a subject and verb. Pinned in
+    # `conformance/primitives.json`.
+    CLAUSE_VERBS = Set.new(%w[
+      said says asked asks told tells replied answered
+      explained explains shouted yelled whispered wrote
+      writes added laughed smiled cried nodded agreed
+      agrees argued argues insisted insists admitted admits
+      warned warns promised mentioned exclaimed muttered
+      screamed sighed thinks believes knew wants wanted
+      wondered wonders finishes finished walked ran went
+      came played lived sat stood ate slept studied
+      learned met visited loves loved liked hates hated
+      decided decides tried texted drove called
+    ]).freeze
+
+    # Adverbs that may stand between the subject and the verb ("X always
+    # finishes"), beside any lower-case word ending in -ly.
+    CLAUSE_ADVERBS = Set.new(%w[
+      always never often also just then still even
+      sometimes once soon already again almost seldom
+    ]).freeze
+
     # Contraction and possessive tails. `[A-Z][A-Za-z'’]*` matches "I'm" as one
     # token, so without stripping these the stoplist never sees the word — "I'm"
     # and "As" were the two most common over-fires on real prose. The
@@ -165,7 +198,16 @@ module Vicary
     ALLCAPS_RUN = 3
 
     # Any word token, used to find all-caps runs and mid-sentence capitals.
-    WORD_TOKEN = /[A-Za-z][A-Za-z'’-]*/
+    # The letters a word is made of, pinned as explicit ranges so all three ports
+    # agree byte for byte: ASCII plus the Latin-1 letters (U+00C0-U+00FF less the
+    # multiplication and division signs). With `[A-Za-z]` alone, "María José
+    # Dueñas" was cut at each accent and "ía", "é" and "ñas" survived masking.
+    UPPER = "A-Z\u00C0-\u00D6\u00D8-\u00DE"
+    LOWER = "a-z\u00DF-\u00F6\u00F8-\u00FF"
+    LETTER = UPPER + LOWER
+    UPPER_CHAR = /[#{UPPER}]/
+    LOWER_CHAR = /\A[#{LOWER}]/
+    WORD_TOKEN = /[#{LETTER}][#{LETTER}'’-]*/
 
     # Word-initial particles that legitimately carry an interior capital, so an
     # interior capital on one of them is a name shape rather than orthographic
@@ -204,13 +246,13 @@ module Vicary
     # is in {Candidates.capitalises_inside_a_word?}; the word it reaches is the
     # same substring {WORD_TOKEN} would have produced, because the walk uses
     # that token's own continuation class.
-    INTERIOR_CAP_HINT = /[A-Za-z'’-][A-Z]/
+    INTERIOR_CAP_HINT = /[#{LETTER}'’-][#{UPPER}]/
 
     # The complement of {WORD_TOKEN}'s continuation class, and its first-character
     # class. The interior-capital walk reads outwards from a hint rather than
     # forwards from a word, so it needs the boundary rather than the token.
-    NOT_WORD_CHARACTER = /[^A-Za-z'’-]/
-    WORD_FIRST_CHARACTER = /[A-Za-z]/
+    NOT_WORD_CHARACTER = /[^#{LETTER}'’-]/
+    WORD_FIRST_CHARACTER = /[#{LETTER}]/
 
     # Where a sentence begins: start of text, after terminal punctuation and any
     # closing quote, after a line break, or immediately inside an *opening*
@@ -231,7 +273,7 @@ module Vicary
     # `\A` rather than `^`, so it is start-of-text and not start-of-line — the
     # two differ here and the difference is every hard-wrapped line in the
     # corpus.
-    SENTENCE_BREAK = /(?:\A|[.!?]["'’”)]*\p{White_Space}+|\n+|(?:(?<=\p{White_Space})|\A)["'‘“](?=[A-Za-z]))\p{White_Space}*/
+    SENTENCE_BREAK = /(?:\A|[.!?]["'’”)]*\p{White_Space}+|\n+|(?:(?<=\p{White_Space})|\A)["'‘“](?=[#{LETTER}]))\p{White_Space}*/
 
     # Words whose trailing period abbreviates rather than ends a sentence, and
     # which are followed by a name more often than not.
@@ -255,7 +297,7 @@ module Vicary
     ]).freeze
 
     # Matches the abbreviation a break candidate sits directly behind.
-    TRAILING_WORD = /([A-Za-z]+)\.\p{White_Space}*\z/
+    TRAILING_WORD = /([#{LETTER}]+)\.\p{White_Space}*\z/
 
     # Words that name the letter after them as a letter: "a capital C", "a big M".
     # Feedback on spelling and capitals says this all the time, and the letter
@@ -265,7 +307,7 @@ module Vicary
     LETTER_NAMING_WORDS = Set.new(%w[capital big small lowercase uppercase letter]).freeze
 
     # The word directly before a span, read back over whitespace and an opening quote.
-    PRECEDING_WORD = /([A-Za-z]+)[\p{White_Space}'"‘“]*\z/
+    PRECEDING_WORD = /([#{LETTER}]+)[\p{White_Space}'"‘“]*\z/
 
     # {SENTENCE_BREAK} with the `\A` arm removed, so it cannot match empty.
     #
@@ -282,13 +324,16 @@ module Vicary
     # Every arm here consumes at least one character, which is what makes the
     # retry terminate.
     SENTENCE_BREAK_NONEMPTY =
-      /(?:[.!?]["'’”)]*\p{White_Space}+|\n+|(?:(?<=\p{White_Space})|\A)["'‘“](?=[A-Za-z]))\p{White_Space}*/
+      /(?:[.!?]["'’”)]*\p{White_Space}+|\n+|(?:(?<=\p{White_Space})|\A)["'‘“](?=[#{LETTER}]))\p{White_Space}*/
 
     # One entirely-lowercase word. The leading boundary is what keeps this from
     # matching the tail of a capitalised word — there is no word boundary between
     # the "T" and the "errence" of "Terrence", so the capitalised route keeps
     # exclusive claim on anything it can see.
-    LOWER_TOKEN = Regexp.new("#{NOT_WORD_BEFORE}[a-z][a-z'’-]*")
+    LOWER_TOKEN = Regexp.new("#{NOT_WORD_BEFORE}[#{LOWER}][#{LOWER}'’-]*")
+    # The one or two lower-case words after a span, anchored at the span's end
+    # (`\G`): {.leads_a_clause?} reads them for a person verb.
+    FOLLOWING_WORDS = Regexp.new("\\G[ \t]+([#{LOWER}]+)(?:[ \t]+([#{LOWER}]+))?(?![#{LETTER}'’-])")
 
     # Tokens a lowercase span must reach before it is emitted at all. Set to 2
     # deliberately, and it is the single decision that makes the lowercase route
@@ -338,9 +383,9 @@ module Vicary
     PHONETIC_REGISTER_MIN = 2
 
     PHONETIC_TOKEN = Regexp.new(
-      "(?<![A-Za-z'’-])(?:" +
+      "(?<![#{LETTER}'’-])(?:" +
         PHONETIC_FUNCTION_WORDS.keys.sort_by { |w| [-w.length, w] }.join("|") +
-        ")(?![A-Za-z'’-])"
+        ")(?![#{LETTER}'’-])"
     )
 
     HONORIFIC_SET = Set.new(HONORIFICS.map(&:downcase)).freeze
@@ -348,7 +393,7 @@ module Vicary
     # One capitalised word, hyphens and apostrophes included so
     # "Raghunathan-Bell" and "O'Brien" stay whole, and the possessive comes with
     # the name rather than being left behind as a fragment.
-    WORD = "[A-Z][A-Za-z'’]*(?:-[A-Z][A-Za-z'’]*)*"
+    WORD = "[#{UPPER}][#{LETTER}'’]*(?:-[#{UPPER}][#{LETTER}'’]*)*"
 
     # A capitalised, name-shaped span: an optional honorific, optional initials,
     # then one or more capitalised words joined by optional lowercase particles.
@@ -364,7 +409,7 @@ module Vicary
       Regexp.new(
         "#{NOT_WORD_BEFORE}" \
         "#{lead}" \
-        '(?:[A-Z]\.\p{White_Space}*)*' \
+        "(?:[#{UPPER}]\\.\\p{White_Space}*)*" \
         "#{WORD}" \
         "(?:\\p{White_Space}+(?:(?:#{PARTICLES.join('|')})\\p{White_Space}+)?#{WORD})*",
       )
@@ -388,7 +433,7 @@ module Vicary
 
     # Any word token, either case. Used only by the title scan, which cannot key
     # on capitalisation because a student may write a title however they like.
-    ANY_TOKEN = /[A-Za-z][A-Za-z'’-]*/
+    ANY_TOKEN = /[#{LETTER}][#{LETTER}'’-]*/
 
     # The one fold the title scan applies before consulting the prefix index. A
     # word processor turns every apostrophe curly, so "Charlotte’s Web" tokenises
@@ -480,7 +525,7 @@ module Vicary
     # Mid-sentence capital. "I" is excluded because every writer capitalises it
     # whether or not they capitalise names, so it is the one capital that says
     # nothing about their habits.
-    MID_SENTENCE_CAP = /(?<=[a-z,;:]\p{White_Space})([A-Z][a-z]{2,})/
+    MID_SENTENCE_CAP = /(?<=[#{LOWER},;:]\p{White_Space})([#{UPPER}][#{LOWER}]{2,})/
 
     # Mid-sentence capitals above which a document is taken to mark its proper
     # nouns with capitals — at which point a *lowercase* token is evidence
@@ -517,7 +562,7 @@ module Vicary
     # A sentence opening on a lower-case letter, which is the writer telling us
     # directly that they are not keeping standard capitalisation. Matched at the
     # start of the text as well as after a sentence break.
-    LOWERCASE_SENTENCE_START = /(?:\A|(?<=[.!?]\p{White_Space}))\p{White_Space}*[a-z]/
+    LOWERCASE_SENTENCE_START = /(?:\A|(?<=[.!?]\p{White_Space}))\p{White_Space}*[#{LOWER}]/
 
     # A bare lower-case first-person "i" — the other unambiguous tell, and the
     # one that survives a writer who does capitalise sentence openings.
@@ -668,7 +713,7 @@ module Vicary
     # soccer coach Deshawn" is accepted exactly as "my old soccer coach Deshawn"
     # is. Kept as-is because the behaviour is identical in all three languages
     # and a port is the wrong place to change a rule.
-    MODIFIERS = "(?:[a-z][a-z'’-]*\\p{White_Space}+){0,2}"
+    MODIFIERS = "(?:[#{LOWER}][#{LOWER}'’-]*\\p{White_Space}+){0,2}"
 
     # "my cousin " immediately before the span. Anchored at the end: the relation
     # phrase has to run right up to the name, which is what makes it name *that*
@@ -716,21 +761,26 @@ module Vicary
       legends epic novel novels novella poem poems poet playwright author authors
       protagonist antagonist character characters narrator
     ]).freeze
-    LITERARY_WORD = /[A-Za-z][A-Za-z'’]*/
+    POSSESSIVE_ENDINGS = ["", "'s", "\u2019s", "'", "\u2019"].freeze
+    # Each cue with its possessive too ("the poet's Thor"); a name's own possessive is no cue.
+    LITERARY_CUE_SPELLINGS = Set.new(LITERARY_CUES.flat_map { |cue| POSSESSIVE_ENDINGS.map { |ending| cue + ending } }).freeze
+    # "god" counts in lower case only, possessive included.
+    GOD_SPELLINGS = Set.new(POSSESSIVE_ENDINGS.map { |ending| "god#{ending}" }).freeze
+    LITERARY_WORD = /[#{LETTER}][#{LETTER}'’]*/
     # LITERARY_WORD's matches, each with the run of non-letters before it.
-    GAP_THEN_LITERARY_WORD = /([^A-Za-z]*)([A-Za-z][A-Za-z'’]*)/
+    GAP_THEN_LITERARY_WORD = /([^#{LETTER}]*)([#{LETTER}][#{LETTER}'’]*)/
     # Every NOT_A_LITERARY_CUE phrase spells one of these.
     NON_CUE_WORDS = %w[god character legend epic novel].freeze
     # Everyday phrases that spell a cue word without being about literature.
     NOT_A_LITERARY_CUE = /
-      (?<![A-Za-z])(?:
+      (?<![#{LETTER}])(?:
       oh,?[ ]my[ ]god|oh,?[ ]god|my[ ]god|thank[ ]god|thank[ ]the[ ]gods|god[ ]knows
       |swear[ ]to[ ]god|for[ ]god'?s[ ]sake|god[ ]forbid|god[ ]bless
       |(?:great|good|strong|bad|real|nice|such[ ]a|what[ ]a|of|in|out[ ]of)[ ]characters?
       |(?:a|the|total|living|absolute|local)[ ]legend|legend[ ](?:in|on|at|of[ ]our)
       |(?:so|was|is|pretty|really|totally|super|kind[ ]of|kinda)[ ]epic
       |epic[ ](?:fail|win|day|time|night|game|moment|party)|novel[ ]idea
-      )(?![A-Za-z])
+      )(?![#{LETTER}])
     /xi
     # How many words may separate a bare literary name from its cue.
     DEFAULT_LITERARY_CUE_WINDOW = 4
@@ -741,6 +791,25 @@ module Vicary
     # (anywhere, when +window+ is nil). "Yesterday Thor and I walked home" has
     # neither, so it masks. The text is read once and each name answered once.
     # Mirrors Python's LiteraryEvidence.
+    LETTER_ONE = /[#{LETTER}]/
+
+    # The writer's `text` as LiteraryEvidence reads it beside placeholders.
+    #
+    # Each letter inside a span (an identity, email or phone the structured pass
+    # claimed) is overwritten in place, so the span keeps the words the writer
+    # wrote: a placeholder can't move a name into or out of the cue window ("The
+    # myth of Marguerite Delacroix-Whitfield and Thor" stays six words from the cue,
+    # not four), but no word of it is a cue, a mention or part of a longer name.
+    def self.literary_reading(text, spans)
+      out = +""
+      cursor = 0
+      spans.map { |s, e, *| [s, e] }.sort.each do |start, stop|
+        out << text[cursor...start] << text[start...stop].gsub(LETTER_ONE, "x")
+        cursor = stop
+      end
+      out << text[cursor..].to_s
+    end
+
     class LiteraryEvidence
       def initialize(text, tier, window = DEFAULT_LITERARY_CUE_WINDOW)
         @text = text
@@ -772,7 +841,7 @@ module Vicary
           at += gap.length
           lowered = word.downcase
           # "god" counts only in lower case, so "God" in a church narrative is no cue.
-          @cues << @lowered.length if LITERARY_CUES.include?(lowered) || word == "god"
+          @cues << @lowered.length if LITERARY_CUE_SPELLINGS.include?(lowered) || (word.start_with?("god") && GOD_SPELLINGS.include?(word))
           @lowered << lowered
           @starts << at
           @ends << (at += word.length)
@@ -1296,11 +1365,11 @@ module Vicary
           # A byte comparison rather than `token[0].match?(/[A-Z]/)`, which
           # allocated a one-character string and ran a regex for every word of
           # every document. Exact, not an approximation: {WORD_TOKEN}'s first
-          # character is `[A-Za-z]`, so it is ASCII, a single byte, and
+          # character is a LETTER; an ASCII one is a single byte, and
           # lower-case exactly when it is not upper-case — which is what splits
           # the two halves, at one test rather than two.
           first = token.getbyte(0)
-          if first >= 97 && first <= 122
+          if first >= 97 ? first <= 122 : (first >= 0xC3 && token.match?(LOWER_CHAR))
             next unless lower_case
 
             # {.strip} copies the string whether or not it takes anything off,
@@ -1501,6 +1570,50 @@ module Vicary
                          is_given_for_corroboration)
       end
 
+      # A lone sentence-initial capital, outside emphasis, that {.leads_a_clause?}
+      # and that the document never writes lower-case. A heading does not exempt
+      # it: the lower-case verb shows the line is not in title case, so its first
+      # capital is a sentence start's.
+      def subject_of_a_clause?(run, start, finish, text, starts, emphasis)
+        run.length == 1 && starts.include?(start) &&
+          !common_lower_case_word?(run[0]) &&
+          !overlaps?(emphasis, start, finish) &&
+          leads_a_clause?(text, finish) &&
+          !written_lower_case_elsewhere?(text, run[0])
+      end
+
+      # Whether English writes `word` lower case far more often than capitalised
+      # mid-sentence, per the measured `common_lower_case_words` lexicon.
+      # "Laughter", "Will" and "Hope" are; "Don" and "Bob" are not.
+      def common_lower_case_word?(word)
+        Candidates.common_lower_case.include?(Sources.without_possessive(word).downcase)
+      end
+
+      # Whether `text` also writes `word` as a lower-case word: "Laughter played a
+      # big role" in an essay about laughter. Read whatever the writer's habit,
+      # since it only ever leaves a capital as dropped as it was before.
+      def written_lower_case_elsewhere?(text, word)
+        lowered = Sources.without_possessive(word.downcase)
+        each_match(text, LOWER_TOKEN).any? { |m| Sources.without_possessive(m[0]) == lowered }
+      end
+
+      # Whether the span ending at `finish` is followed by a verb a person does:
+      # "Horus said", "Zorvath always finishes". Such a capital is the subject of
+      # its sentence, which a name is far more often than an ordinary word, so a
+      # sentence-initial capital here is masked unless something vouches for it
+      # (a title, a genre word, the sources) rather than dropped as orthography.
+      def leads_a_clause?(text, finish)
+        match = FOLLOWING_WORDS.match(text, finish)
+        return false if match.nil?
+
+        first = match[1]
+        second = match[2]
+        return true if CLAUSE_VERBS.include?(first)
+
+        !second.nil? && CLAUSE_VERBS.include?(second) &&
+          (CLAUSE_ADVERBS.include?(first) || (first.end_with?("ly") && first.length > 3))
+      end
+
       # Whether this document capitalises words that cannot be names.
       #
       # Counts mid-sentence capitals landing on the **never-capitalised** half of
@@ -1561,17 +1674,17 @@ module Vicary
       # confused with correct English, because correct English has no such form.
       def interior_capital?(word)
         word.scan(PIECE).each do |piece|
-          next if piece.length < 2 || !piece.match?(/\A[A-Za-z]+\z/) || upper?(piece)
+          next if piece.length < 2 || !piece.match?(/\A[#{LETTER}]+\z/o) || upper?(piece)
 
           lowered = piece.downcase
           start = 1
           INTERIOR_CAPITAL_PREFIXES.each do |prefix|
             next unless lowered.start_with?(prefix) && piece.length > prefix.length &&
-                        piece[prefix.length].match?(/[A-Z]/)
+                        piece[prefix.length].match?(UPPER_CHAR)
 
             start = [start, prefix.length + 1].max
           end
-          return true if piece[start..].to_s.match?(/[A-Z]/)
+          return true if piece[start..].to_s.match?(UPPER_CHAR)
         end
         false
       end
@@ -1714,7 +1827,7 @@ module Vicary
         index = 0
         while index < tokens.length
           head_start, head_end, = tokens[index]
-          if requires_capital && !text[head_start].match?(/[A-Z]/)
+          if requires_capital && !text[head_start].match?(UPPER_CHAR)
             index += 1
             next
           end
@@ -2147,7 +2260,7 @@ module Vicary
       # A title abbreviation and the word it introduces, the title in any case.
       # With a period every title in the set counts; without one only `mr` and
       # `mrs`, because a bare `ms` or `dr` is as often "ms paint" or "dr" for drive.
-      TITLED_WORD_RE = /\b(?:(?:mrs|mr|ms|dr|prof)\.[ \t]+|(?:mrs|mr)[ \t]+)([A-Za-z][A-Za-z'’]*(?:-[A-Za-z][A-Za-z'’]*)*)/i
+      TITLED_WORD_RE = /\b(?:(?:mrs|mr|ms|dr|prof)\.[ \t]+|(?:mrs|mr)[ \t]+)([#{LETTER}][#{LETTER}'’]*(?:-[#{LETTER}][#{LETTER}'’]*)*)/i
 
       # A surname written in lowercase behind a title: "mr. kowalski". The
       # lowercase route seeds on the given-name tier, so a surname alone never
@@ -2307,7 +2420,11 @@ module Vicary
             if !given_name.nil? &&
                suppressed_as_an_unevidenced_capital?(run, start, starts, emphasis, headings,
                                                      written_as_a_capital, given_name,
-                                                     given_name_corroboration)
+                                                     given_name_corroboration) &&
+               # ...except a sentence-initial subject of a verb a person does,
+               # which is masked unless a title, a genre word or the sources
+               # vouch for it.
+               !subject_of_a_clause?(run, start, start + joined.length, text, starts, emphasis)
               next
             end
 
@@ -2491,7 +2608,8 @@ module Vicary
         skip_kinds = options[:skip_kinds] || Set.new
 
         # Built on the writer's text, before any of it is masked.
-        literary = notability_tier && LiteraryEvidence.new(text, notability_tier, literary_cue_window)
+        literary = notability_tier &&
+                   LiteraryEvidence.new(options[:literary_text] || text, notability_tier, literary_cue_window)
         lowered_keep = Set.new(keep.map(&:downcase))
         candidates = find_candidates(text, options)
         source = options[:candidate_source]

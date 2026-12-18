@@ -203,7 +203,7 @@ jobs:
             || { echo "wheel is missing vicary/data/notability.txt.gz"; exit 1; }
           python -m zipfile -l dist/*.whl | grep -q 'vicary/data/MANIFEST.json' \
             || { echo "wheel is missing vicary/data/MANIFEST.json"; exit 1; }
-          for need in stop_words_never_capitalised.txt stop_words_sometimes_capitalised.txt; do
+          for need in stop_words_never_capitalised.txt stop_words_sometimes_capitalised.txt common_lower_case_words.txt; do
             python -m zipfile -l dist/*.whl | grep -q "vicary/data/$need" \
               || { echo "wheel is missing vicary/data/$need"; exit 1; }
           done

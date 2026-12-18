@@ -54,6 +54,7 @@ from vicary.name_candidates import (
     TitleOracle,
     candidates_to_mask,
     check_literary_cue_window,
+    literary_reading,
 )
 from vicary.sources import SourceAllowlist
 
@@ -663,6 +664,9 @@ class LocalNameClassifier:
                 sources=self.sources,
                 skip_kinds=skipped,
                 candidate_source=self.candidate_source,
+                # A literary cue's distance is the writer's, not the placeholders'.
+                literary_text=(literary_reading(text, [(s, e) for s, e, _ in spans])
+                               if spans else None),
             )
             # A kept kind won its overlaps and stays as written; a candidate
             # inside a kept structured span is part of text already exempted.

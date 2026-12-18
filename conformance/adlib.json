@@ -4699,6 +4699,886 @@
       "text": "In The United States people drive a lot. We drove from Briarridge to my school last week."
     },
     {
+      "adlib_map": [
+        [
+          "Horus",
+          "Dunmore"
+        ]
+      ],
+      "adlib_tokens": [
+        [
+          "Dunmore",
+          "Horus"
+        ]
+      ],
+      "case_id": "frame:unvouched-subject-before-a-reporting-verb@0",
+      "original": "We went home. Horus said, \"I will go.\"",
+      "placeholder_restore_map": [
+        [
+          "{NAME_1}",
+          "Horus"
+        ]
+      ],
+      "placeholder_text": "We went home. {NAME_1} said, \"I will go.\"",
+      "restore_map": [
+        [
+          "Dunmore",
+          "Horus"
+        ]
+      ],
+      "seed": 0,
+      "spans": [
+        [
+          14,
+          19,
+          14,
+          21,
+          "Horus"
+        ]
+      ],
+      "text": "We went home. Dunmore said, \"I will go.\""
+    },
+    {
+      "adlib_map": [
+        [
+          "Horus",
+          "Urquhart"
+        ]
+      ],
+      "adlib_tokens": [
+        [
+          "Urquhart",
+          "Horus"
+        ]
+      ],
+      "case_id": "frame:unvouched-subject-before-a-reporting-verb@7",
+      "original": "We went home. Horus said, \"I will go.\"",
+      "placeholder_restore_map": [
+        [
+          "{NAME_1}",
+          "Horus"
+        ]
+      ],
+      "placeholder_text": "We went home. {NAME_1} said, \"I will go.\"",
+      "restore_map": [
+        [
+          "Urquhart",
+          "Horus"
+        ]
+      ],
+      "seed": 7,
+      "spans": [
+        [
+          14,
+          19,
+          14,
+          22,
+          "Horus"
+        ]
+      ],
+      "text": "We went home. Urquhart said, \"I will go.\""
+    },
+    {
+      "adlib_map": [
+        [
+          "Zorvath",
+          "Tanaka"
+        ]
+      ],
+      "adlib_tokens": [
+        [
+          "Tanaka",
+          "Zorvath"
+        ]
+      ],
+      "case_id": "frame:unvouched-subject-told@0",
+      "original": "Zorvath told me a secret.",
+      "placeholder_restore_map": [
+        [
+          "{NAME_1}",
+          "Zorvath"
+        ]
+      ],
+      "placeholder_text": "{NAME_1} told me a secret.",
+      "restore_map": [
+        [
+          "Tanaka",
+          "Zorvath"
+        ]
+      ],
+      "seed": 0,
+      "spans": [
+        [
+          0,
+          7,
+          0,
+          6,
+          "Zorvath"
+        ]
+      ],
+      "text": "Tanaka told me a secret."
+    },
+    {
+      "adlib_map": [
+        [
+          "Zorvath",
+          "Salazar"
+        ]
+      ],
+      "adlib_tokens": [
+        [
+          "Salazar",
+          "Zorvath"
+        ]
+      ],
+      "case_id": "frame:unvouched-subject-told@7",
+      "original": "Zorvath told me a secret.",
+      "placeholder_restore_map": [
+        [
+          "{NAME_1}",
+          "Zorvath"
+        ]
+      ],
+      "placeholder_text": "{NAME_1} told me a secret.",
+      "restore_map": [
+        [
+          "Salazar",
+          "Zorvath"
+        ]
+      ],
+      "seed": 7,
+      "spans": [
+        [
+          0,
+          7,
+          0,
+          7,
+          "Zorvath"
+        ]
+      ],
+      "text": "Salazar told me a secret."
+    },
+    {
+      "adlib_map": [
+        [
+          "Velmira",
+          "Tanaka"
+        ]
+      ],
+      "adlib_tokens": [
+        [
+          "Tanaka",
+          "Velmira"
+        ]
+      ],
+      "case_id": "frame:unvouched-subject-asked@0",
+      "original": "Velmira asked the teacher.",
+      "placeholder_restore_map": [
+        [
+          "{NAME_1}",
+          "Velmira"
+        ]
+      ],
+      "placeholder_text": "{NAME_1} asked the teacher.",
+      "restore_map": [
+        [
+          "Tanaka",
+          "Velmira"
+        ]
+      ],
+      "seed": 0,
+      "spans": [
+        [
+          0,
+          7,
+          0,
+          6,
+          "Velmira"
+        ]
+      ],
+      "text": "Tanaka asked the teacher."
+    },
+    {
+      "adlib_map": [
+        [
+          "Velmira",
+          "Vickers"
+        ]
+      ],
+      "adlib_tokens": [
+        [
+          "Vickers",
+          "Velmira"
+        ]
+      ],
+      "case_id": "frame:unvouched-subject-asked@7",
+      "original": "Velmira asked the teacher.",
+      "placeholder_restore_map": [
+        [
+          "{NAME_1}",
+          "Velmira"
+        ]
+      ],
+      "placeholder_text": "{NAME_1} asked the teacher.",
+      "restore_map": [
+        [
+          "Vickers",
+          "Velmira"
+        ]
+      ],
+      "seed": 7,
+      "spans": [
+        [
+          0,
+          7,
+          0,
+          7,
+          "Velmira"
+        ]
+      ],
+      "text": "Vickers asked the teacher."
+    },
+    {
+      "adlib_map": [
+        [
+          "Gatsby",
+          "Ansah"
+        ]
+      ],
+      "adlib_tokens": [
+        [
+          "Ansah",
+          "Gatsby"
+        ]
+      ],
+      "case_id": "frame:unvouched-subject-walked@0",
+      "original": "We were late. Gatsby walked to class.",
+      "placeholder_restore_map": [
+        [
+          "{NAME_1}",
+          "Gatsby"
+        ]
+      ],
+      "placeholder_text": "We were late. {NAME_1} walked to class.",
+      "restore_map": [
+        [
+          "Ansah",
+          "Gatsby"
+        ]
+      ],
+      "seed": 0,
+      "spans": [
+        [
+          14,
+          20,
+          14,
+          19,
+          "Gatsby"
+        ]
+      ],
+      "text": "We were late. Ansah walked to class."
+    },
+    {
+      "adlib_map": [
+        [
+          "Gatsby",
+          "Jankowski"
+        ]
+      ],
+      "adlib_tokens": [
+        [
+          "Jankowski",
+          "Gatsby"
+        ]
+      ],
+      "case_id": "frame:unvouched-subject-walked@7",
+      "original": "We were late. Gatsby walked to class.",
+      "placeholder_restore_map": [
+        [
+          "{NAME_1}",
+          "Gatsby"
+        ]
+      ],
+      "placeholder_text": "We were late. {NAME_1} walked to class.",
+      "restore_map": [
+        [
+          "Jankowski",
+          "Gatsby"
+        ]
+      ],
+      "seed": 7,
+      "spans": [
+        [
+          14,
+          20,
+          14,
+          23,
+          "Gatsby"
+        ]
+      ],
+      "text": "We were late. Jankowski walked to class."
+    },
+    {
+      "adlib_map": [
+        [
+          "Quillon",
+          "Dunmore"
+        ]
+      ],
+      "adlib_tokens": [
+        [
+          "Dunmore",
+          "Quillon"
+        ]
+      ],
+      "case_id": "frame:unvouched-subject-adverb-then-verb@0",
+      "original": "Quillon always finishes the draft early.",
+      "placeholder_restore_map": [
+        [
+          "{NAME_1}",
+          "Quillon"
+        ]
+      ],
+      "placeholder_text": "{NAME_1} always finishes the draft early.",
+      "restore_map": [
+        [
+          "Dunmore",
+          "Quillon"
+        ]
+      ],
+      "seed": 0,
+      "spans": [
+        [
+          0,
+          7,
+          0,
+          7,
+          "Quillon"
+        ]
+      ],
+      "text": "Dunmore always finishes the draft early."
+    },
+    {
+      "adlib_map": [
+        [
+          "Quillon",
+          "Mishra"
+        ]
+      ],
+      "adlib_tokens": [
+        [
+          "Mishra",
+          "Quillon"
+        ]
+      ],
+      "case_id": "frame:unvouched-subject-adverb-then-verb@7",
+      "original": "Quillon always finishes the draft early.",
+      "placeholder_restore_map": [
+        [
+          "{NAME_1}",
+          "Quillon"
+        ]
+      ],
+      "placeholder_text": "{NAME_1} always finishes the draft early.",
+      "restore_map": [
+        [
+          "Mishra",
+          "Quillon"
+        ]
+      ],
+      "seed": 7,
+      "spans": [
+        [
+          0,
+          7,
+          0,
+          6,
+          "Quillon"
+        ]
+      ],
+      "text": "Mishra always finishes the draft early."
+    },
+    {
+      "adlib_map": [
+        [
+          "Xandor",
+          "Maldonado"
+        ]
+      ],
+      "adlib_tokens": [
+        [
+          "Maldonado",
+          "Xandor"
+        ]
+      ],
+      "case_id": "frame:unvouched-subject-never-ate@0",
+      "original": "Xandor never ate lunch.",
+      "placeholder_restore_map": [
+        [
+          "{NAME_1}",
+          "Xandor"
+        ]
+      ],
+      "placeholder_text": "{NAME_1} never ate lunch.",
+      "restore_map": [
+        [
+          "Maldonado",
+          "Xandor"
+        ]
+      ],
+      "seed": 0,
+      "spans": [
+        [
+          0,
+          6,
+          0,
+          9,
+          "Xandor"
+        ]
+      ],
+      "text": "Maldonado never ate lunch."
+    },
+    {
+      "adlib_map": [
+        [
+          "Xandor",
+          "Lombardi"
+        ]
+      ],
+      "adlib_tokens": [
+        [
+          "Lombardi",
+          "Xandor"
+        ]
+      ],
+      "case_id": "frame:unvouched-subject-never-ate@7",
+      "original": "Xandor never ate lunch.",
+      "placeholder_restore_map": [
+        [
+          "{NAME_1}",
+          "Xandor"
+        ]
+      ],
+      "placeholder_text": "{NAME_1} never ate lunch.",
+      "restore_map": [
+        [
+          "Lombardi",
+          "Xandor"
+        ]
+      ],
+      "seed": 7,
+      "spans": [
+        [
+          0,
+          6,
+          0,
+          8,
+          "Xandor"
+        ]
+      ],
+      "text": "Lombardi never ate lunch."
+    },
+    {
+      "adlib_map": [
+        [
+          "Brakka",
+          "Afolabi"
+        ]
+      ],
+      "adlib_tokens": [
+        [
+          "Afolabi",
+          "Brakka"
+        ]
+      ],
+      "case_id": "frame:unvouched-subject-played@0",
+      "original": "Brakka played soccer at recess.",
+      "placeholder_restore_map": [
+        [
+          "{NAME_1}",
+          "Brakka"
+        ]
+      ],
+      "placeholder_text": "{NAME_1} played soccer at recess.",
+      "restore_map": [
+        [
+          "Afolabi",
+          "Brakka"
+        ]
+      ],
+      "seed": 0,
+      "spans": [
+        [
+          0,
+          6,
+          0,
+          7,
+          "Brakka"
+        ]
+      ],
+      "text": "Afolabi played soccer at recess."
+    },
+    {
+      "adlib_map": [
+        [
+          "Brakka",
+          "Njoroge"
+        ]
+      ],
+      "adlib_tokens": [
+        [
+          "Njoroge",
+          "Brakka"
+        ]
+      ],
+      "case_id": "frame:unvouched-subject-played@7",
+      "original": "Brakka played soccer at recess.",
+      "placeholder_restore_map": [
+        [
+          "{NAME_1}",
+          "Brakka"
+        ]
+      ],
+      "placeholder_text": "{NAME_1} played soccer at recess.",
+      "restore_map": [
+        [
+          "Njoroge",
+          "Brakka"
+        ]
+      ],
+      "seed": 7,
+      "spans": [
+        [
+          0,
+          6,
+          0,
+          7,
+          "Brakka"
+        ]
+      ],
+      "text": "Njoroge played soccer at recess."
+    },
+    {
+      "adlib_map": [
+        [
+          "Achilles",
+          "Reilly"
+        ]
+      ],
+      "adlib_tokens": [
+        [
+          "Reilly",
+          "Achilles"
+        ]
+      ],
+      "case_id": "frame:unvouched-subject-ran@0",
+      "original": "Achilles ran home.",
+      "placeholder_restore_map": [
+        [
+          "{NAME_1}",
+          "Achilles"
+        ]
+      ],
+      "placeholder_text": "{NAME_1} ran home.",
+      "restore_map": [
+        [
+          "Reilly",
+          "Achilles"
+        ]
+      ],
+      "seed": 0,
+      "spans": [
+        [
+          0,
+          8,
+          0,
+          6,
+          "Achilles"
+        ]
+      ],
+      "text": "Reilly ran home."
+    },
+    {
+      "adlib_map": [
+        [
+          "Achilles",
+          "Larkin"
+        ]
+      ],
+      "adlib_tokens": [
+        [
+          "Larkin",
+          "Achilles"
+        ]
+      ],
+      "case_id": "frame:unvouched-subject-ran@7",
+      "original": "Achilles ran home.",
+      "placeholder_restore_map": [
+        [
+          "{NAME_1}",
+          "Achilles"
+        ]
+      ],
+      "placeholder_text": "{NAME_1} ran home.",
+      "restore_map": [
+        [
+          "Larkin",
+          "Achilles"
+        ]
+      ],
+      "seed": 7,
+      "spans": [
+        [
+          0,
+          8,
+          0,
+          6,
+          "Achilles"
+        ]
+      ],
+      "text": "Larkin ran home."
+    },
+    {
+      "adlib_map": [
+        [
+          "Tybalt",
+          "Gurung"
+        ]
+      ],
+      "adlib_tokens": [
+        [
+          "Gurung",
+          "Tybalt"
+        ]
+      ],
+      "case_id": "frame:unvouched-subject-called@0",
+      "original": "Tybalt called me last night.",
+      "placeholder_restore_map": [
+        [
+          "{NAME_1}",
+          "Tybalt"
+        ]
+      ],
+      "placeholder_text": "{NAME_1} called me last night.",
+      "restore_map": [
+        [
+          "Gurung",
+          "Tybalt"
+        ]
+      ],
+      "seed": 0,
+      "spans": [
+        [
+          0,
+          6,
+          0,
+          6,
+          "Tybalt"
+        ]
+      ],
+      "text": "Gurung called me last night."
+    },
+    {
+      "adlib_map": [
+        [
+          "Tybalt",
+          "Zepeda"
+        ]
+      ],
+      "adlib_tokens": [
+        [
+          "Zepeda",
+          "Tybalt"
+        ]
+      ],
+      "case_id": "frame:unvouched-subject-called@7",
+      "original": "Tybalt called me last night.",
+      "placeholder_restore_map": [
+        [
+          "{NAME_1}",
+          "Tybalt"
+        ]
+      ],
+      "placeholder_text": "{NAME_1} called me last night.",
+      "restore_map": [
+        [
+          "Zepeda",
+          "Tybalt"
+        ]
+      ],
+      "seed": 7,
+      "spans": [
+        [
+          0,
+          6,
+          0,
+          6,
+          "Tybalt"
+        ]
+      ],
+      "text": "Zepeda called me last night."
+    },
+    {
+      "adlib_map": [
+        [
+          "Frodo",
+          "Fuentes"
+        ]
+      ],
+      "adlib_tokens": [
+        [
+          "Fuentes",
+          "Frodo"
+        ]
+      ],
+      "case_id": "frame:unvouched-subject-wrote@0",
+      "original": "Frodo wrote a song for us.",
+      "placeholder_restore_map": [
+        [
+          "{NAME_1}",
+          "Frodo"
+        ]
+      ],
+      "placeholder_text": "{NAME_1} wrote a song for us.",
+      "restore_map": [
+        [
+          "Fuentes",
+          "Frodo"
+        ]
+      ],
+      "seed": 0,
+      "spans": [
+        [
+          0,
+          5,
+          0,
+          7,
+          "Frodo"
+        ]
+      ],
+      "text": "Fuentes wrote a song for us."
+    },
+    {
+      "adlib_map": [
+        [
+          "Frodo",
+          "Trivedi"
+        ]
+      ],
+      "adlib_tokens": [
+        [
+          "Trivedi",
+          "Frodo"
+        ]
+      ],
+      "case_id": "frame:unvouched-subject-wrote@7",
+      "original": "Frodo wrote a song for us.",
+      "placeholder_restore_map": [
+        [
+          "{NAME_1}",
+          "Frodo"
+        ]
+      ],
+      "placeholder_text": "{NAME_1} wrote a song for us.",
+      "restore_map": [
+        [
+          "Trivedi",
+          "Frodo"
+        ]
+      ],
+      "seed": 7,
+      "spans": [
+        [
+          0,
+          5,
+          0,
+          7,
+          "Frodo"
+        ]
+      ],
+      "text": "Trivedi wrote a song for us."
+    },
+    {
+      "adlib_map": [
+        [
+          "Hermes",
+          "Eckhart"
+        ]
+      ],
+      "adlib_tokens": [
+        [
+          "Eckhart",
+          "Hermes"
+        ]
+      ],
+      "case_id": "frame:unvouched-subject-ly-adverb-then-verb@0",
+      "original": "Hermes quickly walked to the bus.",
+      "placeholder_restore_map": [
+        [
+          "{NAME_1}",
+          "Hermes"
+        ]
+      ],
+      "placeholder_text": "{NAME_1} quickly walked to the bus.",
+      "restore_map": [
+        [
+          "Eckhart",
+          "Hermes"
+        ]
+      ],
+      "seed": 0,
+      "spans": [
+        [
+          0,
+          6,
+          0,
+          7,
+          "Hermes"
+        ]
+      ],
+      "text": "Eckhart quickly walked to the bus."
+    },
+    {
+      "adlib_map": [
+        [
+          "Hermes",
+          "Abebe"
+        ]
+      ],
+      "adlib_tokens": [
+        [
+          "Abebe",
+          "Hermes"
+        ]
+      ],
+      "case_id": "frame:unvouched-subject-ly-adverb-then-verb@7",
+      "original": "Hermes quickly walked to the bus.",
+      "placeholder_restore_map": [
+        [
+          "{NAME_1}",
+          "Hermes"
+        ]
+      ],
+      "placeholder_text": "{NAME_1} quickly walked to the bus.",
+      "restore_map": [
+        [
+          "Abebe",
+          "Hermes"
+        ]
+      ],
+      "seed": 7,
+      "spans": [
+        [
+          0,
+          6,
+          0,
+          5,
+          "Hermes"
+        ]
+      ],
+      "text": "Abebe quickly walked to the bus."
+    },
+    {
       "adlib_map": [],
       "adlib_tokens": [],
       "case_id": "frame:notable-possessive@0",
@@ -5235,6 +6115,54 @@
       "text": "The god Thor carried a hammer that nobody else could lift."
     },
     {
+      "adlib_map": [],
+      "adlib_tokens": [],
+      "case_id": "frame:common-word-subject-before-a-person-verb@0",
+      "original": "Laughter played a big role in the story.",
+      "placeholder_restore_map": [],
+      "placeholder_text": "Laughter played a big role in the story.",
+      "restore_map": [],
+      "seed": 0,
+      "spans": [],
+      "text": "Laughter played a big role in the story."
+    },
+    {
+      "adlib_map": [],
+      "adlib_tokens": [],
+      "case_id": "frame:common-word-subject-before-a-person-verb@7",
+      "original": "Laughter played a big role in the story.",
+      "placeholder_restore_map": [],
+      "placeholder_text": "Laughter played a big role in the story.",
+      "restore_map": [],
+      "seed": 7,
+      "spans": [],
+      "text": "Laughter played a big role in the story."
+    },
+    {
+      "adlib_map": [],
+      "adlib_tokens": [],
+      "case_id": "frame:character-subject-vouched-by-its-work-title@0",
+      "original": "Gatsby walked to the dock in The Great Gatsby, staring at a green light.",
+      "placeholder_restore_map": [],
+      "placeholder_text": "Gatsby walked to the dock in The Great Gatsby, staring at a green light.",
+      "restore_map": [],
+      "seed": 0,
+      "spans": [],
+      "text": "Gatsby walked to the dock in The Great Gatsby, staring at a green light."
+    },
+    {
+      "adlib_map": [],
+      "adlib_tokens": [],
+      "case_id": "frame:character-subject-vouched-by-its-work-title@7",
+      "original": "Gatsby walked to the dock in The Great Gatsby, staring at a green light.",
+      "placeholder_restore_map": [],
+      "placeholder_text": "Gatsby walked to the dock in The Great Gatsby, staring at a green light.",
+      "restore_map": [],
+      "seed": 7,
+      "spans": [],
+      "text": "Gatsby walked to the dock in The Great Gatsby, staring at a green light."
+    },
+    {
       "adlib_map": [
         [
           "Mrs. Okonkwo's",
@@ -5619,6 +6547,218 @@
         ]
       ],
       "text": "Tatum and Kelby both stayed after class to finish it."
+    },
+    {
+      "adlib_map": [
+        [
+          "Marguerite Delacroix-Whitfield",
+          "Amiri Urquhart-Jaramillo"
+        ],
+        [
+          "Thor",
+          "Ari"
+        ]
+      ],
+      "adlib_tokens": [
+        [
+          "Amiri",
+          "Marguerite"
+        ],
+        [
+          "Urquhart",
+          "Delacroix"
+        ],
+        [
+          "Jaramillo",
+          "Whitfield"
+        ],
+        [
+          "Ari",
+          "Thor"
+        ]
+      ],
+      "case_id": "frame:intersect-cue-distance-past-an-identity@0",
+      "original": "The myth of Marguerite Delacroix-Whitfield and Thor.",
+      "placeholder_restore_map": [
+        [
+          "{NAME_1}",
+          "Marguerite Delacroix-Whitfield"
+        ],
+        [
+          "{NAME_2}",
+          "Thor"
+        ]
+      ],
+      "placeholder_text": "The myth of {NAME_1} and {NAME_2}.",
+      "restore_map": [
+        [
+          "Amiri Urquhart-Jaramillo",
+          "Marguerite Delacroix-Whitfield"
+        ],
+        [
+          "Ari",
+          "Thor"
+        ]
+      ],
+      "seed": 0,
+      "spans": [
+        [
+          12,
+          42,
+          12,
+          36,
+          "Marguerite Delacroix-Whitfield"
+        ],
+        [
+          47,
+          51,
+          41,
+          44,
+          "Thor"
+        ]
+      ],
+      "text": "The myth of Amiri Urquhart-Jaramillo and Ari."
+    },
+    {
+      "adlib_map": [
+        [
+          "Marguerite Delacroix-Whitfield",
+          "Karol Bajwa-Bui"
+        ],
+        [
+          "Thor",
+          "Arie"
+        ]
+      ],
+      "adlib_tokens": [
+        [
+          "Karol",
+          "Marguerite"
+        ],
+        [
+          "Bajwa",
+          "Delacroix"
+        ],
+        [
+          "Bui",
+          "Whitfield"
+        ],
+        [
+          "Arie",
+          "Thor"
+        ]
+      ],
+      "case_id": "frame:intersect-cue-distance-past-an-identity@7",
+      "original": "The myth of Marguerite Delacroix-Whitfield and Thor.",
+      "placeholder_restore_map": [
+        [
+          "{NAME_1}",
+          "Marguerite Delacroix-Whitfield"
+        ],
+        [
+          "{NAME_2}",
+          "Thor"
+        ]
+      ],
+      "placeholder_text": "The myth of {NAME_1} and {NAME_2}.",
+      "restore_map": [
+        [
+          "Karol Bajwa-Bui",
+          "Marguerite Delacroix-Whitfield"
+        ],
+        [
+          "Arie",
+          "Thor"
+        ]
+      ],
+      "seed": 7,
+      "spans": [
+        [
+          12,
+          42,
+          12,
+          27,
+          "Marguerite Delacroix-Whitfield"
+        ],
+        [
+          47,
+          51,
+          32,
+          36,
+          "Thor"
+        ]
+      ],
+      "text": "The myth of Karol Bajwa-Bui and Arie."
+    },
+    {
+      "adlib_map": [
+        [
+          "555 867 5309",
+          "201 555 0100"
+        ]
+      ],
+      "adlib_tokens": [],
+      "case_id": "frame:intersect-cue-distance-past-a-phone@0",
+      "original": "The myth said call 555 867 5309 or Thor.",
+      "placeholder_restore_map": [
+        [
+          "{PHONE_1}",
+          "555 867 5309"
+        ]
+      ],
+      "placeholder_text": "The myth said call {PHONE_1} or Thor.",
+      "restore_map": [
+        [
+          "201 555 0100",
+          "555 867 5309"
+        ]
+      ],
+      "seed": 0,
+      "spans": [
+        [
+          19,
+          31,
+          19,
+          31,
+          "555 867 5309"
+        ]
+      ],
+      "text": "The myth said call 201 555 0100 or Thor."
+    },
+    {
+      "adlib_map": [
+        [
+          "555 867 5309",
+          "201 555 0100"
+        ]
+      ],
+      "adlib_tokens": [],
+      "case_id": "frame:intersect-cue-distance-past-a-phone@7",
+      "original": "The myth said call 555 867 5309 or Thor.",
+      "placeholder_restore_map": [
+        [
+          "{PHONE_1}",
+          "555 867 5309"
+        ]
+      ],
+      "placeholder_text": "The myth said call {PHONE_1} or Thor.",
+      "restore_map": [
+        [
+          "201 555 0100",
+          "555 867 5309"
+        ]
+      ],
+      "seed": 7,
+      "spans": [
+        [
+          19,
+          31,
+          19,
+          31,
+          "555 867 5309"
+        ]
+      ],
+      "text": "The myth said call 201 555 0100 or Thor."
     },
     {
       "adlib_map": [

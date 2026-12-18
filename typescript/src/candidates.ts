@@ -45,6 +45,7 @@ import {
   load as loadLexicon,
   NEVER_CAPITALISED as NEVER_CAPITALISED_LIST,
   SOMETIMES_CAPITALISED as SOMETIMES_CAPITALISED_LIST,
+  COMMON_LOWER_CASE as COMMON_LOWER_CASE_LIST,
 } from "./lexicon.js";
 import { PlaceholderMinter } from "./minter.js";
 import { active as activeLists } from "./listScope.js";
@@ -147,6 +148,12 @@ export const NEVER_CAPITALISED: ReadonlySet<string> = loadLexicon(NEVER_CAPITALI
 export const SOMETIMES_CAPITALISED: ReadonlySet<string> = loadLexicon(SOMETIMES_CAPITALISED_LIST);
 
 /**
+ * Words whose capital at a sentence start is the sentence's, not a name's: the
+ * measured lexicon {@link subjectOfAClause} exempts ("Laughter played").
+ */
+export const COMMON_LOWER_CASE: ReadonlySet<string> = loadLexicon(COMMON_LOWER_CASE_LIST);
+
+/**
  * The stoplist candidate generation vetoes against: the union of both halves,
  * word for word the list that shipped as one file. The split exists for one
  * document-level *signal* that must not read "in July" as evidence its writer
@@ -181,8 +188,21 @@ export const CLITICS: readonly string[] = [
  */
 export const ALLCAPS_RUN = 3;
 
+/**
+ * The letters a word is made of, pinned as explicit ranges so all three ports
+ * agree byte for byte: ASCII plus the Latin-1 letters (U+00C0-U+00FF less the
+ * multiplication and division signs). With `[A-Za-z]` alone, "María José Dueñas"
+ * was cut at each accent and the fragments "ía", "é" and "ñas" survived masking.
+ */
+export const UPPER = "A-Z\\u00C0-\\u00D6\\u00D8-\\u00DE";
+export const LOWER = "a-z\\u00DF-\\u00F6\\u00F8-\\u00FF";
+export const LETTER = UPPER + LOWER;
+const UPPER_CHAR = new RegExp(`[${UPPER}]`);
+const ALL_LETTERS = new RegExp(`^[${LETTER}]+$`);
+const LITERARY_WORD = new RegExp(`[${LETTER}][${LETTER}'\u2019]*`, "g");
+
 /** Any word token, used to find all-caps runs and mid-sentence capitals. */
-export const WORD_TOKEN = /[A-Za-z][A-Za-z'’-]*/g;
+export const WORD_TOKEN = new RegExp(`[${LETTER}][${LETTER}'’-]*`, "g");
 
 /**
  * Word-initial particles that legitimately carry an interior capital, so an
@@ -233,22 +253,30 @@ export const PIECE = /[^'’\-‐-―]+/g;
  * Global, so the walk can resume past a word it has already judged, and reset
  * on entry to that function rather than trusted between calls.
  */
-export const INTERIOR_CAP_HINT = /[A-Za-z'’-][A-Z]/g;
+export const INTERIOR_CAP_HINT = new RegExp(`[${LETTER}'’-][${UPPER}]`, "g");
 
-/** A character {@link WORD_TOKEN} continues a word through: `[A-Za-z'’-]`. */
+/** A character {@link WORD_TOKEN} continues a word through: a {@link LETTER} or `'’-`. */
 function continuesAWord(code: number): boolean {
   return (
-    (code >= 65 && code <= 90) ||
-    (code >= 97 && code <= 122) ||
+    beginsAWord(code) ||
     code === 39 ||
     code === 8217 ||
     code === 45
   );
 }
 
-/** A character {@link WORD_TOKEN} can *begin* a word on: `[A-Za-z]`. */
+/** A character {@link WORD_TOKEN} can *begin* a word on: a {@link LETTER}. */
 function beginsAWord(code: number): boolean {
-  return (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
+  return (
+    (code >= 65 && code <= 90) ||
+    (code >= 97 && code <= 122) ||
+    (code >= 0xc0 && code <= 0xff && code !== 0xd7 && code !== 0xf7)
+  );
+}
+
+/** Whether a {@link LETTER} code unit is lower-case: `[a-z]`, U+00DF-U+00F6, U+00F8-U+00FF. */
+export function isLowerLetter(code: number): boolean {
+  return (code >= 97 && code <= 122) || (code >= 0xdf && code <= 0xff && code !== 0xf7);
 }
 
 /**
@@ -271,8 +299,10 @@ function beginsAWord(code: number): boolean {
  * start-of-line — the two differ here and the difference is every hard-wrapped
  * line in the corpus.
  */
-export const SENTENCE_BREAK =
-  pin(/(?:^|[.!?]["'’”)]*\s+|\n+|(?:(?<=\s)|^)["'‘“](?=[A-Za-z]))\s*/g);
+export const SENTENCE_BREAK = rx(
+  `(?:^|[.!?]["'’”)]*\\s+|\\n+|(?:(?<=\\s)|^)["'‘“](?=[${LETTER}]))\\s*`,
+  "g",
+);
 
 /**
  * Words whose trailing period abbreviates rather than ends a sentence, and which
@@ -298,7 +328,7 @@ export const TITLE_ABBREVIATIONS: ReadonlySet<string> = new Set([
 ]);
 
 /** Matches the abbreviation a break candidate sits directly behind. */
-const TRAILING_WORD = pin(/([A-Za-z]+)\.\s*$/);
+const TRAILING_WORD = rx(`([${LETTER}]+)\\.\\s*$`);
 
 /**
  * Words that name the letter after them as a letter: "a capital C", "a big M".
@@ -311,7 +341,7 @@ export const LETTER_NAMING_WORDS: ReadonlySet<string> = new Set([
 ]);
 
 /** The word directly before a span, read back over whitespace and an opening quote. */
-const PRECEDING_WORD = pin(/([A-Za-z]+)[\s'"‘“]*$/);
+const PRECEDING_WORD = rx(`([${LETTER}]+)[\\s'"‘“]*$`);
 
 /**
  * A lone capital that is a label or a letter, never an initial: glued to a digit
@@ -342,8 +372,10 @@ export function isALetterNotAName(text: string, start: number, end: number): boo
  * Every arm here consumes at least one character, which is what makes the retry
  * terminate.
  */
-const SENTENCE_BREAK_NONEMPTY =
-  pin(/(?:[.!?]["'’”)]*\s+|\n+|(?:(?<=\s)|^)["'‘“](?=[A-Za-z]))\s*/y);
+const SENTENCE_BREAK_NONEMPTY = rx(
+  `(?:[.!?]["'’”)]*\\s+|\\n+|(?:(?<=\\s)|^)["'‘“](?=[${LETTER}]))\\s*`,
+  "y",
+);
 
 /**
  * One entirely-lowercase word. The leading boundary is what keeps this from
@@ -351,7 +383,7 @@ const SENTENCE_BREAK_NONEMPTY =
  * "T" and the "errence" of "Terrence", so the capitalised route keeps exclusive
  * claim on anything it can see.
  */
-export const LOWER_TOKEN = new RegExp(`${NOT_WORD_BEFORE}[a-z][a-z'’-]*`, "gu");
+export const LOWER_TOKEN = new RegExp(`${NOT_WORD_BEFORE}[${LOWER}][${LOWER}'’-]*`, "gu");
 
 /**
  * Tokens a lowercase span must reach before it is emitted at all. Set to 2
@@ -412,11 +444,11 @@ export const PHONETIC_FUNCTION_WORDS: Readonly<Record<string, string>> = {
 export const PHONETIC_REGISTER_MIN = 2;
 
 const PHONETIC_TOKEN = new RegExp(
-  "(?<![A-Za-z'’-])(?:" +
+  `(?<![${LETTER}'’-])(?:` +
     Object.keys(PHONETIC_FUNCTION_WORDS)
       .sort((a, b) => b.length - a.length || (a < b ? -1 : a > b ? 1 : 0))
       .join("|") +
-    ")(?![A-Za-z'’-])",
+    `)(?![${LETTER}'’-])`,
   "g",
 );
 
@@ -479,7 +511,7 @@ const HONORIFIC_SET: ReadonlySet<string> = new Set(
  * and "O'Brien" stay whole, and the possessive comes with the name rather than
  * being left behind as a fragment.
  */
-const WORD = "[A-Z][A-Za-z'’]*(?:-[A-Z][A-Za-z'’]*)*";
+const WORD = `[${UPPER}][${LETTER}'’]*(?:-[${UPPER}][${LETTER}'’]*)*`;
 
 /**
  * A capitalised, name-shaped span: an optional honorific, optional initials, then
@@ -496,7 +528,7 @@ export function compileCandidateRe(honorifics: readonly string[]): RegExp {
   return rx(
     NOT_WORD_BEFORE +
       lead +
-      `(?:[A-Z]\\.\\s*)*` +
+      `(?:[${UPPER}]\\.\\s*)*` +
       WORD +
       `(?:\\s+(?:(?:${PARTICLES.join("|")})\\s+)?${WORD})*`,
     "gu",
@@ -524,7 +556,7 @@ export const PROTECTED = /\{[A-Za-z_0-9]*\}|@[A-Za-z]+\d*/g;
  * Any word token, either case. Used only by the title scan, which cannot key on
  * capitalisation because a student may write a title however they like.
  */
-export const ANY_TOKEN = /[A-Za-z][A-Za-z'’-]*/g;
+export const ANY_TOKEN = new RegExp(`[${LETTER}][${LETTER}'’-]*`, "g");
 
 /**
  * The one fold the title scan applies before consulting the prefix index. A word
@@ -980,7 +1012,7 @@ export function findTitleSpans(
   let index = 0;
   while (index < tokens.length) {
     const [headStart, headEnd] = tokens[index]!;
-    if (requiresCapital && !/[A-Z]/.test(text[headStart]!)) {
+    if (requiresCapital && !UPPER_CHAR.test(text[headStart]!)) {
       index += 1;
       continue;
     }
@@ -1014,7 +1046,7 @@ export function findTitleSpans(
  * every writer capitalises it whether or not they capitalise names, so it is the
  * one capital that says nothing about their habits.
  */
-export const MID_SENTENCE_CAP = pin(/(?<=[a-z,;:]\s)([A-Z][a-z]{2,})/g);
+export const MID_SENTENCE_CAP = rx(`(?<=[${LOWER},;:]\\s)([${UPPER}][${LOWER}]{2,})`, "g");
 
 /**
  * Mid-sentence capitals above which a document is taken to mark its proper nouns
@@ -1046,7 +1078,7 @@ export const MARKS_PROPER_NOUNS_MIN = 2;
  * directly that they are not keeping standard capitalisation. Matched at the start
  * of the text as well as after a sentence break.
  */
-export const LOWERCASE_SENTENCE_START = pin(/(?:^|(?<=[.!?]\s))\s*[a-z]/g);
+export const LOWERCASE_SENTENCE_START = rx(`(?:^|(?<=[.!?]\\s))\\s*[${LOWER}]`, "g");
 
 /**
  * A bare lower-case first-person "i" — the other unambiguous tell, and the one
@@ -1310,11 +1342,11 @@ export function documentCasing(
     const token = match[0];
     // `charCodeAt` rather than `/[A-Z]/.test(token[0])`, which allocated a
     // one-character string and ran a regex for every word of every document.
-    // Exact, not an approximation: WORD_TOKEN's first character is `[A-Za-z]`,
+    // Exact, not an approximation: WORD_TOKEN's first character is a {@link LETTER},
     // so it is ASCII, a single code unit, and lower-case exactly when it is not
     // upper-case — which is what splits the two halves.
     const first = token.charCodeAt(0);
-    if (first >= 97 && first <= 122) {
+    if (isLowerLetter(first)) {
       if (!lowerCase) continue;
       // `strip` walks and re-slices whether or not it takes anything off, and
       // almost no word ends in an apostrophe. Same value either way — a strip
@@ -1523,19 +1555,19 @@ export function capitalisesOrdinaryWords(
 export function hasInteriorCapital(word: string): boolean {
   for (const match of word.matchAll(PIECE)) {
     const piece = match[0];
-    if (piece.length < 2 || !/^[A-Za-z]+$/.test(piece) || isUpper(piece)) continue;
+    if (piece.length < 2 || !ALL_LETTERS.test(piece) || isUpper(piece)) continue;
     const lowered = piece.toLowerCase();
     let start = 1;
     for (const prefix of INTERIOR_CAPITAL_PREFIXES) {
       if (
         lowered.startsWith(prefix) &&
         piece.length > prefix.length &&
-        /[A-Z]/.test(piece[prefix.length]!)
+        UPPER_CHAR.test(piece[prefix.length]!)
       ) {
         start = Math.max(start, prefix.length + 1);
       }
     }
-    if (/[A-Z]/.test(piece.slice(start))) return true;
+    if (UPPER_CHAR.test(piece.slice(start))) return true;
   }
   return false;
 }
@@ -1730,6 +1762,104 @@ export function suppressedAsAnUnevidencedCapital(
 }
 
 /**
+ * Verbs whose subject is almost always a person: reporting verbs and the common
+ * things people do, in the past and third-person present forms a sentence-initial
+ * subject takes. Closed on purpose: an open class ("any word ending -s") would read
+ * "Technology changes" as a person, and a present form that is also a plural noun
+ * ("laughs", "screams", "studies") is left out because "Boisterous laughs rang"
+ * reads as a subject and verb. Pinned in `conformance/primitives.json`.
+ */
+export const CLAUSE_VERBS: ReadonlySet<string> = new Set([
+  "said", "says", "asked", "asks", "told", "tells", "replied", "answered",
+  "explained", "explains", "shouted", "yelled", "whispered", "wrote",
+  "writes", "added", "laughed", "smiled", "cried", "nodded", "agreed",
+  "agrees", "argued", "argues", "insisted", "insists", "admitted", "admits",
+  "warned", "warns", "promised", "mentioned", "exclaimed", "muttered",
+  "screamed", "sighed", "thinks", "believes", "knew", "wants", "wanted",
+  "wondered", "wonders", "finishes", "finished", "walked", "ran", "went",
+  "came", "played", "lived", "sat", "stood", "ate", "slept", "studied",
+  "learned", "met", "visited", "loves", "loved", "liked", "hates", "hated",
+  "decided", "decides", "tried", "texted", "drove", "called",
+]);
+
+/** Adverbs that may stand between the subject and the verb ("X always finishes"), beside any lower-case word ending in -ly. */
+export const CLAUSE_ADVERBS: ReadonlySet<string> = new Set([
+  "always", "never", "often", "also", "just", "then", "still", "even",
+  "sometimes", "once", "soon", "already", "again", "almost", "seldom",
+]);
+
+const FOLLOWING_WORDS = new RegExp(
+  `[ \\t]+([${LOWER}]+)(?:[ \\t]+([${LOWER}]+))?(?![${LETTER}'’-])`, "uy",
+);
+
+/**
+ * A lone sentence-initial capital, outside emphasis, that {@link leadsAClause}
+ * and that the document never writes lower-case. A heading does not exempt it:
+ * the lower-case verb shows the line is not in title case, so its first capital
+ * is a sentence start's.
+ */
+export function subjectOfAClause(
+  run: readonly string[],
+  start: number,
+  end: number,
+  text: string,
+  starts: ReadonlySet<number>,
+  emphasis: readonly Span[],
+): boolean {
+  return (
+    run.length === 1 &&
+    starts.has(start) &&
+    !isACommonLowerCaseWord(run[0]!) &&
+    !overlaps(emphasis, start, end) &&
+    leadsAClause(text, end) &&
+    !writtenLowerCaseElsewhere(text, run[0]!)
+  );
+}
+
+/**
+ * Whether English writes `word` lower case far more often than capitalised
+ * mid-sentence, per the measured `common_lower_case_words` lexicon. "Laughter",
+ * "Will" and "Hope" are; "Don" and "Bob" are not.
+ */
+export function isACommonLowerCaseWord(word: string): boolean {
+  return COMMON_LOWER_CASE.has(withoutPossessive(word).toLowerCase());
+}
+
+/**
+ * Whether `text` also writes `word` as a lower-case word: "Laughter played a big
+ * role" in an essay about laughter. Read whatever the writer's habit, since it
+ * only ever leaves a capital as dropped as it was before.
+ */
+function writtenLowerCaseElsewhere(text: string, word: string): boolean {
+  const lowered = withoutPossessive(word.toLowerCase());
+  for (const m of text.matchAll(LOWER_TOKEN)) {
+    if (withoutPossessive(m[0]) === lowered) return true;
+  }
+  return false;
+}
+
+/**
+ * Whether the span ending at `end` is followed by a verb a person does: "Horus
+ * said", "Zorvath always finishes". Such a capital is the subject of its sentence,
+ * which a name is far more often than an ordinary word, so a sentence-initial
+ * capital here is masked unless something vouches for it (a title, a genre word,
+ * the sources) rather than dropped as orthography.
+ */
+export function leadsAClause(text: string, end: number): boolean {
+  FOLLOWING_WORDS.lastIndex = end;
+  const match = FOLLOWING_WORDS.exec(text);
+  if (match === null) return false;
+  const first = match[1]!;
+  const second = match[2];
+  if (CLAUSE_VERBS.has(first)) return true;
+  return (
+    second !== undefined &&
+    CLAUSE_VERBS.has(second) &&
+    (CLAUSE_ADVERBS.has(first) || (first.endsWith("ly") && first.length > 3))
+  );
+}
+
+/**
  * The tiers whose keeps a first-person relation may override.
  *
  * Both are built from strings that are *also* ordinary people's names: 578 title
@@ -1830,7 +1960,7 @@ const RELATION_ALTERNATION = [...RELATION_CUES].sort().join("|");
  * change a rule; pinned by `the modifier pattern's lower-case restriction is
  * inert` in `candidates.test.ts`.
  */
-const MODIFIERS = "(?:[a-z][a-z'’-]*\\s+){0,2}";
+const MODIFIERS = `(?:[${LOWER}][${LOWER}'’-]*\\s+){0,2}`;
 
 /**
  * "my cousin " immediately before the span. Anchored at the end: the relation
@@ -1996,16 +2126,23 @@ export const LITERARY_CUES: ReadonlySet<string> = new Set([
   "poem", "poems", "poet", "playwright", "author", "authors", "protagonist",
   "antagonist", "character", "characters", "narrator",
 ]);
+const POSSESSIVE_ENDINGS = ["", "'s", "’s", "'", "’"] as const;
+/** Each cue with its possessive too ("the poet's Thor"); a name's own possessive is no cue. */
+const LITERARY_CUE_SPELLINGS: ReadonlySet<string> = new Set(
+  [...LITERARY_CUES].flatMap((cue) => POSSESSIVE_ENDINGS.map((ending) => cue + ending)),
+);
+/** "god" counts in lower case only, possessive included. */
+const GOD_SPELLINGS: ReadonlySet<string> = new Set(POSSESSIVE_ENDINGS.map((ending) => "god" + ending));
 /** Everyday phrases that spell a cue word without being about literature. */
 const NOT_A_LITERARY_CUE = new RegExp(
-  "(?<![A-Za-z])(?:" +
+  `(?<![${LETTER}])(?:` +
     "oh,? my god|oh,? god|my god|thank god|thank the gods|god knows" +
     "|swear to god|for god'?s sake|god forbid|god bless" +
     "|(?:great|good|strong|bad|real|nice|such a|what a|of|in|out of) characters?" +
     "|(?:a|the|total|living|absolute|local) legend|legend (?:in|on|at|of our)" +
     "|(?:so|was|is|pretty|really|totally|super|kind of|kinda) epic" +
     "|epic (?:fail|win|day|time|night|game|moment|party)|novel idea" +
-    ")(?![A-Za-z])",
+    `)(?![${LETTER}])`,
   "gi",
 );
 /** How many words may separate a bare literary name from its cue. */
@@ -2026,6 +2163,30 @@ export function checkLiteraryCueWindow(window: number | null): number | null {
  * `window` is `null`). "Yesterday Thor and I walked home" has neither, so it masks.
  * The text is read once and each name answered once. Mirrors Python's LiteraryEvidence.
  */
+const LETTER_ONE = new RegExp(`[${LETTER}]`, "g");
+
+/**
+ * The writer's `text` as {@link LiteraryEvidence} reads it beside placeholders.
+ *
+ * Each letter inside a span (an identity, email or phone the structured pass
+ * claimed) is overwritten in place, so the span keeps the words the writer wrote:
+ * a placeholder can't move a name into or out of the cue window ("The myth of
+ * Marguerite Delacroix-Whitfield and Thor" stays six words from the cue, not four),
+ * but no word of it is a cue, a mention or part of a longer name.
+ */
+export function literaryReading(
+  text: string,
+  spans: ReadonlyArray<readonly [number, number, ...unknown[]]>,
+): string {
+  let out = "";
+  let cursor = 0;
+  for (const [start, end] of [...spans].sort((x, y) => x[0] - y[0] || x[1] - y[1])) {
+    out += text.slice(cursor, start) + text.slice(start, end).replace(LETTER_ONE, "x");
+    cursor = end;
+  }
+  return out + text.slice(cursor);
+}
+
 export class LiteraryEvidence {
   private readonly window: number | null;
   private readonly answers = new Map<string, boolean>();
@@ -2055,14 +2216,14 @@ export class LiteraryEvidence {
     // Blanked, not cut, so every offset still points into the writer's text.
     const text = this.text.replace(NOT_A_LITERARY_CUE, (m) => " ".repeat(m.length));
     const words: (readonly [number, number])[] = [];
-    for (const match of text.matchAll(/[A-Za-z][A-Za-z'\u2019]*/g)) {
+    for (const match of text.matchAll(LITERARY_WORD)) {
       const word = match[0];
       const key = withoutPossessive(word.toLowerCase());
       const at = this.mentions.get(key);
       if (at === undefined) this.mentions.set(key, [words.length]);
       else at.push(words.length);
       // "god" counts only in lower case, so "God" in a church narrative is no cue.
-      if (word === "god" || LITERARY_CUES.has(word.toLowerCase())) this.cues.push(words.length);
+      if (GOD_SPELLINGS.has(word) || LITERARY_CUE_SPELLINGS.has(word.toLowerCase())) this.cues.push(words.length);
       words.push([match.index, match.index + word.length]);
     }
     return words;
@@ -2474,8 +2635,11 @@ export function findLowercaseCandidates(
  * period every title in the set counts; without one only `mr` and `mrs`, because
  * a bare `ms` or `dr` is as often "ms paint" or "dr" for drive.
  */
-const TITLED_WORD_RE =
-  /\b(?:(?:mrs|mr|ms|dr|prof)\.[ \t]+|(?:mrs|mr)[ \t]+)([A-Za-z][A-Za-z'’]*(?:-[A-Za-z][A-Za-z'’]*)*)/gi;
+const TITLED_WORD_RE = new RegExp(
+  `\\b(?:(?:mrs|mr|ms|dr|prof)\\.[ \\t]+|(?:mrs|mr)[ \\t]+)` +
+    `([${LETTER}][${LETTER}'’]*(?:-[${LETTER}][${LETTER}'’]*)*)`,
+  "gi",
+);
 
 /**
  * A surname written in lowercase behind a title: "mr. kowalski". The lowercase
@@ -2687,7 +2851,10 @@ export function findCandidates(
         suppressedAsAnUnevidencedCapital(
           run, start, starts, emphasis, headings, writtenAsACapital, givenName,
           givenNameCorroboration,
-        )
+        ) &&
+        // ...except a sentence-initial subject of a verb a person does, which is
+        // masked unless a title, a genre word or the sources vouch for it.
+        !subjectOfAClause(run, start, start + joined.length, text, starts, emphasis)
       ) {
         continue;
       }
@@ -2796,6 +2963,9 @@ export interface MaskOptions extends CandidateOptions {
   /** How near a genre word must be, in words, to keep a bare literary name.
    * Default 4; `null` accepts one anywhere in the document. */
   readonly literaryCueWindow?: number | null;
+  /** The text a bare literary name's cue distance is counted on, when the text
+   * read has placeholders in it (see {@link literaryReading}). Default: that text. */
+  readonly literaryText?: string;
   /** Names the assignment's sources supply. See `sources.ts`. */
   readonly sources?: SourceAllowlist;
   /** Kinds whose detector is switched off, dropped before overlaps resolve so a
@@ -2921,6 +3091,7 @@ export function candidatesToMask(
     relationRefusal = true,
     titleRelationRefusal = true,
     literaryCueWindow = DEFAULT_LITERARY_CUE_WINDOW,
+    literaryText,
     sources,
     skipKinds = new Set<string>(),
     generate = findCandidates,
@@ -2932,7 +3103,7 @@ export function candidatesToMask(
   const literary =
     notabilityTier === undefined
       ? undefined
-      : new LiteraryEvidence(text, notabilityTier, cueWindow);
+      : new LiteraryEvidence(literaryText ?? text, notabilityTier, cueWindow);
   const loweredKeep = new Set([...keep].map((k) => k.toLowerCase()));
   const generated = generate(text, options);
   const contributed =

@@ -170,7 +170,7 @@ def test_reading_the_document_back_reproduces_every_frame(
 ) -> None:
     """Field-for-field, not count-for-count.
 
-    The export omits defaulted span fields to stay readable, so "63 frames in,
+    The export omits defaulted span fields to stay readable, so "78 frames in,
     63 frames out" is satisfied by a reader that drops `kept_by` on every span.
     Comparing the dataclasses is what makes the omission safe.
     """

@@ -3438,6 +3438,874 @@
       ]
     },
     {
+      "case_id": "frame:unvouched-subject-before-a-reporting-verb",
+      "masked": "We went home. {NAME_1} said, \"I will go.\"",
+      "original": "We went home. Horus said, \"I will go.\"",
+      "restore_map": {
+        "{NAME_1}": "Horus"
+      },
+      "spans": [
+        {
+          "new_end": 22,
+          "new_start": 14,
+          "orig_end": 19,
+          "orig_start": 14
+        }
+      ],
+      "to_original": [
+        [
+          0,
+          0
+        ],
+        [
+          13,
+          13
+        ],
+        [
+          14,
+          14
+        ],
+        [
+          15,
+          14
+        ],
+        [
+          18,
+          14
+        ],
+        [
+          21,
+          14
+        ],
+        [
+          22,
+          19
+        ],
+        [
+          23,
+          20
+        ],
+        [
+          41,
+          38
+        ]
+      ],
+      "to_redacted": [
+        [
+          0,
+          0
+        ],
+        [
+          13,
+          13
+        ],
+        [
+          14,
+          14
+        ],
+        [
+          15,
+          14
+        ],
+        [
+          16,
+          14
+        ],
+        [
+          18,
+          14
+        ],
+        [
+          19,
+          22
+        ],
+        [
+          20,
+          23
+        ],
+        [
+          38,
+          41
+        ]
+      ]
+    },
+    {
+      "case_id": "frame:unvouched-subject-told",
+      "masked": "{NAME_1} told me a secret.",
+      "original": "Zorvath told me a secret.",
+      "restore_map": {
+        "{NAME_1}": "Zorvath"
+      },
+      "spans": [
+        {
+          "new_end": 8,
+          "new_start": 0,
+          "orig_end": 7,
+          "orig_start": 0
+        }
+      ],
+      "to_original": [
+        [
+          0,
+          0
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          4,
+          0
+        ],
+        [
+          7,
+          0
+        ],
+        [
+          8,
+          7
+        ],
+        [
+          9,
+          8
+        ],
+        [
+          26,
+          25
+        ]
+      ],
+      "to_redacted": [
+        [
+          0,
+          0
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          3,
+          0
+        ],
+        [
+          6,
+          0
+        ],
+        [
+          7,
+          8
+        ],
+        [
+          8,
+          9
+        ],
+        [
+          25,
+          26
+        ]
+      ]
+    },
+    {
+      "case_id": "frame:unvouched-subject-asked",
+      "masked": "{NAME_1} asked the teacher.",
+      "original": "Velmira asked the teacher.",
+      "restore_map": {
+        "{NAME_1}": "Velmira"
+      },
+      "spans": [
+        {
+          "new_end": 8,
+          "new_start": 0,
+          "orig_end": 7,
+          "orig_start": 0
+        }
+      ],
+      "to_original": [
+        [
+          0,
+          0
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          4,
+          0
+        ],
+        [
+          7,
+          0
+        ],
+        [
+          8,
+          7
+        ],
+        [
+          9,
+          8
+        ],
+        [
+          27,
+          26
+        ]
+      ],
+      "to_redacted": [
+        [
+          0,
+          0
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          3,
+          0
+        ],
+        [
+          6,
+          0
+        ],
+        [
+          7,
+          8
+        ],
+        [
+          8,
+          9
+        ],
+        [
+          26,
+          27
+        ]
+      ]
+    },
+    {
+      "case_id": "frame:unvouched-subject-walked",
+      "masked": "We were late. {NAME_1} walked to class.",
+      "original": "We were late. Gatsby walked to class.",
+      "restore_map": {
+        "{NAME_1}": "Gatsby"
+      },
+      "spans": [
+        {
+          "new_end": 22,
+          "new_start": 14,
+          "orig_end": 20,
+          "orig_start": 14
+        }
+      ],
+      "to_original": [
+        [
+          0,
+          0
+        ],
+        [
+          13,
+          13
+        ],
+        [
+          14,
+          14
+        ],
+        [
+          15,
+          14
+        ],
+        [
+          18,
+          14
+        ],
+        [
+          21,
+          14
+        ],
+        [
+          22,
+          20
+        ],
+        [
+          23,
+          21
+        ],
+        [
+          39,
+          37
+        ]
+      ],
+      "to_redacted": [
+        [
+          0,
+          0
+        ],
+        [
+          13,
+          13
+        ],
+        [
+          14,
+          14
+        ],
+        [
+          15,
+          14
+        ],
+        [
+          17,
+          14
+        ],
+        [
+          19,
+          14
+        ],
+        [
+          20,
+          22
+        ],
+        [
+          21,
+          23
+        ],
+        [
+          37,
+          39
+        ]
+      ]
+    },
+    {
+      "case_id": "frame:unvouched-subject-adverb-then-verb",
+      "masked": "{NAME_1} always finishes the draft early.",
+      "original": "Quillon always finishes the draft early.",
+      "restore_map": {
+        "{NAME_1}": "Quillon"
+      },
+      "spans": [
+        {
+          "new_end": 8,
+          "new_start": 0,
+          "orig_end": 7,
+          "orig_start": 0
+        }
+      ],
+      "to_original": [
+        [
+          0,
+          0
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          4,
+          0
+        ],
+        [
+          7,
+          0
+        ],
+        [
+          8,
+          7
+        ],
+        [
+          9,
+          8
+        ],
+        [
+          41,
+          40
+        ]
+      ],
+      "to_redacted": [
+        [
+          0,
+          0
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          3,
+          0
+        ],
+        [
+          6,
+          0
+        ],
+        [
+          7,
+          8
+        ],
+        [
+          8,
+          9
+        ],
+        [
+          40,
+          41
+        ]
+      ]
+    },
+    {
+      "case_id": "frame:unvouched-subject-never-ate",
+      "masked": "{NAME_1} never ate lunch.",
+      "original": "Xandor never ate lunch.",
+      "restore_map": {
+        "{NAME_1}": "Xandor"
+      },
+      "spans": [
+        {
+          "new_end": 8,
+          "new_start": 0,
+          "orig_end": 6,
+          "orig_start": 0
+        }
+      ],
+      "to_original": [
+        [
+          0,
+          0
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          4,
+          0
+        ],
+        [
+          7,
+          0
+        ],
+        [
+          8,
+          6
+        ],
+        [
+          9,
+          7
+        ],
+        [
+          25,
+          23
+        ]
+      ],
+      "to_redacted": [
+        [
+          0,
+          0
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          3,
+          0
+        ],
+        [
+          5,
+          0
+        ],
+        [
+          6,
+          8
+        ],
+        [
+          7,
+          9
+        ],
+        [
+          23,
+          25
+        ]
+      ]
+    },
+    {
+      "case_id": "frame:unvouched-subject-played",
+      "masked": "{NAME_1} played soccer at recess.",
+      "original": "Brakka played soccer at recess.",
+      "restore_map": {
+        "{NAME_1}": "Brakka"
+      },
+      "spans": [
+        {
+          "new_end": 8,
+          "new_start": 0,
+          "orig_end": 6,
+          "orig_start": 0
+        }
+      ],
+      "to_original": [
+        [
+          0,
+          0
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          4,
+          0
+        ],
+        [
+          7,
+          0
+        ],
+        [
+          8,
+          6
+        ],
+        [
+          9,
+          7
+        ],
+        [
+          33,
+          31
+        ]
+      ],
+      "to_redacted": [
+        [
+          0,
+          0
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          3,
+          0
+        ],
+        [
+          5,
+          0
+        ],
+        [
+          6,
+          8
+        ],
+        [
+          7,
+          9
+        ],
+        [
+          31,
+          33
+        ]
+      ]
+    },
+    {
+      "case_id": "frame:unvouched-subject-ran",
+      "masked": "{NAME_1} ran home.",
+      "original": "Achilles ran home.",
+      "restore_map": {
+        "{NAME_1}": "Achilles"
+      },
+      "spans": [
+        {
+          "new_end": 8,
+          "new_start": 0,
+          "orig_end": 8,
+          "orig_start": 0
+        }
+      ],
+      "to_original": [
+        [
+          0,
+          0
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          4,
+          0
+        ],
+        [
+          7,
+          0
+        ],
+        [
+          8,
+          8
+        ],
+        [
+          9,
+          9
+        ],
+        [
+          18,
+          18
+        ]
+      ],
+      "to_redacted": [
+        [
+          0,
+          0
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          4,
+          0
+        ],
+        [
+          7,
+          0
+        ],
+        [
+          8,
+          8
+        ],
+        [
+          9,
+          9
+        ],
+        [
+          18,
+          18
+        ]
+      ]
+    },
+    {
+      "case_id": "frame:unvouched-subject-called",
+      "masked": "{NAME_1} called me last night.",
+      "original": "Tybalt called me last night.",
+      "restore_map": {
+        "{NAME_1}": "Tybalt"
+      },
+      "spans": [
+        {
+          "new_end": 8,
+          "new_start": 0,
+          "orig_end": 6,
+          "orig_start": 0
+        }
+      ],
+      "to_original": [
+        [
+          0,
+          0
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          4,
+          0
+        ],
+        [
+          7,
+          0
+        ],
+        [
+          8,
+          6
+        ],
+        [
+          9,
+          7
+        ],
+        [
+          30,
+          28
+        ]
+      ],
+      "to_redacted": [
+        [
+          0,
+          0
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          3,
+          0
+        ],
+        [
+          5,
+          0
+        ],
+        [
+          6,
+          8
+        ],
+        [
+          7,
+          9
+        ],
+        [
+          28,
+          30
+        ]
+      ]
+    },
+    {
+      "case_id": "frame:unvouched-subject-wrote",
+      "masked": "{NAME_1} wrote a song for us.",
+      "original": "Frodo wrote a song for us.",
+      "restore_map": {
+        "{NAME_1}": "Frodo"
+      },
+      "spans": [
+        {
+          "new_end": 8,
+          "new_start": 0,
+          "orig_end": 5,
+          "orig_start": 0
+        }
+      ],
+      "to_original": [
+        [
+          0,
+          0
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          4,
+          0
+        ],
+        [
+          7,
+          0
+        ],
+        [
+          8,
+          5
+        ],
+        [
+          9,
+          6
+        ],
+        [
+          29,
+          26
+        ]
+      ],
+      "to_redacted": [
+        [
+          0,
+          0
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          4,
+          0
+        ],
+        [
+          5,
+          8
+        ],
+        [
+          6,
+          9
+        ],
+        [
+          26,
+          29
+        ]
+      ]
+    },
+    {
+      "case_id": "frame:unvouched-subject-ly-adverb-then-verb",
+      "masked": "{NAME_1} quickly walked to the bus.",
+      "original": "Hermes quickly walked to the bus.",
+      "restore_map": {
+        "{NAME_1}": "Hermes"
+      },
+      "spans": [
+        {
+          "new_end": 8,
+          "new_start": 0,
+          "orig_end": 6,
+          "orig_start": 0
+        }
+      ],
+      "to_original": [
+        [
+          0,
+          0
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          4,
+          0
+        ],
+        [
+          7,
+          0
+        ],
+        [
+          8,
+          6
+        ],
+        [
+          9,
+          7
+        ],
+        [
+          35,
+          33
+        ]
+      ],
+      "to_redacted": [
+        [
+          0,
+          0
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          3,
+          0
+        ],
+        [
+          5,
+          0
+        ],
+        [
+          6,
+          8
+        ],
+        [
+          7,
+          9
+        ],
+        [
+          33,
+          35
+        ]
+      ]
+    },
+    {
       "case_id": "frame:relation-led-title-written-as-a-title",
       "masked": "We stayed with the {NAME_1} family in July. My Cousin Vinny is my favorite movie and I have seen it four times.",
       "original": "We stayed with the Alvarez family in July. My Cousin Vinny is my favorite movie and I have seen it four times.",
@@ -3951,6 +4819,245 @@
         [
           60,
           59
+        ]
+      ]
+    },
+    {
+      "case_id": "frame:intersect-cue-distance-past-an-identity",
+      "masked": "The myth of {NAME_1} and {NAME_2}.",
+      "original": "The myth of Marguerite Delacroix-Whitfield and Thor.",
+      "restore_map": {
+        "{NAME_1}": "Marguerite Delacroix-Whitfield",
+        "{NAME_2}": "Thor"
+      },
+      "spans": [
+        {
+          "new_end": 20,
+          "new_start": 12,
+          "orig_end": 42,
+          "orig_start": 12
+        },
+        {
+          "new_end": 33,
+          "new_start": 25,
+          "orig_end": 51,
+          "orig_start": 47
+        }
+      ],
+      "to_original": [
+        [
+          0,
+          0
+        ],
+        [
+          11,
+          11
+        ],
+        [
+          12,
+          12
+        ],
+        [
+          13,
+          12
+        ],
+        [
+          16,
+          12
+        ],
+        [
+          19,
+          12
+        ],
+        [
+          20,
+          42
+        ],
+        [
+          21,
+          43
+        ],
+        [
+          24,
+          46
+        ],
+        [
+          25,
+          47
+        ],
+        [
+          26,
+          47
+        ],
+        [
+          29,
+          47
+        ],
+        [
+          32,
+          47
+        ],
+        [
+          33,
+          51
+        ],
+        [
+          34,
+          52
+        ]
+      ],
+      "to_redacted": [
+        [
+          0,
+          0
+        ],
+        [
+          11,
+          11
+        ],
+        [
+          12,
+          12
+        ],
+        [
+          13,
+          12
+        ],
+        [
+          27,
+          12
+        ],
+        [
+          41,
+          12
+        ],
+        [
+          42,
+          20
+        ],
+        [
+          43,
+          21
+        ],
+        [
+          46,
+          24
+        ],
+        [
+          47,
+          25
+        ],
+        [
+          48,
+          25
+        ],
+        [
+          49,
+          25
+        ],
+        [
+          50,
+          25
+        ],
+        [
+          51,
+          33
+        ],
+        [
+          52,
+          34
+        ]
+      ]
+    },
+    {
+      "case_id": "frame:intersect-cue-distance-past-a-phone",
+      "masked": "The myth said call {PHONE_1} or Thor.",
+      "original": "The myth said call 555 867 5309 or Thor.",
+      "restore_map": {
+        "{PHONE_1}": "555 867 5309"
+      },
+      "spans": [
+        {
+          "new_end": 28,
+          "new_start": 19,
+          "orig_end": 31,
+          "orig_start": 19
+        }
+      ],
+      "to_original": [
+        [
+          0,
+          0
+        ],
+        [
+          18,
+          18
+        ],
+        [
+          19,
+          19
+        ],
+        [
+          20,
+          19
+        ],
+        [
+          23,
+          19
+        ],
+        [
+          27,
+          19
+        ],
+        [
+          28,
+          31
+        ],
+        [
+          29,
+          32
+        ],
+        [
+          37,
+          40
+        ]
+      ],
+      "to_redacted": [
+        [
+          0,
+          0
+        ],
+        [
+          18,
+          18
+        ],
+        [
+          19,
+          19
+        ],
+        [
+          20,
+          19
+        ],
+        [
+          25,
+          19
+        ],
+        [
+          30,
+          19
+        ],
+        [
+          31,
+          28
+        ],
+        [
+          32,
+          29
+        ],
+        [
+          40,
+          37
         ]
       ]
     },
@@ -5461,6 +6568,6 @@
     "to_redacted": "an offset inside a replaced span maps to the start of its placeholder"
   },
   "document_version": 1,
-  "fixture_version": "2026-12-16.2",
+  "fixture_version": "2026-12-18.1",
   "reference_arm": "local-gazetteer-lowercase"
 }

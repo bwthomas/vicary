@@ -38,6 +38,7 @@ def test_both_assets_are_described(tmp_path: Path) -> None:
     """
     payload = _written(tmp_path)
     assert set(payload["assets"]) == {
+        "common_lower_case_words.txt",
         "notability.txt.gz",
         "stop_words_never_capitalised.txt",
         "stop_words_sometimes_capitalised.txt",
@@ -46,6 +47,7 @@ def test_both_assets_are_described(tmp_path: Path) -> None:
     # as a single file through 0.2.9.
     assert payload["assets"]["stop_words_never_capitalised.txt"]["entries"] == 550
     assert payload["assets"]["stop_words_sometimes_capitalised.txt"]["entries"] == 295
+    assert payload["assets"]["common_lower_case_words.txt"]["entries"] == 10640
 
 
 def test_the_tier_counts_come_from_the_file_not_the_build(tmp_path: Path) -> None:

@@ -68,7 +68,7 @@ def test_the_generated_region_is_what_a_regeneration_would_write() -> None:
     candidate — so the check is byte equality against a recompose, not a spot
     check on a word somebody thought of.
     """
-    for name in lexicon.names():
+    for name in lexicon.INFLECTED_LISTS:
         target = lexicon.lexicon_path(name)
         composed = lexicon.compose(name, veto=reference.veto())
         assert composed == target.read_text(encoding="utf-8"), (
@@ -182,7 +182,7 @@ def test_regenerating_is_idempotent(tmp_path: Path) -> None:
 
 def test_every_lexicon_in_the_directory_is_discovered() -> None:
     """The sync step vendors what this returns, so a new file must appear here."""
-    assert lexicon.names() == sorted(lexicon.STOP_WORD_LISTS)
+    assert lexicon.names() == sorted((*lexicon.STOP_WORD_LISTS, lexicon.COMMON_LOWER_CASE))
     assert set(lexicon.names()) == {
         path.stem for path in config.LEXICON_DIR.glob("*.txt")
     }

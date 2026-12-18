@@ -448,7 +448,7 @@ export function maskLocal(
   const structured = maskStructured(text, toStudentIdentity(identity), minter, detectorModes);
   let masked = structured.text;
   let n = structured.nMasked;
-  const { reading, keptTokens } = structured;
+  const { reading, keptTokens, literaryText } = structured;
 
   // Names read the text with structured spans already replaced: a URL or email
   // is not prose, and "www.Google.com" must not corroborate "Google" as a name.
@@ -458,7 +458,7 @@ export function maskLocal(
   if (candidates && skipped.size !== NAME_PASS_KINDS.length) {
     // A kept kind won its overlaps and stays as written; a candidate inside a kept
     // structured span is part of text already exempted.
-    const found = candidatesToMask(reading, { ...candidateOptions, skipKinds: skipped }).filter(
+    const found = candidatesToMask(reading, { ...candidateOptions, skipKinds: skipped, literaryText }).filter(
       (c) =>
         modeOf(c.kind) !== KEEP &&
         !keptTokens.some(([ts, te]) => c.start < te && ts < c.end),

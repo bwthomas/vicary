@@ -1,6 +1,6 @@
 {
   "document_version": 1,
-  "fixture_version": "2026-12-16.2",
+  "fixture_version": "2026-12-18.1",
   "frames": [
     {
       "frame_id": "kinship-possessive",
@@ -369,6 +369,153 @@
       ]
     },
     {
+      "frame_id": "unvouched-subject-before-a-reporting-verb",
+      "group": "recall",
+      "note": "Mask unless vouched: a lone sentence-initial capital before a person verb is a subject, and nothing here vouches for it.",
+      "sentence": "We went home. Horus said, \"I will go.\"",
+      "spans": [
+        {
+          "entity": "NAME",
+          "expect": "{NAME}",
+          "literal": "Horus",
+          "redacted_by": "context"
+        }
+      ]
+    },
+    {
+      "frame_id": "unvouched-subject-told",
+      "group": "recall",
+      "note": "Mask unless vouched: a lone sentence-initial capital before a person verb is a subject, and nothing here vouches for it.",
+      "sentence": "Zorvath told me a secret.",
+      "spans": [
+        {
+          "entity": "NAME",
+          "expect": "{NAME}",
+          "literal": "Zorvath"
+        }
+      ]
+    },
+    {
+      "frame_id": "unvouched-subject-asked",
+      "group": "recall",
+      "note": "Mask unless vouched: a lone sentence-initial capital before a person verb is a subject, and nothing here vouches for it.",
+      "sentence": "Velmira asked the teacher.",
+      "spans": [
+        {
+          "entity": "NAME",
+          "expect": "{NAME}",
+          "literal": "Velmira"
+        }
+      ]
+    },
+    {
+      "frame_id": "unvouched-subject-walked",
+      "group": "recall",
+      "note": "Mask unless vouched: a lone sentence-initial capital before a person verb is a subject, and nothing here vouches for it.",
+      "sentence": "We were late. Gatsby walked to class.",
+      "spans": [
+        {
+          "entity": "NAME",
+          "expect": "{NAME}",
+          "literal": "Gatsby",
+          "redacted_by": "context"
+        }
+      ]
+    },
+    {
+      "frame_id": "unvouched-subject-adverb-then-verb",
+      "group": "recall",
+      "note": "Mask unless vouched: a lone sentence-initial capital before a person verb is a subject, and nothing here vouches for it.",
+      "sentence": "Quillon always finishes the draft early.",
+      "spans": [
+        {
+          "entity": "NAME",
+          "expect": "{NAME}",
+          "literal": "Quillon"
+        }
+      ]
+    },
+    {
+      "frame_id": "unvouched-subject-never-ate",
+      "group": "recall",
+      "note": "Mask unless vouched: a lone sentence-initial capital before a person verb is a subject, and nothing here vouches for it.",
+      "sentence": "Xandor never ate lunch.",
+      "spans": [
+        {
+          "entity": "NAME",
+          "expect": "{NAME}",
+          "literal": "Xandor"
+        }
+      ]
+    },
+    {
+      "frame_id": "unvouched-subject-played",
+      "group": "recall",
+      "note": "Mask unless vouched: a lone sentence-initial capital before a person verb is a subject, and nothing here vouches for it.",
+      "sentence": "Brakka played soccer at recess.",
+      "spans": [
+        {
+          "entity": "NAME",
+          "expect": "{NAME}",
+          "literal": "Brakka"
+        }
+      ]
+    },
+    {
+      "frame_id": "unvouched-subject-ran",
+      "group": "recall",
+      "note": "Mask unless vouched: a lone sentence-initial capital before a person verb is a subject, and nothing here vouches for it.",
+      "sentence": "Achilles ran home.",
+      "spans": [
+        {
+          "entity": "NAME",
+          "expect": "{NAME}",
+          "literal": "Achilles",
+          "redacted_by": "context"
+        }
+      ]
+    },
+    {
+      "frame_id": "unvouched-subject-called",
+      "group": "recall",
+      "note": "Mask unless vouched: a lone sentence-initial capital before a person verb is a subject, and nothing here vouches for it.",
+      "sentence": "Tybalt called me last night.",
+      "spans": [
+        {
+          "entity": "NAME",
+          "expect": "{NAME}",
+          "literal": "Tybalt"
+        }
+      ]
+    },
+    {
+      "frame_id": "unvouched-subject-wrote",
+      "group": "recall",
+      "note": "Mask unless vouched: a lone sentence-initial capital before a person verb is a subject, and nothing here vouches for it.",
+      "sentence": "Frodo wrote a song for us.",
+      "spans": [
+        {
+          "entity": "NAME",
+          "expect": "{NAME}",
+          "literal": "Frodo"
+        }
+      ]
+    },
+    {
+      "frame_id": "unvouched-subject-ly-adverb-then-verb",
+      "group": "recall",
+      "note": "Mask unless vouched: a lone sentence-initial capital before a person verb is a subject, and nothing here vouches for it.",
+      "sentence": "Hermes quickly walked to the bus.",
+      "spans": [
+        {
+          "entity": "NAME",
+          "expect": "{NAME}",
+          "literal": "Hermes",
+          "redacted_by": "context"
+        }
+      ]
+    },
+    {
       "frame_id": "notable-possessive",
       "group": "keep",
       "note": "Same first-person-possessive frame as 'my cousin X'. This pair is why the discriminator has to be notability rather than syntax.",
@@ -651,6 +798,33 @@
       ]
     },
     {
+      "frame_id": "common-word-subject-before-a-person-verb",
+      "group": "keep",
+      "note": "The guard on mask unless vouched: English writes 'laughter' lower case far more often than capitalised mid-sentence, so its capital at a sentence start is the sentence's. The one ASAP set-8 span the rule broke the gate on before the lexicon.",
+      "sentence": "Laughter played a big role in the story.",
+      "spans": [
+        {
+          "entity": "NAME",
+          "kept_by": "lexicon",
+          "literal": "Laughter",
+          "verdict": "keep"
+        }
+      ]
+    },
+    {
+      "frame_id": "character-subject-vouched-by-its-work-title",
+      "group": "keep",
+      "note": "Mask unless vouched, vouched: a sentence-initial subject of a person verb survives when the document names its work.",
+      "sentence": "Gatsby walked to the dock in The Great Gatsby, staring at a green light.",
+      "spans": [
+        {
+          "entity": "NAME",
+          "literal": "Gatsby",
+          "verdict": "keep"
+        }
+      ]
+    },
+    {
       "frame_id": "intersect-notable-beside-private",
       "group": "intersect",
       "held_out": true,
@@ -710,6 +884,43 @@
           "expect": "{NAME}",
           "literal": "Deshawn",
           "note": "Reached by nothing shipped today."
+        }
+      ]
+    },
+    {
+      "frame_id": "intersect-cue-distance-past-an-identity",
+      "group": "intersect",
+      "note": "The cue is six of the writer's words from Thor, past a window of four. Counted on the placeholder text it was four, and Thor kept: the identity's three words had collapsed into one.",
+      "sentence": "The myth of Marguerite Delacroix-Whitfield and Thor.",
+      "spans": [
+        {
+          "entity": "NAME",
+          "expect": "{NAME}",
+          "literal": "Marguerite Delacroix-Whitfield"
+        },
+        {
+          "entity": "NAME",
+          "expect": "{NAME}",
+          "literal": "Thor",
+          "redacted_by": "context"
+        }
+      ]
+    },
+    {
+      "frame_id": "intersect-cue-distance-past-a-phone",
+      "group": "intersect",
+      "note": "The cue is four of the writer's words from Thor (digits are none), so Thor keeps. Counted on the placeholder text, PHONE was a fifth word and Thor masked.",
+      "sentence": "The myth said call 555 867 5309 or Thor.",
+      "spans": [
+        {
+          "entity": "PHONE",
+          "expect": "{PHONE}",
+          "literal": "555 867 5309"
+        },
+        {
+          "entity": "NAME",
+          "literal": "Thor",
+          "verdict": "keep"
         }
       ]
     },
@@ -975,6 +1186,12 @@
       "masked": "Gatsby waits at the dock in The Great Gatsby, staring at a green light.",
       "placeholders": []
     },
+    "character-subject-vouched-by-its-work-title": {
+      "aligns": true,
+      "mapping": [],
+      "masked": "Gatsby walked to the dock in The Great Gatsby, staring at a green light.",
+      "placeholders": []
+    },
     "classmate-beside-a-possessive-classmate": {
       "aligns": true,
       "mapping": [
@@ -1018,6 +1235,12 @@
       "placeholders": [
         "{NAME_1}"
       ]
+    },
+    "common-word-subject-before-a-person-verb": {
+      "aligns": true,
+      "mapping": [],
+      "masked": "Laughter played a big role in the story.",
+      "placeholders": []
     },
     "dialogue-attribution": {
       "aligns": true,
@@ -1138,6 +1361,37 @@
       "masked": "{NAME_1} sat behind me in that class all year long.",
       "placeholders": [
         "{NAME_1}"
+      ]
+    },
+    "intersect-cue-distance-past-a-phone": {
+      "aligns": true,
+      "mapping": [
+        [
+          "{PHONE_1}",
+          "555 867 5309"
+        ]
+      ],
+      "masked": "The myth said call {PHONE_1} or Thor.",
+      "placeholders": [
+        "{PHONE_1}"
+      ]
+    },
+    "intersect-cue-distance-past-an-identity": {
+      "aligns": true,
+      "mapping": [
+        [
+          "{NAME_1}",
+          "Marguerite Delacroix-Whitfield"
+        ],
+        [
+          "{NAME_2}",
+          "Thor"
+        ]
+      ],
+      "masked": "The myth of {NAME_1} and {NAME_2}.",
+      "placeholders": [
+        "{NAME_1}",
+        "{NAME_2}"
       ]
     },
     "intersect-hometown-that-ends-in-a-landmark-suffix": {
@@ -1624,6 +1878,149 @@
         ]
       ],
       "masked": "{NAME_1} made us run laps until it got dark.",
+      "placeholders": [
+        "{NAME_1}"
+      ]
+    },
+    "unvouched-subject-adverb-then-verb": {
+      "aligns": true,
+      "mapping": [
+        [
+          "{NAME_1}",
+          "Quillon"
+        ]
+      ],
+      "masked": "{NAME_1} always finishes the draft early.",
+      "placeholders": [
+        "{NAME_1}"
+      ]
+    },
+    "unvouched-subject-asked": {
+      "aligns": true,
+      "mapping": [
+        [
+          "{NAME_1}",
+          "Velmira"
+        ]
+      ],
+      "masked": "{NAME_1} asked the teacher.",
+      "placeholders": [
+        "{NAME_1}"
+      ]
+    },
+    "unvouched-subject-before-a-reporting-verb": {
+      "aligns": true,
+      "mapping": [
+        [
+          "{NAME_1}",
+          "Horus"
+        ]
+      ],
+      "masked": "We went home. {NAME_1} said, \"I will go.\"",
+      "placeholders": [
+        "{NAME_1}"
+      ]
+    },
+    "unvouched-subject-called": {
+      "aligns": true,
+      "mapping": [
+        [
+          "{NAME_1}",
+          "Tybalt"
+        ]
+      ],
+      "masked": "{NAME_1} called me last night.",
+      "placeholders": [
+        "{NAME_1}"
+      ]
+    },
+    "unvouched-subject-ly-adverb-then-verb": {
+      "aligns": true,
+      "mapping": [
+        [
+          "{NAME_1}",
+          "Hermes"
+        ]
+      ],
+      "masked": "{NAME_1} quickly walked to the bus.",
+      "placeholders": [
+        "{NAME_1}"
+      ]
+    },
+    "unvouched-subject-never-ate": {
+      "aligns": true,
+      "mapping": [
+        [
+          "{NAME_1}",
+          "Xandor"
+        ]
+      ],
+      "masked": "{NAME_1} never ate lunch.",
+      "placeholders": [
+        "{NAME_1}"
+      ]
+    },
+    "unvouched-subject-played": {
+      "aligns": true,
+      "mapping": [
+        [
+          "{NAME_1}",
+          "Brakka"
+        ]
+      ],
+      "masked": "{NAME_1} played soccer at recess.",
+      "placeholders": [
+        "{NAME_1}"
+      ]
+    },
+    "unvouched-subject-ran": {
+      "aligns": true,
+      "mapping": [
+        [
+          "{NAME_1}",
+          "Achilles"
+        ]
+      ],
+      "masked": "{NAME_1} ran home.",
+      "placeholders": [
+        "{NAME_1}"
+      ]
+    },
+    "unvouched-subject-told": {
+      "aligns": true,
+      "mapping": [
+        [
+          "{NAME_1}",
+          "Zorvath"
+        ]
+      ],
+      "masked": "{NAME_1} told me a secret.",
+      "placeholders": [
+        "{NAME_1}"
+      ]
+    },
+    "unvouched-subject-walked": {
+      "aligns": true,
+      "mapping": [
+        [
+          "{NAME_1}",
+          "Gatsby"
+        ]
+      ],
+      "masked": "We were late. {NAME_1} walked to class.",
+      "placeholders": [
+        "{NAME_1}"
+      ]
+    },
+    "unvouched-subject-wrote": {
+      "aligns": true,
+      "mapping": [
+        [
+          "{NAME_1}",
+          "Frodo"
+        ]
+      ],
+      "masked": "{NAME_1} wrote a song for us.",
       "placeholders": [
         "{NAME_1}"
       ]

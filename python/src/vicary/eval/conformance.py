@@ -709,6 +709,33 @@ PRIMITIVE_NAME_FORMS: tuple[str, ...] = (
 #: What `LiteraryEvidence` is asked, as `(text, name, window)`. Distances are exact
 #: (the cue is N words away), because a port that is off by one still passes every
 #: frame. `None` is the whole document.
+#: Texts whose first word is the span :func:`name_candidates.leads_a_clause` reads
+#: after: a reporting verb, an action verb, an adverb then a verb, an -ly word
+#: then a verb, a too-short "-ly", a plural-noun form left out, a tab, a
+#: possessive tail on the verb, punctuation, and nothing at all.
+PRIMITIVE_CLAUSE_QUESTIONS: tuple[str, ...] = (
+    "Horus said, hello",
+    "Zorvath walked home",
+    "Zorvath always finishes",
+    "Velmira quickly walked",
+    "Velmira fly walked",
+    "Boisterous laughs rang",
+    "Odin\tsaid nothing",
+    "Odin said's",
+    "Odin, said",
+    "Odin",
+    "Technology changes everything",
+    "Odin never",
+    "Odin seriously considered",
+)
+#: Words the mask-unless-vouched rule asks the measured lexicon about. Don and
+#: Bob are names English capitalises; Will and Hope are words it does not.
+PRIMITIVE_COMMON_LOWER_CASE_QUESTIONS: tuple[str, ...] = (
+    "Don", "Bob", "Will", "Hope", "Laughter", "Tears", "Instinct", "Hope's",
+    "Iv", "Horus",
+)
+
+
 PRIMITIVE_LITERARY_QUESTIONS: tuple[tuple[str, str, int | None], ...] = (
     *(("The myth one two three Thor left.", "Thor", w) for w in (0, 3, 4, None)),
     *(("Thor one two three four novel.", "Thor", w) for w in (4, 5, None)),
@@ -725,7 +752,42 @@ PRIMITIVE_LITERARY_QUESTIONS: tuple[tuple[str, str, int | None], ...] = (
     ("Jay Gatsby waits.", "Gatsby", 0),
     ("The myth is old.", "Thor", 4),
     ("", "Thor", 4),
+    # A cue's possessive vouches; a name's own possessive never does.
+    ("The poet's Thor fought the giants.", "Thor", 4),
+    ("The author’s Thor fought the giants.", "Thor", 4),
+    ("The authors' Thor fought the giants.", "Thor", 4),
+    ("In god's hall Thor sat down.", "Thor", 4),
+    ("In God's hall Thor sat down.", "Thor", 4),
+    ("Thor's mom and Krishna went home.", "Krishna", 4),
+    # A longer name reaches five words, the bare name first or last; six never vouch.
+    ("Thor one two three four left.", "Thor", 0),
+    ("We read one two three four Thor today.", "Thor", 0),
+    ("Thor uno dos tres cuatro cinco left.", "Thor", 0),
+    ("We read uno dos tres cuatro cinco Thor today.", "Thor", 0),
+    # Every cue word, spelled out rather than read from the code, and "hero" is none.
+    *((f"Thor and one {cue} ran.", "Thor", 4) for cue in (
+        "myth", "myths", "mythology", "mythological", "god", "gods", "goddess",
+        "goddesses", "deity", "deities", "legend", "legends", "epic", "novel", "novels",
+        "novella", "poem", "poems", "poet", "playwright", "author", "authors",
+        "protagonist", "antagonist", "character", "characters", "narrator", "hero",
+    )),
 )
+#: A classmate named for a figure, in a sentence with no cue: every port redacts each
+#: name in the frame with no identity, and the names left showing must be these.
+PRIMITIVE_CLASSMATE_FRAME = "Yesterday {name} and I walked home from school together."
+PRIMITIVE_CLASSMATE_NAMES: tuple[str, ...] = tuple("""
+Krishna Lakshmi Parvati Rama Sita Indra Arjuna Shiva Ganesh Durga Kali Vishnu Lakshman
+Hanuman Radha Saraswati Surya Agni Uma Devi Ravi Arun Karna Bhima Nala Damayanti Savitri
+Ganga Yamuna Kama Min Mei Lin Wei Guan Yu Nuwa Fuxi Mulan Juno Hera Apollo Thor Loki Odin
+Freya Frigg Balder Calliope Clio Ariadne Persephone Achilles Nike Athena Artemis Diana
+Venus Mars Mercury Minerva Aurora Luna Penelope Hector Helen Paris Ajax Jason Medea
+Electra Orion Atlas Iris Phoebe Daphne Echo Narcissus Psyche Cupid Pandora Hermes Zeus
+Ares Gaia Rhea Leda Cassandra Andromeda Perseus Theseus Odysseus Ulysses Aeneas Dido
+Thalia Selene Eos Hebe Hestia Demeter Dionysus Pan Midas Osiris Isis Horus Anubis Ra Set
+Bes Maui Pele Gatsby Romeo Juliet Ophelia Portia Othello Hamlet Atticus Scout Heathcliff
+Darcy Elizabeth Beowulf Gilgamesh Merlin Arthur Lancelot Galahad Tristan Isolde Sinbad
+Aladdin Homer Virgil Dante
+""".split())
 #: Sources the allowlist cases below read. "Daniel" is only ever the front of a longer
 #: name, "Boone" also stands alone, "hope" is an ordinary word, "Ra" is two letters.
 PRIMITIVE_SOURCES: tuple[str, ...] = (
@@ -951,6 +1013,8 @@ PRIMITIVE_SOURCE_QUESTIONS: tuple[tuple, ...] = (
 
 PRIMITIVE_LITERARY_TIERS: dict[str, str] = {
     "the great gatsby": "title", "jay gatsby": "full_name",
+    "thor one two three four": "title", "one two three four thor": "title",
+    "thor uno dos tres cuatro cinco": "title", "uno dos tres cuatro cinco thor": "title",
 }
 
 
@@ -1244,6 +1308,21 @@ def _string_lists_section() -> dict[str, Any]:
     }
 
 
+def _classmate_probe() -> dict[str, Any]:
+    # The shipped pipeline, not a stand-in oracle: a leak here is a real classmate's name.
+    from vicary.redaction import build_redactor_if_enabled
+
+    redactor = build_redactor_if_enabled("guard-native", names="gazetteer-lowercase")
+    assert redactor is not None
+    frame = PRIMITIVE_CLASSMATE_FRAME
+    return {
+        "frame": frame,
+        "names": list(PRIMITIVE_CLASSMATE_NAMES),
+        "leaks": [name for name in PRIMITIVE_CLASSMATE_NAMES
+                  if name in redactor.redact_inbound(frame.replace("{name}", name)).text],
+    }
+
+
 def build_primitives_document() -> dict[str, Any]:
     """Every tokenisation and capitalisation primitive, over the shared corpus.
 
@@ -1380,6 +1459,24 @@ def build_primitives_document() -> dict[str, Any]:
         # that compared against `"person"` or `"notable"` would corroborate
         # nothing and pass every case above, because a corroboration that never
         # fires is invisible in output that was already going to be masked.
+        # Mask unless vouched: a lone sentence-initial capital stays a candidate
+        # when a person verb follows it ("Horus said") and the measured lexicon
+        # does not hold it ("Laughter played"). Both word lists are typed by hand
+        # in each port; the questions pin the -ly reach, the adverb slot and the
+        # possessive fold the lexicon lookup takes.
+        "subject_of_a_clause": {
+            "verbs": sorted(nc._CLAUSE_VERBS),
+            "adverbs": sorted(nc._CLAUSE_ADVERBS),
+            "leads_a_clause": [
+                {"text": t, "end": end, "leads": nc.leads_a_clause(t, end)}
+                for t in PRIMITIVE_CLAUSE_QUESTIONS
+                for end in (next(i for i, c in enumerate(t + " ") if not c.isalpha()),)
+            ],
+            "common_lower_case": [
+                {"word": w, "common": nc.is_a_common_lower_case_word(w)}
+                for w in PRIMITIVE_COMMON_LOWER_CASE_QUESTIONS
+            ],
+        },
         "corroboration": {"tier": nc.CORROBORATING_TIER},
         # What an assignment's sources let an essay keep.
         "source_allowlist": {
@@ -1430,6 +1527,7 @@ def build_primitives_document() -> dict[str, Any]:
         "gazetteer_normalize": [
             [name, gazetteer.normalize(name)] for name in PRIMITIVE_NORMALIZE_NAMES
         ],
+        "classmate_probe": _classmate_probe(),
         "constants": {
             "allcaps_run": nc._ALLCAPS_RUN,
             "drops_capitals_min_rate": nc._DROPS_CAPITALS_MIN_RATE,

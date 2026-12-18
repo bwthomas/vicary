@@ -264,6 +264,12 @@ export interface Primitives {
     phonetic_function_words: string[];
   };
   /** The relation override's word lists, and the tiers it may override. */
+  subjectOfAClause: {
+    verbs: string[];
+    adverbs: string[];
+    leadsAClause: { text: string; end: number; leads: boolean }[];
+    commonLowerCase: { word: string; common: boolean }[];
+  };
   relation: {
     cues: string[];
     proximityCues: string[];
@@ -289,6 +295,8 @@ export interface Primitives {
     values: { value: unknown; accepted: boolean; items?: string[]; warns?: boolean }[];
     redactorOptions: { options: Record<string, unknown>; accepted: boolean; warns?: boolean }[];
   };
+  /** A classmate named for a figure: the frame, every name, and the names left showing. */
+  classmateProbe: { frame: string; names: string[]; leaks: string[] };
   /** What an assignment's sources let an essay keep. */
   sourceAllowlist: {
     rules: string[];
@@ -346,6 +354,12 @@ export function loadPrimitives(directory?: string): Primitives {
       clitics: string[];
       phonetic_function_words: string[];
     },
+    subjectOfAClause: {
+      verbs: raw.subject_of_a_clause.verbs as string[],
+      adverbs: raw.subject_of_a_clause.adverbs as string[],
+      leadsAClause: raw.subject_of_a_clause.leads_a_clause,
+      commonLowerCase: raw.subject_of_a_clause.common_lower_case,
+    },
     relation: {
       cues: raw.relation.cues as string[],
       proximityCues: raw.relation.proximity_cues as string[],
@@ -377,6 +391,7 @@ export function loadPrimitives(directory?: string): Primitives {
     gazetteerNormalize: raw.gazetteer_normalize,
     numericSettings: raw.numeric_settings,
     stringLists: { values: raw.string_lists.values, redactorOptions: raw.string_lists.redactor_options },
+    classmateProbe: raw.classmate_probe,
     constants: raw.constants as Record<string, number>,
     cases: raw.cases as Record<string, Record<string, unknown>>,
   };

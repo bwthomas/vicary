@@ -659,6 +659,48 @@ def test_the_default_level_still_keeps_a_public_figure(
     assert "Vincent van Gogh" in masked.text
 
 
+def test_a_corroborated_surname_keeps_no_uncued_literary_name(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """"Abraham Lincoln" corroborates bare "Lincoln"; that must not keep a bare
+    "Thor" no cue vouches for, so ``candidates_to_mask`` falls through the
+    uncued-literary check to the corroboration one and still masks it."""
+    from vicary import StudentIdentity, build_redactor_if_enabled
+
+    monkeypatch.delenv(NAME_DETECTION_ENV_VAR, raising=False)
+    redactor = build_redactor_if_enabled(
+        True, identity=StudentIdentity(first_name="Ada", last_name="Byron")
+    )
+    assert redactor is not None
+    text = "Abraham Lincoln gave a speech, and Lincoln won. Then Thor and I walked home."
+    masked = redactor.redact_inbound(text).text
+    assert "and Lincoln won" in masked
+    assert "Thor" not in masked
+    cued = text.replace("Then", "The myth says")
+    assert "Thor" in redactor.redact_inbound(cued).text
+
+
+def test_a_classmate_named_for_a_figure_leaks_only_the_known_names() -> None:
+    """138 classmates named for gods, heroes and characters, in a sentence with no
+    cue. The six that still show are pinned so a seventh, or a fix, is a visible diff."""
+    from vicary import build_redactor_if_enabled
+    from vicary.eval.conformance import (
+        PRIMITIVE_CLASSMATE_FRAME,
+        PRIMITIVE_CLASSMATE_NAMES,
+    )
+
+    redactor = build_redactor_if_enabled("guard-native", names="gazetteer-lowercase")
+    assert redactor is not None
+    assert len(PRIMITIVE_CLASSMATE_NAMES) == 138
+    leaks = [
+        name for name in PRIMITIVE_CLASSMATE_NAMES
+        if name in redactor.redact_inbound(
+            PRIMITIVE_CLASSMATE_FRAME.replace("{name}", name)).text
+    ]
+    # Literal on purpose: primitives.json is generated from this pipeline.
+    assert leaks == ["Mars", "Mercury", "Set", "Bes", "Pele", "Virgil"]
+
+
 def test_identity_level_is_reachable_for_a_host_that_wants_the_old_behaviour(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -745,3 +787,38 @@ def test_recall_arm_names_old_resolve_to_new() -> None:
         "guard-native-gazetteer-lowercase")
     for name in ("guard-native", "guard-bedrock", "stub", "path-gazetteer"):
         assert canonical_arm(name) == name
+
+
+@pytest.mark.parametrize(
+    ("text", "masked"),
+    [
+        ("María José Dueñas came.", "{NAME_1} came."),
+        ("Inés Orta came.", "{NAME_1} came."),
+        ("My sister Úrsula Galván is in college.", "My sister {NAME_1} is in college."),
+    ],
+)
+def test_an_accented_name_is_masked_whole_not_cut_at_the_accent(text: str, masked: str) -> None:
+    """Every word class was ``[A-Za-z]``, so "Dueñas" became "{NAME_1}ñas"."""
+    redactor = build_redactor_if_enabled("guard-native", render="placeholder")
+    assert redactor.redact_inbound(text).text == masked
+
+
+def test_a_literary_cue_distance_is_counted_in_the_writers_words() -> None:
+    """A placeholder can't move a name into or out of the cue window: the identity's
+    three words stay three, and a phone's digits stay no words at all."""
+    from vicary import StudentIdentity, build_redactor_if_enabled
+
+    own = build_redactor_if_enabled(
+        "guard-native", names="gazetteer-lowercase",
+        identity=StudentIdentity(first_name="Marguerite", last_name="Delacroix-Whitfield"),
+    )
+    none = build_redactor_if_enabled("guard-native", names="gazetteer-lowercase")
+    assert own is not None and none is not None
+    run = lambda r, t: r.redact_inbound(t).text  # noqa: E731
+    assert run(own, "The myth of Marguerite Delacroix-Whitfield and Thor.") == (
+        "The myth of {NAME_1} and {NAME_2}.")
+    assert run(none, "The myth said call 555 867 5309 or Thor.") == (
+        "The myth said call {PHONE_1} or Thor.")
+    # Inside the name pass the text was already the writer's.
+    assert "Thor" not in run(none, "The myth said Terrence Okonkwo and Thor left.")
+    assert "Thor" in run(none, "The myth of Terrence and Thor.")

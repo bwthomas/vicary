@@ -62,6 +62,11 @@ export const SUFFIX = ".txt";
 export const NEVER_CAPITALISED = "stop_words_never_capitalised";
 export const SOMETIMES_CAPITALISED = "stop_words_sometimes_capitalised";
 export const STOP_WORD_LISTS = [NEVER_CAPITALISED, SOMETIMES_CAPITALISED] as const;
+/**
+ * Words English writes lower case far more often than capitalised mid-sentence,
+ * measured from corpus casing by `vicary_build.casing`. Not a stop word list.
+ */
+export const COMMON_LOWER_CASE = "common_lower_case_words";
 
 /**
  * A lexicon is absent, unreadable, or not the shape this reader understands.

@@ -344,6 +344,15 @@ test("the caller sets how near a genre word must be", () => {
   assert.ok(!redact(near, IDENTITY, { literaryCueWindow: 0 }).includes("Thor"));
 });
 
+test("a corroborated surname keeps no uncued literary name", () => {
+  // "Abraham Lincoln" corroborates bare "Lincoln"; that must not keep a bare "Thor" no cue vouches for.
+  const text = "Abraham Lincoln gave a speech, and Lincoln won. Then Thor and I walked home.";
+  const masked = redact(text, IDENTITY);
+  assert.ok(masked.includes("and Lincoln won"), masked);
+  assert.ok(!masked.includes("Thor"), masked);
+  assert.ok(redact(text.replace("Then", "The myth says"), IDENTITY).includes("Thor"));
+});
+
 // ---------------------------------------------------------------------------
 // D4 (0.4.0): collect structured spans, then names on the rendered text
 // ---------------------------------------------------------------------------
@@ -383,4 +392,47 @@ test("overlapping structured spans go to the earlier pass", () => {
     ["{EMAIL_1}", "maya.lopez@example.com"],
     ["{NAME_1}", "Maya Lopez"],
   ]);
+});
+
+// Every word class was `[A-Za-z]`, so "Dueñas" became "{NAME_1}ñas".
+test("an accented name is masked whole, not cut at the accent", () => {
+  for (const [text, masked] of [
+    ["María José Dueñas came.", "{NAME_1} came."],
+    ["Inés Orta came.", "{NAME_1} came."],
+    ["My sister Úrsula Galván is in college.", "My sister {NAME_1} is in college."],
+  ] as const) {
+    assert.equal(redact(text, IDENTITY, { names: NAMES_GAZETTEER }), masked, text);
+  }
+});
+
+test("mask unless vouched: an unvouched sentence-initial subject of a person verb is masked", () => {
+  const run = (t: string) => redact(t, NO_IDENTITY, { names: "gazetteer-lowercase" });
+  for (const [text, name] of [
+    ['We went home. Horus said, "I will go."', "Horus"],
+    ["Zorvath always finishes the draft early.", "Zorvath"],
+    ["Don said hello.", "Don"],
+  ] as const) {
+    assert.ok(!run(text).includes(name), text);
+  }
+  // Vouched for, ordinary, or written lower case elsewhere: kept.
+  for (const [text, kept] of [
+    ["Laughter played a big role in the story.", "Laughter"],
+    ["Will said no.", "Will"],
+    ["Gatsby walked to the dock in The Great Gatsby.", "Gatsby"],
+    ["Frodo said hi. He liked frodo a lot.", "Frodo"],
+  ] as const) {
+    assert.ok(run(text).includes(kept), text);
+  }
+});
+
+test("a literary cue's distance is counted in the writer's words", () => {
+  const o = { names: "gazetteer-lowercase" } as const;
+  const own = { firstName: "Marguerite", lastName: "Delacroix-Whitfield", schoolName: "" };
+  assert.equal(redact("The myth of Marguerite Delacroix-Whitfield and Thor.", own, o),
+    "The myth of {NAME_1} and {NAME_2}.");
+  assert.equal(redact("The myth said call 555 867 5309 or Thor.", NO_IDENTITY, o),
+    "The myth said call {PHONE_1} or Thor.");
+  // Inside the name pass the text was already the writer's.
+  assert.ok(!redact("The myth said Terrence Okonkwo and Thor left.", NO_IDENTITY, o).includes("Thor"));
+  assert.ok(redact("The myth of Terrence and Thor.", NO_IDENTITY, o).includes("Thor"));
 });

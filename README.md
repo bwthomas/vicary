@@ -742,7 +742,12 @@ Figures of myth and fiction sit in an eighth tier, `literary`. Krishna, Thor and
 Gatsby are also classmates' names, so a single word from that tier is kept only on
 evidence in the essay itself: it stands inside a title or full name the essay
 writes ("The Great Gatsby", "Jay Gatsby"), or a genre word (*myth*, *gods*,
-*novel*, *character*, ...) is within four words of one of its mentions.
+*novel*, *character*, ...) is within four words of one of its mentions. A genre
+word's possessive counts ("the poet's Thor"); a name's own possessive never does,
+so "Thor's mom and Krishna" vouches for neither. The four words are the writer's: an identity, email or
+phone masked beside the name still counts as the words it was, so "The myth of
+Marguerite Delacroix-Whitfield and Thor" masks Thor and "The myth said call
+555 867 5309 or Thor" keeps it.
 
 ```
 The god Thor carried a hammer that nobody else could lift.  -> keep
@@ -1043,6 +1048,25 @@ One spelling alone is a coincidence — a friend called Mai — and changes noth
 a spelling the document also capitalises mid-sentence stays a name; a particle
 inside a name ("Maria de Cruz") keeps its place; and a real seed may still reach
 a spelled word, so "jeni sai" masks as before.
+
+### A sentence-initial subject is masked unless something vouches for it
+
+A lone capital at a sentence start that no tier knows is usually orthography, so
+it is dropped. The exception is a capital followed by a verb a person does —
+"Horus said", "Zorvath always finishes", "Velmira quickly walked": the closed
+lists of person verbs and adverbs are pinned in `conformance/primitives.json`.
+That capital is the sentence's subject, which a name is far more often than an
+ordinary word, so it stays a candidate and is masked unless a title, a genre word
+or the assignment's sources vouch for it ("Gatsby walked to the dock in The Great
+Gatsby" keeps Gatsby).
+
+Two things exempt it. The document writes the same word lower case elsewhere, or
+the word is in `common_lower_case_words`, a lexicon of 10,640 words English writes
+lower case far more often than capitalised mid-sentence, measured on Persuade 2.0
+and CLEAR casing (never the ASAP gate corpus). "Laughter played a big role" and
+"Will said no" keep their first word; "Don said hello" does not, because writers
+capitalise *Don* mid-sentence 58% of the time. A known miss: "Homer wrote the
+Iliad." masks Homer, because nothing in the sentence vouches for him.
 
 ## Measurement
 

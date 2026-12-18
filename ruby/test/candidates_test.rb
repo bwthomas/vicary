@@ -218,8 +218,8 @@ class CandidatesTest < Minitest::Test
     # as the same regression test. JavaScript's `\b` is ASCII-only, so a
     # transliterated `\b[a-z]` finds a boundary inside "naïve" and emits "ve" —
     # a lowercase token the reference never produces. Ruby's `\p{L}` lookbehind
-    # agrees with Python: "na" and stop, because `ï` is a word character.
-    assert_equal [[0, 2, "na"], [6, 9, "caf"], [17, 21, "went"], [22, 26, "home"],
+    # agrees with Python, which now emits the whole accented word.
+    assert_equal [[0, 5, "naïve"], [6, 10, "café"], [17, 21, "went"], [22, 26, "home"],
                   [28, 29, "i"], [30, 33, "did"], [34, 37, "too"]],
                  matches(C::LOWER_TOKEN, "naïve café Renée went home. i did too.")
   end

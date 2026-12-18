@@ -111,12 +111,11 @@ test("the u flag is not optional decoration on a property escape", () => {
 
 test("the lowercase route agrees with the reference on an accented word", () => {
   // The end-to-end version of the boundary rule: `ï` is a word character to
-  // Python, so the reference emits `na` and stops rather than finding `ve` inside
-  // `naïve` — a lowercase token feeding a route whose whole job is deciding what
-  // is a name.
+  // Python, so the reference never finds `ve` inside `naïve`; since Latin-1
+  // letters joined the word classes it emits the whole word, accents included.
   assert.deepEqual(matched(LOWER_TOKEN, "naïve café Renée went home. i did too."), [
-    "na",
-    "caf",
+    "naïve",
+    "café",
     "went",
     "home",
     "i",

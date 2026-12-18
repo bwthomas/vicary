@@ -173,7 +173,8 @@ jobs:
           # claim that matters: a gemspec glob that stops matching is silent.
           tar -xOf vicary-*.gem data.tar.gz | tar -tzf - > /tmp/members.txt
           for need in assets/notability.txt.gz assets/MANIFEST.json \
-                      assets/stop_words_never_capitalised.txt assets/stop_words_sometimes_capitalised.txt; do
+                      assets/stop_words_never_capitalised.txt assets/stop_words_sometimes_capitalised.txt \
+                      assets/common_lower_case_words.txt; do
             grep -qx "$need" /tmp/members.txt \
               || { echo "gem is missing $need"; exit 1; }
           done

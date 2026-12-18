@@ -1,5 +1,12 @@
 {
   "assets": {
+    "common_lower_case_words.txt": {
+      "bytes": 88534,
+      "entries": 10640,
+      "format": 1,
+      "min_package_version": "0.4.0",
+      "sha256": "d2a14185a90e4129a3ad0d1b180083783ef7c32cae4da24a8c05059f0d3de2be"
+    },
     "notability.txt.gz": {
       "bytes": 2301722,
       "cut_date": "2026-08-07",
@@ -38,5 +45,5 @@
     }
   },
   "manifest_version": 1,
-  "written_by": "vicary 0.3.2"
+  "written_by": "vicary 0.4.0"
 }
