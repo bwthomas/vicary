@@ -31,6 +31,7 @@ import {
   compileCandidateRe,
   foldStopWord,
 } from "./candidates.js";
+import { stringItems } from "./items.js";
 import { GazetteerIndex, PARTICLES, normalize } from "./gazetteer.js";
 import { active, use } from "./listScope.js";
 
@@ -127,13 +128,50 @@ function fold(name: string, entry: unknown): string {
   return key;
 }
 
-function readEntries(path: string, base: string | null): string[] {
+/**
+ * The offset of the first byte of `raw` that is not well-formed UTF-8, or -1. It is the
+ * start of the bad sequence, which is what Python's decoder reports and what Ruby reports.
+ */
+export function invalidUtf8Offset(raw: Uint8Array): number {
+  const n = raw.length;
+  for (let i = 0; i < n;) {
+    const b = raw[i]!;
+    let need: number;
+    let lo = 0x80;
+    let hi = 0xbf;
+    if (b < 0x80) { i += 1; continue; }
+    else if (b >= 0xc2 && b <= 0xdf) need = 1;
+    else if (b === 0xe0) { need = 2; lo = 0xa0; }
+    else if (b === 0xed) { need = 2; hi = 0x9f; }
+    else if (b >= 0xe1 && b <= 0xef) need = 2;
+    else if (b === 0xf0) { need = 3; lo = 0x90; }
+    else if (b === 0xf4) { need = 3; hi = 0x8f; }
+    else if (b >= 0xf1 && b <= 0xf3) need = 3;
+    else return i;
+    for (let k = 1; k <= need; k++) {
+      const c = raw[i + k];
+      if (c === undefined || c < (k === 1 ? lo : 0x80) || c > (k === 1 ? hi : 0xbf)) return i;
+    }
+    i += need + 1;
+  }
+  return -1;
+}
+
+/** `raw` as UTF-8 without a BOM; throws naming the offset of the first bad byte. */
+function decodeUtf8(raw: Buffer): string {
+  const bom = raw.length >= 3 && raw[0] === 0xef && raw[1] === 0xbb && raw[2] === 0xbf ? 3 : 0;
+  const bad = invalidUtf8Offset(raw.subarray(bom));
+  if (bad >= 0) throw new Error(`invalid UTF-8 at byte ${bad + bom}`);
+  return raw.toString("utf8", bom);
+}
+
+function readEntries(name: string, path: string, base: string | null): string[] {
   const target = base === null ? resolvePath(path) : resolvePath(base, path);
   let text: string;
   try {
-    text = stripBom(readFileSync(target, "utf8"));
+    text = decodeUtf8(readFileSync(target));
   } catch (error) {
-    throw new Error(`cannot read word list ${target}: ${(error as Error).message}`);
+    throw new Error(`list ${name}: cannot read word list ${target}: ${(error as Error).message}`);
   }
   return text
     .split(/\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]/)
@@ -144,7 +182,6 @@ function readEntries(path: string, base: string | null): string[] {
 function entriesOf(name: string, input: unknown, base: string | null): [string, string[]] {
   let operation = EXTEND;
   let value = input;
-  if (value instanceof Set) value = [...value];
   if (isMapping(value)) {
     const keys = Object.keys(value);
     if (keys.length !== 1 || !OPERATIONS.includes(keys[0]!)) {
@@ -156,9 +193,8 @@ function entriesOf(name: string, input: unknown, base: string | null): [string, 
     value = value[operation];
   }
   let raw: unknown[];
-  if (typeof value === "string") raw = readEntries(value, base);
-  else if (Array.isArray(value)) raw = value;
-  else if (value instanceof Set) raw = [...value];
+  if (typeof value === "string") raw = readEntries(name, value, base);
+  else if (value !== null && typeof value === "object") raw = stringItems(`list ${JSON.stringify(name)}`, value, false);
   else {
     throw new Error(
       `list ${JSON.stringify(name)}: expected entries, a path, or {replace: ...}, got ${
@@ -290,15 +326,18 @@ export function resolve(lists?: ListsOption | ListSet | null): ListSet | null {
   // Stamp each file before reading it, so an edit that lands mid-read forces a re-read next call.
   const fileStamp = stampOf([file]);
   let given: unknown;
+  let named: string[];
+  let stamp: string;
+  let set: ListSet | null;
   try {
-    given = JSON.parse(stripBom(readFileSync(path, "utf8")));
+    given = JSON.parse(decodeUtf8(readFileSync(path)));
+    const base = dirname(file);
+    named = listFiles(given, base);
+    stamp = [fileStamp, ...named.map((f) => stampOf([f]))].join("\0");
+    set = compiled(parse(given, base));
   } catch (error) {
     throw new Error(`${LISTS_ENV_VAR}=${path}: ${(error as Error).message}`);
   }
-  const base = dirname(file);
-  const named = listFiles(given, base);
-  const stamp = [fileStamp, ...named.map((f) => stampOf([f]))].join("\0");
-  const set = compiled(parse(given, base));
   envMemo = { files: [file, ...named], stamp, set };
   return set;
 }

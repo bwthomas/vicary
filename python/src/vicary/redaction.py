@@ -94,6 +94,7 @@ from vicary.name_candidates import (
     NotabilityTierOracle,
     SettlementOracle,
     TitleOracle,
+    check_literary_cue_window,
     established_name_tokens,
     find_candidates,
 )
@@ -750,9 +751,9 @@ class Redactor:
         relation_refusal: bool = True,
         title_relation_refusal: bool = True,
         literary_cue_window: int | None = DEFAULT_LITERARY_CUE_WINDOW,
-        sources: Iterable[str] = (),
-        source_rule: str = DEFAULT_SOURCE_RULE,
-        source_associations: Iterable[str] = DEFAULT_SOURCE_ASSOCIATIONS,
+        sources: Iterable[str] | SourceAllowlist = (),
+        source_rule: str | None = None,
+        source_associations: Iterable[str] | None = None,
         source_association_settings: Mapping[str, Mapping[str, object]] | None = None,
         candidate_source: CandidateSource | None = None,
         outbound_oracles: dict | None = None,
@@ -812,9 +813,22 @@ class Redactor:
         self.identity = identity
         self.carry_notable_keeps = carry_notable_keeps
         #: What the assignment's sources vouch for; ``.terms`` is the explicit list.
-        self.source_allowlist = SourceAllowlist(
-            sources, source_rule, source_associations, source_association_settings
-        )
+        # In every mode, once: a fractional window warns here and is a whole number below.
+        literary_cue_window = check_literary_cue_window(literary_cue_window)
+        if isinstance(sources, SourceAllowlist):
+            if (source_rule, source_associations, source_association_settings) != (None,) * 3:
+                raise ValueError(
+                    "a prebuilt SourceAllowlist already holds its rule, associations and "
+                    "settings; pass them to SourceAllowlist, not to Redactor"
+                )
+            self.source_allowlist = sources
+        else:
+            self.source_allowlist = SourceAllowlist(
+                sources,
+                DEFAULT_SOURCE_RULE if source_rule is None else source_rule,
+                DEFAULT_SOURCE_ASSOCIATIONS if source_associations is None else source_associations,
+                source_association_settings,
+            )
         #: The essay ``redact_inbound`` last read, and the bare tokens of the notable
         #: full names it kept, worked out from it on the first outbound pass that
         #: needs them, so an inbound-only caller never pays for them.
@@ -1371,9 +1385,9 @@ def build_redactor_if_enabled(
     adlib_seed: int | str | None = None,
     adlib_peers: bool = False,
     literary_cue_window: int | None = DEFAULT_LITERARY_CUE_WINDOW,
-    sources: Iterable[str] = (),
-    source_rule: str = DEFAULT_SOURCE_RULE,
-    source_associations: Iterable[str] = DEFAULT_SOURCE_ASSOCIATIONS,
+    sources: Iterable[str] | SourceAllowlist = (),
+    source_rule: str | None = None,
+    source_associations: Iterable[str] | None = None,
     source_association_settings: Mapping[str, Mapping[str, object]] | None = None,
     categories: Mapping[str, str] | str | None = None,
     lists: Mapping[str, Any] | None = None,

@@ -301,9 +301,9 @@ class ListsTest < Minitest::Test
       File.utime(1_700_000_000, 1_700_000_000, file)
       ENV[Vicary::LISTS_ENV_VAR] = file
       # The file is rewritten just after its old content is read, before resolve returns.
-      read = File.method(:read)
+      read = File.method(:binread)
       pending = true
-      File.define_singleton_method(:read) do |path, *args, **kwargs|
+      File.define_singleton_method(:binread) do |path, *args, **kwargs|
         content = read.call(path, *args, **kwargs)
         if pending && path.to_s == file
           pending = false
@@ -317,9 +317,33 @@ class ListsTest < Minitest::Test
         refute pending
         refute_same first, L.resolve
       ensure
-        File.singleton_class.send(:remove_method, :read)
+        File.singleton_class.send(:remove_method, :binread)
       end
       assert_equal "I loved Zorblax Prime Two.", inbound("I loved Zorblax Prime Two.")
+    end
+  end
+
+  def test_invalid_utf8_names_the_variable_the_file_and_the_byte
+    rows = Vicary::Conformance.load_primitives["swappable_lists"]["utf8_files"]
+    rows.each do |row|
+      raw = [row["hex"]].pack("H*")
+      got = L.send(:invalid_utf8_offset, raw)
+      row["bad_byte"].nil? ? assert_nil(got, row["hex"]) : assert_equal(row["bad_byte"], got, row["hex"])
+    end
+    Dir.mktmpdir do |dir|
+      works = File.join(dir, "works.txt")
+      File.binwrite(works, "\xEF\xBB\xBFCrimson Zorblax\n\xFF\n")
+      error = assert_raises(ArgumentError) { L.resolve("works" => works) }
+      assert_equal "list works: cannot read word list #{works}: invalid UTF-8 at byte 19", error.message
+      settings = File.join(dir, "lists.json")
+      File.write(settings, JSON.generate("works" => "works.txt"))
+      ENV[Vicary::LISTS_ENV_VAR] = settings
+      error = assert_raises(ArgumentError) { L.resolve }
+      assert error.message.start_with?("#{Vicary::LISTS_ENV_VAR}=#{settings}: list works: ")
+      assert error.message.end_with?("byte 19")
+      File.binwrite(settings, "{\"works\": [\"\xFF\"]}")
+      error = assert_raises(ArgumentError) { L.resolve }
+      assert_equal "#{Vicary::LISTS_ENV_VAR}=#{settings}: invalid UTF-8 at byte 12", error.message
     end
   end
 end

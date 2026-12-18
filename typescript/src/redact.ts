@@ -41,6 +41,7 @@ import {
   type NotabilityTierOracle,
   type SettlementOracle,
   type TitleOracle,
+  checkLiteraryCueWindow,
 } from "./candidates.js";
 import type { Identity } from "./conformance.js";
 import {
@@ -260,14 +261,14 @@ export interface RedactOptions {
   readonly literaryCueWindow?: number | null;
   /** The texts the assignment gave the student, whose names are kept. For many
    * essays on one assignment, build one {@link SourceAllowlist} and pass that. */
-  readonly sources?: readonly string[] | SourceAllowlist;
+  readonly sources?: Iterable<string> | SourceAllowlist;
   /** `"strict"` (default) still masks a name the essay ties to the writer; `"every"`
    * keeps every name the sources use. A built allowlist carries its own rule. */
   readonly sourceRule?: SourceRule;
   /** More ways `"strict"` ties a source name to the writer, by type: `"familial"`,
    * `"social"`, `"academic"`, `"professional"`, `"organizational"`, `"setting"`. All are
    * off by default (see `sources.ts`). */
-  readonly sourceAssociations?: readonly AssociationType[];
+  readonly sourceAssociations?: Iterable<AssociationType>;
   /** Replaces any type's `terms`, `cue`, `proximity` or `ignore`, or the shared
    * `interaction` cues (`writer_actions`, `actions_on_writer`); whatever it leaves out
    * keeps its default (see `DEFAULT_ASSOCIATION_SETTINGS` in `sources.ts`). */
@@ -324,8 +325,8 @@ export function redactWithReport(
     titleRelationRefusal = true,
     literaryCueWindow = DEFAULT_LITERARY_CUE_WINDOW,
     sources = [],
-    sourceRule = DEFAULT_SOURCE_RULE,
-    sourceAssociations = DEFAULT_SOURCE_ASSOCIATIONS,
+    sourceRule,
+    sourceAssociations,
     sourceAssociationSettings,
     render = "placeholder",
     adlibSeed = 0,
@@ -341,15 +342,27 @@ export function redactWithReport(
   if (render === "adlib" && !numberPlaceholders) {
     throw new Error("adlib rendering needs local mode with numbered placeholders");
   }
+  // Up front and in every call, so a bad window fails on empty text and a fractional one warns once.
+  const cueWindow = checkLiteraryCueWindow(literaryCueWindow);
+  if (sources instanceof SourceAllowlist) {
+    if (sourceRule !== undefined || sourceAssociations !== undefined
+      || sourceAssociationSettings !== undefined) {
+      throw new Error(
+        "a prebuilt SourceAllowlist already holds its rule, associations and settings; "
+        + "pass them to SourceAllowlist, not to redact",
+      );
+    }
+  }
   const detectorModes = resolveCategories(categories);
   const listSet = resolveLists(lists);
   // The lists are in force for the whole call, adlib's stop words included.
   return useLists(listSet, () => {
     const placeholders = redactPlaceholders(text, identity, {
       detectorModes, names, keep, numberPlaceholders, headingsAreOrthographic, corroborate,
-      relationRefusal, titleRelationRefusal, literaryCueWindow, candidateSource,
+      relationRefusal, titleRelationRefusal, literaryCueWindow: cueWindow, candidateSource,
       sources: sources instanceof SourceAllowlist ? sources : new SourceAllowlist(
-        sources, sourceRule, sourceAssociations, sourceAssociationSettings,
+        sources, sourceRule ?? DEFAULT_SOURCE_RULE, sourceAssociations ?? DEFAULT_SOURCE_ASSOCIATIONS,
+        sourceAssociationSettings,
       ),
     });
     if (render !== "adlib") return placeholders;

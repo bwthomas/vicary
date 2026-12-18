@@ -41,7 +41,7 @@ def test_a_source_name_reaches_the_outbound_pass() -> None:
     assert "Thor" in redactor.redact_outbound("Thor is the essay's focus.").text
 
 
-@pytest.mark.parametrize("bad", ["loose", "", None])
+@pytest.mark.parametrize("bad", ["loose", ""])
 def test_an_unknown_rule_is_refused(bad: object) -> None:
     with pytest.raises(ValueError):
         build_redactor_if_enabled("guard-native", sources=SOURCES, source_rule=bad)

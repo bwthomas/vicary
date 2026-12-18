@@ -26,7 +26,7 @@ import json
 import os
 import threading
 from collections import OrderedDict
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
@@ -36,6 +36,7 @@ from typing import TYPE_CHECKING, Any
 from vicary import _re as re
 from vicary import _whitespace as _ws
 from vicary import config
+from vicary._items import string_items
 
 if TYPE_CHECKING:
     from vicary.gazetteer import Gazetteer
@@ -108,14 +109,23 @@ def _fold(name: str, entry: str) -> str:
     return key
 
 
-def _read(path: str | os.PathLike[str], base: Path | None) -> list[str]:
+def _decode(raw: bytes) -> str:
+    """``raw`` as UTF-8 without a BOM, or a ValueError naming the offset of the first bad byte."""
+    bom = 3 if raw.startswith(b"\xef\xbb\xbf") else 0
+    try:
+        return raw[bom:].decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise ValueError(f"invalid UTF-8 at byte {exc.start + bom}") from None
+
+
+def _read(name: str, path: str | os.PathLike[str], base: Path | None) -> list[str]:
     target = Path(path)
     if base is not None and not target.is_absolute():
         target = base / target
     try:
-        text = target.read_text(encoding="utf-8-sig")
-    except OSError as exc:
-        raise ValueError(f"cannot read word list {target}: {exc}") from exc
+        text = _decode(target.read_bytes())
+    except (OSError, ValueError) as exc:
+        raise ValueError(f"list {name}: cannot read word list {target}: {exc}") from exc
     return [_ws.strip(line) for line in text.splitlines()
             if not _ws.blank(line) and not _ws.strip(line).startswith("#")]
 
@@ -129,9 +139,9 @@ def _entries(name: str, value: Any, base: Path | None) -> tuple[str, tuple[str, 
                 f"list {name!r}: a mapping holds exactly one of {OPERATIONS}, got {sorted(value)}")
         operation, value = next(iter(value.items()))
     if isinstance(value, (str, os.PathLike)):
-        raw: list[Any] = _read(value, base)
-    elif isinstance(value, (list, tuple, set, frozenset)):
-        raw = list(value)
+        raw: list[Any] = _read(name, value, base)
+    elif isinstance(value, Iterable):
+        raw = list(string_items(f"list {name!r}", value, only_strings=False))
     else:
         raise ValueError(
             f"list {name!r}: expected entries, a path, or {{'replace': ...}}, "
@@ -268,10 +278,10 @@ def resolve(lists: Mapping[str, Any] | None = None) -> ListSet | None:
     if not path:
         return None
     try:
-        settings = json.loads(Path(path).read_text(encoding="utf-8-sig"))
-    except (OSError, json.JSONDecodeError) as exc:
+        settings = json.loads(_decode(Path(path).read_bytes()))
+        return _compiled(parse(settings, base=Path(path).parent))
+    except (OSError, ValueError) as exc:
         raise ValueError(f"{config.LISTS_ENV_VAR}={path}: {exc}") from exc
-    return _compiled(parse(settings, base=Path(path).parent))
 
 
 def _compiled(key: tuple) -> ListSet | None:

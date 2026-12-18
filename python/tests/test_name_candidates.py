@@ -2120,3 +2120,13 @@ def test_a_lowercase_titled_surname_is_masked_end_to_end():
     redactor = build_redactor_if_enabled("guard-native")
     out = redactor.redact_inbound("I talked to mr. kowalski after class.")
     assert "kowalski" not in getattr(out, "text", out)
+
+
+def test_mask_candidates_takes_skip_kinds_like_its_siblings():
+    from vicary.name_candidates import mask_candidates
+
+    text = "Yesterday Daniel Okafor and I walked home."
+    plain, n_plain = mask_candidates(text)
+    skipped, n_skipped = mask_candidates(text, skip_kinds=frozenset({"NAME"}))
+    assert n_plain >= 1 and "Daniel" not in plain
+    assert (skipped, n_skipped) == (text, 0)

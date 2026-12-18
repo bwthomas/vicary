@@ -165,12 +165,30 @@ module Vicary
       folded = name.gsub(SMART_QUOTE_PATTERN) { |char| SMART_QUOTES.fetch(char, char) }
       folded = folded.unicode_normalize(:nfkd)
       folded = folded.gsub(/\p{M}/, "")
-      folded = folded.downcase
+      folded = lowercase(folded)
 
       key = folded.each_char.map { |char|
         ALNUM.match?(char) || char == "'" || char == "-" ? char : " "
       }.join.split(" ").reject(&:empty?).join(" ")
       strip_clitic(key)
+    end
+
+    # String#downcase with Unicode's Final_Sigma rule, as Python's str.lower and
+    # JavaScript's toLowerCase apply it: a capital sigma ends a word (becomes the
+    # final sigma) when a cased letter precedes it and none follows, skipping
+    # case-ignorable characters either way. Ruby's downcase always gives the medial one.
+    def self.lowercase(text)
+      return text.downcase unless text.include?("\u03A3")
+
+      chars = text.chars
+      chars.each_with_index.map do |char, i|
+        next char.downcase unless char == "\u03A3"
+
+        before = (i - 1).downto(0).find { |j| !chars[j].match?(/\p{Case_Ignorable}/) }
+        after = (i + 1...chars.length).find { |j| !chars[j].match?(/\p{Case_Ignorable}/) }
+        final = before && chars[before].match?(/\p{Cased}/) && !(after && chars[after].match?(/\p{Cased}/))
+        final ? "\u03C2" : "\u03C3"
+      end.join
     end
 
     # +key+ without a trailing possessive, so a lookup never misses on the clitic.

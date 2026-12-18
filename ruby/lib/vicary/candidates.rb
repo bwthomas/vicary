@@ -1838,11 +1838,12 @@ module Vicary
         lowered.include?("ı") || lowered.include?("̇") || NON_CUE_WORDS.any? { |word| lowered.include?(word) }
       end
 
-      # +window+ if it is usable: a count of words, or nil for the whole text.
+      # +window+ as a count of words (any finite number, rounded), or nil for the whole text.
       def check_literary_cue_window(window)
-        return window if window.nil? || (window.is_a?(Integer) && window >= 0)
+        return nil if window.nil?
 
-        raise ArgumentError, "literary_cue_window must be a whole number >= 0 or nil, got #{window.inspect}"
+        Sources.round_setting("literary_cue_window", window, 0, nil,
+                              "a finite number that rounds to 0 or more, or nil")
       end
 
       # Whether a first-person relation is syntactically attached to this name.

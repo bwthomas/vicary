@@ -589,7 +589,12 @@ once as `lists`; the `VICARY_LISTS` file is re-read only when it, or a list file
 names, changes.
 
 Lists apply to `guard-native` only; a `stub` or `guard-bedrock` redactor with
-lists set refuses at construction.
+lists set refuses at construction. That includes `VICARY_LISTS` set process-wide
+(Python only: the other ports have neither mode): the variable counts as lists set, so those two modes fail at construction until it
+is unset, even when the call passes no `lists` of its own. A list file that is not
+UTF-8 is refused in every port with the same message, naming the variable (when it
+came from one), the list, the file and the byte offset of the first bad sequence:
+`VICARY_LISTS=/etc/lists.json: list works: cannot read word list /etc/works.txt: invalid UTF-8 at byte 19`.
 
 ## Configuration
 
@@ -753,6 +758,8 @@ writing: a wider window keeps more characters and leaks more classmates.
 | TypeScript | `literaryCueWindow` | `4` | `null` | `0` |
 | Ruby | `literary_cue_window` | `4` | `nil` | `0` |
 
+The window takes any finite number and rounds it half away from zero (2.5 is 3), with a logged warning when it was not whole; NaN, Infinity, booleans and strings are refused.
+
 ### Names from the assignment's sources
 
 An essay about a source names the people and places in it, and an essay alone
@@ -844,6 +851,17 @@ All the source and window options in one place:
 | each type's settings | `source_association_settings` | `sourceAssociationSettings` | the built-in settings |
 | words between a literary name and a genre word | `literary_cue_window` | `literaryCueWindow` | `4` |
 
+Every option that takes a list of strings (`sources`, `source_associations`, the word
+lists) reads it one way in all three ports. Any iterable but a string works: a list, a
+Set, a generator (in Ruby, anything that responds to `each`). A string is refused, since
+`"Thor"` is one text and not a list of letters. A mapping (a Python `dict`, a Ruby `Hash`,
+a TypeScript `Map` or plain object) is a likely mistake: it logs a warning, never the
+payload, and its values are used; they must all be strings. A built allowlist carries its
+own rule, associations and settings, so passing it together with `source_rule`,
+`source_associations` or `source_association_settings` raises. `literary_cue_window` is
+checked when the redactor is built (Python) or on every call (TypeScript, Ruby), in every
+mode and even for empty text.
+
 `source_association_settings` maps a type name to any of its four settings; whatever
 it leaves out keeps its default. The key `interaction` instead replaces the shared
 writer-action cues.
@@ -852,7 +870,7 @@ writer-action cues.
 |---|---|---|
 | `terms` | the type's words and phrases | the port's `<TYPE>_TERMS` list |
 | `cue` | `"role"` (after *my*/*our*, plus writer-action cues) or `"context"` (anywhere near) | per the table above |
-| `proximity` | how near: `"sentence"`, or a number of words from 1 to 50 | `"sentence"` |
+| `proximity` | how near: `"sentence"`, or a number of words from 1 to 50 (a fractional number rounds half away from zero, with a warning, before the range applies) | `"sentence"` |
 | `ignore` | phrases that never fire, checked on the end of the match | none |
 | `interaction` → `writer_actions`, `actions_on_writer` | "I *lent* my notes *to* Thor", "Thor *helped* me"; "…" between two words stands for up to four more | `WRITER_ACTIONS`, `ACTIONS_ON_WRITER` |
 
@@ -902,6 +920,9 @@ outbound text from some *other* source must pass `carry_notable_keeps=False`.
 Two keeps are refused anyway: tokens of the student's own name (identity masking
 is exact-match, so it never enters the notable set), and any token a *second,
 private* full name in the same essay also claims.
+
+The carry is Python-only: TypeScript and Ruby have no two-pass `Redactor`, so
+there is nothing for them to carry between.
 
 ### Where the asset comes from
 

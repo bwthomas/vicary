@@ -218,3 +218,86 @@ def test_a_mixed_case_honorific_keeps_its_case() -> None:
     assert lists.resolve({"honorifics": {"replace": ["PhD"]}}).honorifics == ("PhD",)
     redacted = _inbound("I asked PhD. Okafor today.", {"honorifics": ["PhD"]})
     assert redacted == "I asked {NAME_1} today."
+
+
+def _numeric_settings() -> dict[str, list[dict[str, object]]]:
+    path = Path(__file__).resolve().parents[2] / "conformance" / "primitives.json"
+    return json.loads(path.read_text(encoding="utf-8"))["numeric_settings"]
+
+
+def test_each_numeric_option_rounds_warns_and_refuses_what_the_shared_list_says(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    from vicary.name_candidates import check_literary_cue_window, mask_candidates
+    from vicary.sources import check_association_settings
+
+    def proximity(value: object) -> object:
+        settings = check_association_settings({"social": {"proximity": value}})[0]
+        return settings["social"]["proximity"]
+
+    spec = _numeric_settings()
+    pairs = (
+        (spec["proximity"], proximity),
+        (spec["literary_cue_window"], check_literary_cue_window),
+    )
+    for rows, check in pairs:
+        for row in rows:
+            caplog.clear()
+            if row["accepted"]:
+                with caplog.at_level("WARNING"):
+                    assert check(row["value"]) == row["rounded"], row
+                assert bool(caplog.records) == row["warns"], row
+            else:
+                with pytest.raises(ValueError):
+                    check(row["value"])
+    for row in spec["literary_cue_window"]:
+        if row["accepted"]:
+            mask_candidates("Thor left.", literary_cue_window=row["value"])  # type: ignore[arg-type]
+    # Not JSON, so pinned here.
+    for bad in (float("nan"), float("inf"), float("-inf")):
+        with pytest.raises(ValueError):
+            mask_candidates("Thor left.", literary_cue_window=bad)
+        with pytest.raises(ValueError):
+            proximity(bad)
+    # Half rounds away from zero, and the warning names the option and both values.
+    caplog.clear()
+    with caplog.at_level("WARNING"):
+        assert check_literary_cue_window(2.5) == 3
+    assert "literary_cue_window is not a whole number (2.5); using 3" in caplog.text
+
+
+def test_the_gazetteer_fold_matches_the_shared_list() -> None:
+    from vicary import gazetteer
+
+    path = Path(__file__).resolve().parents[2] / "conformance" / "primitives.json"
+    for name, key in json.loads(path.read_text(encoding="utf-8"))["gazetteer_normalize"]:
+        assert gazetteer.normalize(name) == key, name
+
+
+def test_invalid_utf8_names_the_variable_the_file_and_the_byte(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = Path(__file__).resolve().parents[2] / "conformance" / "primitives.json"
+    rows = json.loads(path.read_text(encoding="utf-8"))["swappable_lists"]["utf8_files"]
+    assert any(row["bad_byte"] is None for row in rows) and any(row["bad_byte"] for row in rows)
+    for row in rows:
+        raw = bytes.fromhex(row["hex"])
+        if row["bad_byte"] is None:
+            assert lists._decode(raw) == raw.decode("utf-8-sig")
+            continue
+        with pytest.raises(ValueError, match=f"invalid UTF-8 at byte {row['bad_byte']}$"):
+            lists._decode(raw)
+    works = tmp_path / "works.txt"
+    works.write_bytes(b"\xef\xbb\xbfCrimson Zorblax\n\xff\n")
+    said = rf"list works: cannot read word list {works}: invalid UTF-8 at byte 19$"
+    with pytest.raises(ValueError, match=said):
+        lists.resolve({"works": works})
+    settings = tmp_path / "lists.json"
+    settings.write_text(json.dumps({"works": "works.txt"}), encoding="utf-8")
+    monkeypatch.setenv(config.LISTS_ENV_VAR, str(settings))
+    env = f"{config.LISTS_ENV_VAR}={settings}"
+    with pytest.raises(ValueError, match=rf"^{env}: list works: .*byte 19$"):
+        lists.resolve()
+    settings.write_bytes(b'{"works": ["\xff"]}')
+    with pytest.raises(ValueError, match=rf"^{env}: invalid UTF-8 at byte 12$"):
+        lists.resolve()

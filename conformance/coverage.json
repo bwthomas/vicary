@@ -134,6 +134,12 @@
       "typescript": "test/lists.test.ts",
       "ruby": "test/lists_test.rb"
     },
+    "string_lists": {
+      "why": "List-of-strings options: any iterable but a string is a list, a mapping warns and its values are used, a string or non-string item is refused, a built allowlist refuses options beside it, a bad option refuses on empty text in every mode, and the primitives.json string_lists rows.",
+      "python": "tests/test_string_lists.py",
+      "typescript": "test/primitives.test.ts",
+      "ruby": "test/primitives_test.rb"
+    },
     "candidate_source": {
       "why": "The candidate-source hook: an empty source changes nothing, a contributed span native missed is masked, native wins an overlap, a contribution still faces the notability filter and keeps its kind, joined candidates sort stably by start, and a span that does not hold its text raises.",
       "python": "tests/test_candidate_source.py",

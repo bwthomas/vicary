@@ -163,6 +163,17 @@ module Vicary
     def redact_with_report(text, identity, options = {})
       # Resolved before the empty-text return, so a bad setting refuses on any input.
       list_set = Lists.resolve(options[:lists])
+      # Rounded once here, so a fractional window warns once and a bad one refuses on any input.
+      options = options.merge(
+        literary_cue_window: Candidates.check_literary_cue_window(
+          options.fetch(:literary_cue_window, Candidates::DEFAULT_LITERARY_CUE_WINDOW)
+        )
+      )
+      if options[:sources].is_a?(Sources::Allowlist) &&
+         %i[source_rule source_associations source_association_settings].any? { |key| !options[key].nil? }
+        raise ArgumentError, "a prebuilt Sources::Allowlist already holds its rule, associations and " \
+                             "settings; pass them to Sources::Allowlist.new, not to redact"
+      end
       Lists.use(list_set) { redact_under_lists(text, identity, options) }
     end
 
@@ -186,8 +197,8 @@ module Vicary
       unless sources.is_a?(Sources::Allowlist)
         sources = Sources::Allowlist.new(
           sources,
-          options.fetch(:source_rule, Sources::DEFAULT_RULE),
-          options.fetch(:source_associations, Sources::DEFAULT_ASSOCIATIONS),
+          options[:source_rule] || Sources::DEFAULT_RULE,
+          options[:source_associations] || Sources::DEFAULT_ASSOCIATIONS,
           options[:source_association_settings]
         )
       end

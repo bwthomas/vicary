@@ -1107,6 +1107,44 @@ PRIMITIVE_LIST_QUESTIONS: tuple[tuple[str, dict[str, Any]], ...] = (
      {"demonyms": ["Zorbian"], "notable_people": ["Zorblax"]}),
     ("Harry Potter taught me about friendship.", {"works": ["Harry Potter"]}),
 )
+#: Values for the two numeric options, in JSON-representable form: whole numbers, ones
+#: that round (2.5 goes to 3, half away from zero) and ones that do not parse as a number.
+#: NaN and Infinity are not JSON and are pinned in each port's own tests.
+PRIMITIVE_NORMALIZE_NAMES: tuple[str, ...] = (
+    "ΟΔΟΣ", "ΟΔΟΣ ΑΒ", "Σ", "ΣΑ", "ΑΣΣ", "ΑΣ1", "ΑΣ.Β", "ΑΣ'Β", "Ὀδυσσεύς", "José O'Keeffe",
+)
+PRIMITIVE_PROXIMITY_VALUES: tuple[Any, ...] = (
+    "sentence", 1, 2, 50, 0, -1, 51, 1.5, 2.5, 4.0, 4.3, 0.4, 0.5, 50.4, 50.5, -0.4, "4",
+    "paragraph", "", True, False, None,
+)
+PRIMITIVE_WINDOW_VALUES: tuple[Any, ...] = (
+    0, 1, 4, 100, None, -1, 1.5, 2.5, 4.0, 4.3, 0.4, -0.4, -0.5, 1e18, "4", True, False,
+)
+#: What each list-of-strings option does with a value: any iterable but a string is a list,
+#: a mapping warns and its values are used, anything else is refused. JSON holds the lists and
+#: mappings; each port pins its own sets, generators and Maps.
+PRIMITIVE_STRING_LIST_VALUES: tuple[Any, ...] = (
+    [], ["a", "b"], ["a", "a"], {"a": "v", "b": "w"}, {}, {"k": 1}, "abc", "", 5, None, True,
+    ["a", 1], ["a", None], [["a"]],
+)
+#: Redactor options, run on empty text: a bad option refuses on any input, in every mode.
+PRIMITIVE_REDACT_OPTIONS: tuple[dict[str, Any], ...] = (
+    {}, {"sources": ["Thor and the hammer"]}, {"sources": {"k": "Thor and the hammer"}},
+    {"sources": "Thor"}, {"sources": 5}, {"sources": [1]}, {"sources": {"k": 1}},
+    {"source_associations": ["social"]}, {"source_associations": {"k": "social"}},
+    {"source_associations": "social"}, {"source_associations": ["nope"]},
+    {"literary_cue_window": 2}, {"literary_cue_window": None}, {"literary_cue_window": 2.5},
+    {"literary_cue_window": -1}, {"literary_cue_window": "4"},
+    {"source_rule": "every"}, {"source_rule": "nope"},
+)
+#: Byte strings, as hex, for the invalid-UTF-8 offset every port reports. Python's decoder
+#: is the reference: the offset is where the bad sequence starts, counted from the file's
+#: first byte, so a BOM's three bytes are counted.
+PRIMITIVE_UTF8_FILES: tuple[str, ...] = (
+    "", "41", "e282ac", "f09f9880", "efbbbf41", "c0", "c1", "ff", "80", "c3", "e282", "e228a1",
+    "eda080", "e08080", "f0808080", "f4908080", "f5", "4142f5", "efbbbf41ff", "efbbbfe282",
+    "c328", "f09f98", "f09f9828",
+)
 #: Settings a port must refuse at construction.
 PRIMITIVE_LIST_REFUSALS: tuple[Any, ...] = (
     {"work": ["Crimson Zorblax"]},
@@ -1128,12 +1166,91 @@ PRIMITIVE_LIST_REFUSALS: tuple[Any, ...] = (
 )
 
 
+def _numeric_settings_section() -> dict[str, Any]:
+    """What each numeric option does with a value, derived from Python and checked by every port.
+
+    A row is ``accepted`` or refused; an accepted row carries the whole ``rounded`` value
+    used (half away from zero, so 2.5 is 3) and whether it ``warns`` (it was not whole).
+    """
+    import logging
+
+    from vicary.name_candidates import check_literary_cue_window
+    from vicary.sources import check_association_settings
+
+    def proximity(value: Any) -> Any:
+        types, _ = check_association_settings({"social": {"proximity": value}})
+        return types["social"]["proximity"]
+
+    class Count(logging.Handler):
+        warnings = 0
+
+        def emit(self, record: logging.LogRecord) -> None:
+            self.warnings += 1
+
+    def row(check: Any, value: Any) -> dict[str, Any]:
+        handler = Count()
+        logger = logging.getLogger("vicary.sources")
+        logger.addHandler(handler)
+        try:
+            rounded = check(value)
+        except ValueError:
+            return {"value": value, "accepted": False}
+        finally:
+            logger.removeHandler(handler)
+        return {"value": value, "accepted": True, "rounded": rounded, "warns": handler.warnings > 0}
+
+    return {
+        "proximity": [row(proximity, v) for v in PRIMITIVE_PROXIMITY_VALUES],
+        "literary_cue_window": [row(check_literary_cue_window, v) for v in PRIMITIVE_WINDOW_VALUES],
+    }
+
+
+def _string_lists_section() -> dict[str, Any]:
+    """What a list-of-strings option does with a value, and what a bad option does to Redactor."""
+    import logging
+
+    from vicary._items import string_items
+    from vicary.redaction import Redactor
+
+    class Count(logging.Handler):
+        warnings = 0
+
+        def emit(self, record: logging.LogRecord) -> None:
+            self.warnings += 1
+
+    def run(call: Any, **extra: Any) -> dict[str, Any]:
+        handler = Count()
+        loggers = [logging.getLogger(n) for n in ("vicary._items", "vicary.sources")]
+        for logger in loggers:
+            logger.addHandler(handler)
+        try:
+            out = call()
+        except (TypeError, ValueError):
+            return {**extra, "accepted": False}
+        finally:
+            for logger in loggers:
+                logger.removeHandler(handler)
+        return {**extra, "accepted": True, "warns": handler.warnings > 0, **(out or {})}
+
+    return {
+        "values": [
+            run(lambda v=v: {"items": list(string_items("x", v))}, value=v)
+            for v in PRIMITIVE_STRING_LIST_VALUES
+        ],
+        "redactor_options": [
+            run(lambda o=o: Redactor(local=True, **o) and None, options=o)
+            for o in PRIMITIVE_REDACT_OPTIONS
+        ],
+    }
+
+
 def build_primitives_document() -> dict[str, Any]:
     """Every tokenisation and capitalisation primitive, over the shared corpus.
 
     One entry per function, keyed by corpus name, so a failing port is told which
     primitive disagrees on which input rather than which frame came out wrong.
     """
+    from vicary import gazetteer
     from vicary import name_candidates as nc
 
     corpus = PRIMITIVE_CORPUS
@@ -1307,6 +1424,12 @@ def build_primitives_document() -> dict[str, Any]:
                 for text, name, window in PRIMITIVE_LITERARY_QUESTIONS
             ],
         },
+        "numeric_settings": _numeric_settings_section(),
+        "string_lists": _string_lists_section(),
+        # The gazetteer's fold, on names where Unicode's Final_Sigma rule decides the key.
+        "gazetteer_normalize": [
+            [name, gazetteer.normalize(name)] for name in PRIMITIVE_NORMALIZE_NAMES
+        ],
         "constants": {
             "allcaps_run": nc._ALLCAPS_RUN,
             "drops_capitals_min_rate": nc._DROPS_CAPITALS_MIN_RATE,
@@ -1586,7 +1709,21 @@ def _list_section() -> dict[str, Any]:
         "identity": PRIMITIVE_CATEGORY_IDENTITY,
         "cases": [case(*q) for q in PRIMITIVE_LIST_QUESTIONS],
         "refusals": list(PRIMITIVE_LIST_REFUSALS),
+        "utf8_files": [
+            {"hex": hex_, "bad_byte": _bad_byte(hex_)} for hex_ in PRIMITIVE_UTF8_FILES
+        ],
     }
+
+
+def _bad_byte(hex_: str) -> int | None:
+    """The offset at which a list file of these bytes stops being UTF-8, or ``None``."""
+    from vicary import lists
+
+    try:
+        lists._decode(bytes.fromhex(hex_))
+    except ValueError as exc:
+        return int(str(exc).rsplit(" ", 1)[1])
+    return None
 
 
 def _category_section() -> dict[str, Any]:

@@ -40,7 +40,7 @@
  */
 
 import { blank as blankWs, pin, rx, split as splitWs, strip as stripWs } from "./whitespace.js";
-import { DocumentSources, type SourceAllowlist, withoutPossessive } from "./sources.js";
+import { DocumentSources, roundSetting, type SourceAllowlist, withoutPossessive } from "./sources.js";
 import {
   load as loadLexicon,
   NEVER_CAPITALISED as NEVER_CAPITALISED_LIST,
@@ -2011,14 +2011,12 @@ const NOT_A_LITERARY_CUE = new RegExp(
 /** How many words may separate a bare literary name from its cue. */
 export const DEFAULT_LITERARY_CUE_WINDOW = 4;
 
-/** `window` if it is usable: a count of words, or `null` for the whole text. */
+/** `window` as a count of words (any finite number, rounded), or `null` for the whole text. */
 export function checkLiteraryCueWindow(window: number | null): number | null {
-  if (window !== null && (!Number.isInteger(window) || window < 0)) {
-    throw new RangeError(
-      `literaryCueWindow must be a whole number >= 0 or null, got ${String(window)}`,
-    );
-  }
-  return window;
+  if (window === null) return null;
+  return roundSetting(
+    "literaryCueWindow", window, 0, null, "a finite number that rounds to 0 or more, or null",
+  );
 }
 
 /**
@@ -2922,12 +2920,12 @@ export function candidatesToMask(
     candidateSource,
   } = options;
 
-  checkLiteraryCueWindow(literaryCueWindow);
+  const cueWindow = checkLiteraryCueWindow(literaryCueWindow);
   // Built on the writer's text, before any of it is masked.
   const literary =
     notabilityTier === undefined
       ? undefined
-      : new LiteraryEvidence(text, notabilityTier, literaryCueWindow);
+      : new LiteraryEvidence(text, notabilityTier, cueWindow);
   const loweredKeep = new Set([...keep].map((k) => k.toLowerCase()));
   const generated = generate(text, options);
   const contributed =

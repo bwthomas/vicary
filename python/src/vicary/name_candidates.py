@@ -92,7 +92,7 @@ from vicary import _re as re
 from vicary import _whitespace as _ws
 from vicary import lexicon
 from vicary import lists as _lists
-from vicary.sources import DocumentSources, SourceAllowlist, without_possessive
+from vicary.sources import DocumentSources, SourceAllowlist, round_setting, without_possessive
 
 #: Answers "is this a public figure, or otherwise topical?" ``True`` means keep.
 #: Injected rather than hardcoded so the inbound pass (recall-biased) and the
@@ -2541,15 +2541,13 @@ def _may_hold_a_non_cue(text: str) -> bool:
 DEFAULT_LITERARY_CUE_WINDOW = 4
 
 
-def check_literary_cue_window(window: int | None) -> int | None:
-    """``window`` if it is usable: a count of words, or ``None`` for the whole text."""
-    if window is not None and (
-        isinstance(window, bool) or not isinstance(window, int) or window < 0
-    ):
-        raise ValueError(
-            f"literary_cue_window must be a whole number >= 0 or None, got {window!r}"
-        )
-    return window
+def check_literary_cue_window(window: float | None) -> int | None:
+    """``window`` as a count of words (any finite number, rounded), or ``None`` for all the text."""
+    if window is None:
+        return None
+    return round_setting(
+        "literary_cue_window", window, 0, None, "a finite number that rounds to 0 or more, or None"
+    )
 
 
 class LiteraryEvidence:
@@ -2825,7 +2823,7 @@ def candidates_to_mask(
     every filter native's do; overlaps resolve after the filters, so a source span
     loses only to a native span that is itself masked (:func:`join_candidates`).
     """
-    check_literary_cue_window(literary_cue_window)
+    literary_cue_window = check_literary_cue_window(literary_cue_window)
     lowered_keep = {k.lower() for k in keep}
     candidates = find_candidates(
         text, given_name=given_name,
@@ -2955,6 +2953,8 @@ def mask_candidates(
     sources: SourceAllowlist | None = None,
     headings_are_orthographic: bool = True,
     mid_sentence_corroboration: bool = True,
+    skip_kinds: frozenset[str] = frozenset(),
+    candidate_source: CandidateSource | None = None,
 ) -> tuple[str, int]:
     """Mask every candidate the notability filter does not keep.
 
@@ -3005,6 +3005,10 @@ def mask_candidates(
             exposed on :class:`~vicary.redaction.Redactor`, because a flag that
             changes masked output and can be set per host is a way for two hosts
             to redact the same essay differently.
+        skip_kinds: Kinds whose detector is switched off, as for
+            :func:`candidates_to_mask`.
+        candidate_source: A caller's own detector, as for
+            :func:`candidates_to_mask`.
 
     Returns:
         ``(masked_text, spans_masked)``.
@@ -3026,6 +3030,8 @@ def mask_candidates(
         sources=sources,
         headings_are_orthographic=headings_are_orthographic,
         mid_sentence_corroboration=mid_sentence_corroboration,
+        skip_kinds=skip_kinds,
+        candidate_source=candidate_source,
     )
     # Right to left so earlier offsets stay valid as the text shrinks.
     for candidate in masked:

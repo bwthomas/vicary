@@ -8,12 +8,16 @@ which of those names to honour.
 
 from __future__ import annotations
 
+import logging
+import math
 from bisect import bisect_left
 from collections.abc import Iterable, Mapping
+from types import MappingProxyType
 from typing import cast
 
 from vicary import _re as re
 from vicary import _whitespace as _ws
+from vicary._items import string_items
 
 #: Keep a listed name unless the essay ties it to the writer, or the sources only
 #: ever use it as the front of a longer name.
@@ -111,17 +115,21 @@ ACTIONS_ON_WRITER = (
 )
 
 #: Each type's settings: ``terms``, ``cue``, ``proximity`` and ``ignore``.
-DEFAULT_ASSOCIATION_SETTINGS: dict[str, dict] = {
-    FAMILIAL: {"terms": FAMILIAL_TERMS, "cue": CUE_ROLE},
-    SOCIAL: {"terms": SOCIAL_TERMS, "cue": CUE_ROLE},
-    ACADEMIC: {"terms": ACADEMIC_TERMS, "cue": CUE_ROLE},
-    PROFESSIONAL: {"terms": PROFESSIONAL_TERMS, "cue": CUE_ROLE},
-    ORGANIZATIONAL: {"terms": ORGANIZATIONAL_TERMS, "cue": CUE_CONTEXT},
-    SETTING: {"terms": SETTING_TERMS, "cue": CUE_CONTEXT},
-}
-for _settings in DEFAULT_ASSOCIATION_SETTINGS.values():
-    _settings.update(proximity=PROXIMITY_SENTENCE, ignore=())
-DEFAULT_INTERACTION = {"writer_actions": WRITER_ACTIONS, "actions_on_writer": ACTIONS_ON_WRITER}
+#: Read-only, so a host that mutates what it reads cannot change every later call.
+DEFAULT_ASSOCIATION_SETTINGS: Mapping[str, Mapping[str, object]] = MappingProxyType({
+    name: MappingProxyType({**given, "proximity": PROXIMITY_SENTENCE, "ignore": ()})
+    for name, given in {
+        FAMILIAL: {"terms": FAMILIAL_TERMS, "cue": CUE_ROLE},
+        SOCIAL: {"terms": SOCIAL_TERMS, "cue": CUE_ROLE},
+        ACADEMIC: {"terms": ACADEMIC_TERMS, "cue": CUE_ROLE},
+        PROFESSIONAL: {"terms": PROFESSIONAL_TERMS, "cue": CUE_ROLE},
+        ORGANIZATIONAL: {"terms": ORGANIZATIONAL_TERMS, "cue": CUE_CONTEXT},
+        SETTING: {"terms": SETTING_TERMS, "cue": CUE_CONTEXT},
+    }.items()
+})
+DEFAULT_INTERACTION: Mapping[str, tuple[str, ...]] = MappingProxyType(
+    {"writer_actions": WRITER_ACTIONS, "actions_on_writer": ACTIONS_ON_WRITER}
+)
 
 _LETTER = "A-Za-zÀ-ÿ"
 _WORD = rf"[A-Z][{_LETTER}]*(?:['’\-][{_LETTER}]+)*"
@@ -173,13 +181,41 @@ _PHRASE = re.compile(r"[a-z0-9_]+(?: [a-z0-9_]+)*\Z")
 _ACTION = re.compile(r"[a-z0-9_]+(?: (?:… )?[a-z0-9_]+)*\Z")
 _SETTING_KEYS = ("terms", "cue", "proximity", "ignore")
 
+logger = logging.getLogger(__name__)
+
+
+def round_setting(
+    where: str, value: object, minimum: int, maximum: int | None, expected: str
+) -> int:
+    """``value`` as a whole number in ``minimum..maximum``, rounding any finite number.
+
+    Rounds half away from zero (2.5 is 3, -2.5 is -3), the same in every port, and
+    the range applies to the rounded value. A value that was not whole logs a warning.
+    NaN, infinity, booleans, strings and ``None`` raise ``ValueError`` saying ``expected``.
+    """
+    refusal = ValueError(f"{where} must be {expected}, got {value!r}")
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise refusal
+    if isinstance(value, float):
+        if not math.isfinite(value):
+            raise refusal
+        magnitude = math.floor(abs(value))
+        if abs(value) - magnitude >= 0.5:
+            magnitude += 1
+        rounded = -magnitude if value < 0 else magnitude
+    else:
+        rounded = value
+    if rounded < minimum or (maximum is not None and rounded > maximum):
+        raise refusal
+    if rounded != value:
+        logger.warning("%s is not a whole number (%r); using %d", where, value, rounded)
+    return rounded
+
 
 def _entries(
     where: str, entries: object, shape: re.Pattern[str], *, empty: bool
 ) -> tuple[str, ...]:
-    if isinstance(entries, str) or not isinstance(entries, Iterable):
-        raise TypeError(f"{where} must be a list of words, not {type(entries).__name__}")
-    entries = tuple(entries)
+    entries = string_items(where, entries, only_strings=False)
     bad = [entry for entry in entries if not isinstance(entry, str) or not shape.match(entry)]
     if bad or not (entries or empty):
         raise ValueError(
@@ -235,15 +271,14 @@ def check_association_settings(
                         f"{where}['cue'] must be one of {ASSOCIATION_CUES}, got {value!r}"
                     )
                 chosen[key] = value
-            elif value != PROXIMITY_SENTENCE and not (
-                type(value) is int and 1 <= value <= _MAX_PROXIMITY
-            ):
-                raise ValueError(
-                    f"{where}['proximity'] must be {PROXIMITY_SENTENCE!r} or a whole number "
-                    f"of words from 1 to {_MAX_PROXIMITY}, got {value!r}"
-                )
-            else:
+            elif value == PROXIMITY_SENTENCE:
                 chosen[key] = value
+            else:
+                chosen[key] = round_setting(
+                    f"{where}['proximity']", value, 1, _MAX_PROXIMITY,
+                    f"{PROXIMITY_SENTENCE!r} or a number of words that rounds to "
+                    f"1 to {_MAX_PROXIMITY}",
+                )
     return types, interaction
 
 
@@ -355,10 +390,8 @@ _PRONOUNS = frozenset(
 
 def check_source_associations(types: Iterable[str], rule: str = RULE_STRICT) -> frozenset[str]:
     """``types`` as a set, if each is one of :data:`ASSOCIATION_TYPES` and ``rule`` uses them."""
-    if isinstance(types, str):
-        raise TypeError("source_associations must be a list of type names, not one string")
-    chosen = frozenset(types)
-    unknown = sorted(chosen - set(ASSOCIATION_TYPES))
+    chosen = frozenset(string_items("source_associations", types, only_strings=False))
+    unknown = sorted(chosen - set(ASSOCIATION_TYPES), key=str)
     if unknown:
         raise ValueError(
             f"source_associations must be drawn from {ASSOCIATION_TYPES}, got {unknown}"
@@ -401,8 +434,7 @@ class SourceAllowlist:
         associations: Iterable[str] = DEFAULT_SOURCE_ASSOCIATIONS,
         association_settings: Mapping[str, Mapping[str, object]] | None = None,
     ) -> None:
-        if isinstance(sources, str):
-            raise TypeError("sources must be a list of texts, not one string")
+        texts = [text for text in string_items("sources", sources) if text]
         self.rule = check_source_rule(rule)
         #: Which of :data:`ASSOCIATION_TYPES` are on.
         self.associations = check_source_associations(associations, self.rule)
@@ -418,7 +450,6 @@ class SourceAllowlist:
         terms: set[str] = set()
         front: set[str] = set()
         alone: set[str] = set()
-        texts = [text for text in sources if text]
         lower = {word for text in texts for word in _LOWER_WORD.findall(text)}
         for text in texts:
             for match in _RUN.finditer(text):

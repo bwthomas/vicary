@@ -26,8 +26,11 @@ import { loadPrimitives } from "../src/conformance.js";
 import {
   ASSOCIATION_CUES, ASSOCIATION_TYPES, DEFAULT_ASSOCIATION_SETTINGS, DEFAULT_INTERACTION,
   DEFAULT_SOURCE_ASSOCIATIONS, DEFAULT_SOURCE_RULE, DocumentSources, FUNCTION_WORDS,
-  PROXIMITY_SENTENCE, SOURCE_RULES, SourceAllowlist,
+  PROXIMITY_SENTENCE, SOURCE_RULES, SourceAllowlist, checkAssociationSettings,
 } from "../src/sources.js";
+import { normalize } from "../src/gazetteer.js";
+import { stringItems } from "../src/items.js";
+import { redactWithReport } from "../src/redact.js";
 import { PlaceholderMinter } from "../src/minter.js";
 import {
   ALLCAPS_RUN,
@@ -35,6 +38,7 @@ import {
   CANDIDATE_RE,
   CLITICS,
   CORROBORATING_TIER,
+  checkLiteraryCueWindow,
   DEFAULT_LITERARY_CUE_WINDOW,
   DROPS_CAPITALS_MIN_RATE,
   FIRST_PERSON,
@@ -426,7 +430,7 @@ test("an assignment's sources give the reference's list and answers", () => {
     { social: { cue: "near" } },
     { social: { proximity: 0 } },
     { social: { proximity: 51 } },
-    { social: { proximity: 2.5 } },
+    { social: { proximity: Number.NaN } },
     { social: { proximity: "paragraph" } },
     { social: { terms: ["pal"], extra: 1 } },
     { kinship: { terms: ["pal"] } },
@@ -455,9 +459,123 @@ test("a bare literary name's evidence matches the reference, window by window", 
 });
 
 test("a window that is not a count of words is refused", () => {
-  for (const bad of [-1, 1.5, Number.NaN]) {
+  for (const bad of [-1, -0.5, Number.NaN, "4", true]) {
+    assert.throws(() => maskCandidates("Thor left.", { literaryCueWindow: bad as never }), RangeError);
+  }
+});
+
+test("each numeric option accepts, rounds, warns and refuses what the shared list says", () => {
+  const warnings: string[] = [];
+  const original = console.warn;
+  const run = <T>(act: () => T): { got: T; warned: boolean } => {
+    warnings.length = 0;
+    console.warn = (message: string) => { warnings.push(message); };
+    try {
+      return { got: act(), warned: warnings.length > 0 };
+    } finally {
+      console.warn = original;
+    }
+  };
+  const proximity = (value: unknown) => () =>
+    checkAssociationSettings({ social: { proximity: value } } as never).types.social.proximity;
+  const window = (value: unknown) => () => {
+    maskCandidates("Thor left.", { literaryCueWindow: value as never });
+    return checkLiteraryCueWindow(value as never);
+  };
+  for (const [rows, make] of [
+    [spec.numericSettings.proximity, proximity], [spec.numericSettings.literary_cue_window, window],
+  ] as const) {
+    for (const { value, accepted, rounded, warns } of rows) {
+      if (accepted) {
+        const { got, warned } = run(make(value));
+        assert.equal(got, rounded, JSON.stringify(value));
+        assert.equal(warned, warns, `warns for ${JSON.stringify(value)}`);
+      } else {
+        assert.throws(make(value), RangeError, JSON.stringify(value));
+      }
+    }
+  }
+  // Not JSON, so pinned here; and the message prints them, where JSON.stringify said "null".
+  for (const bad of [Number.NaN, Infinity, -Infinity]) {
+    assert.throws(proximity(bad), new RegExp(`got ${String(bad)}$`));
     assert.throws(() => maskCandidates("Thor left.", { literaryCueWindow: bad }), RangeError);
   }
+});
+
+const camel = (name: string): string => name.replace(/_(\w)/g, (_m, c: string) => c.toUpperCase());
+
+/** Runs `act`, returning whether it threw and every warning it printed. */
+function observe(act: () => unknown): { threw: boolean; warnings: string[] } {
+  const warnings: string[] = [];
+  const original = console.warn;
+  console.warn = (message: string) => { warnings.push(message); };
+  try {
+    act();
+    return { threw: false, warnings };
+  } catch {
+    return { threw: true, warnings };
+  } finally {
+    console.warn = original;
+  }
+}
+
+test("a list-of-strings option reads what the shared list says", () => {
+  for (const row of spec.stringLists.values) {
+    let items: unknown[] = [];
+    const { threw, warnings } = observe(() => { items = stringItems("x", row.value); });
+    assert.equal(!threw, row.accepted, JSON.stringify(row.value));
+    if (row.accepted) {
+      assert.deepEqual(items, row.items, JSON.stringify(row.value));
+      assert.equal(warnings.length > 0, row.warns, JSON.stringify(row.value));
+    }
+  }
+});
+
+test("a list-of-strings option also takes a Set, a generator and a Map, and warns only for a Map", () => {
+  function* gen() { yield "a"; yield "b"; }
+  assert.deepEqual(stringItems("x", new Set(["a", "b"])), ["a", "b"]);
+  assert.deepEqual(stringItems("x", gen()), ["a", "b"]);
+  const mapped = observe(() => stringItems("x", new Map([["k", "v"]])));
+  assert.equal(mapped.threw, false);
+  assert.equal(mapped.warnings.length, 1);
+  assert.throws(() => stringItems("x", new Map([["k", 1]])), TypeError);
+});
+
+test("a bad option refuses on empty text, and a warning never prints the payload", () => {
+  const identity = { firstName: "", lastName: "", schoolName: "" };
+  for (const { options, accepted, warns } of spec.stringLists.redactorOptions) {
+    const given = Object.fromEntries(Object.entries(options).map(([key, value]) => [camel(key), value]));
+    const { threw, warnings } = observe(() => redactWithReport("", identity, given as never));
+    assert.equal(!threw, accepted, JSON.stringify(options));
+    if (accepted) assert.equal(warnings.length > 0, warns, JSON.stringify(options));
+  }
+  const secret = "Zorblax-Quentin";
+  const { warnings } = observe(() => stringItems("sources", { k: secret }));
+  assert.equal(warnings.length, 1);
+  assert.ok(!warnings[0]!.includes(secret));
+  assert.throws(() => stringItems("sources", { k: 1, j: secret }), (e: Error) => !e.message.includes(secret));
+});
+
+test("a prebuilt SourceAllowlist refuses any option beside it, and the defaults are frozen", () => {
+  const identity = { firstName: "", lastName: "", schoolName: "" };
+  const built = new SourceAllowlist(["Thor and the hammer"]);
+  assert.doesNotThrow(() => redactWithReport("", identity, { sources: built }));
+  for (const extra of [
+    { sourceRule: "every" }, { sourceAssociations: [] }, { sourceAssociationSettings: {} },
+  ]) {
+    assert.throws(() => redactWithReport("", identity, { sources: built, ...extra } as never), /prebuilt/);
+  }
+  for (const frozen of [
+    DEFAULT_ASSOCIATION_SETTINGS, DEFAULT_ASSOCIATION_SETTINGS.social, DEFAULT_ASSOCIATION_SETTINGS.social.terms,
+    DEFAULT_ASSOCIATION_SETTINGS.social.ignore, DEFAULT_INTERACTION, DEFAULT_INTERACTION.writer_actions,
+    DEFAULT_SOURCE_ASSOCIATIONS,
+  ]) {
+    assert.ok(Object.isFrozen(frozen));
+  }
+});
+
+test("the gazetteer's fold matches the reference, Final_Sigma included", () => {
+  for (const [name, key] of spec.gazetteerNormalize) assert.equal(normalize(name), key, name);
 });
 
 test("every section the spec carries is checked by this file", () => {

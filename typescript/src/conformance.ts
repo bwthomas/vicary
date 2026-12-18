@@ -281,6 +281,14 @@ export interface Primitives {
     tiers: Record<string, string>;
     cases: { text: string; name: string; window: number | null; vouches: boolean }[];
   };
+  /** Which values each numeric option accepts; `value` is raw JSON. */
+  gazetteerNormalize: [string, string][];
+  numericSettings: Record<"proximity" | "literary_cue_window", { value: unknown; accepted: boolean; rounded?: number | string | null; warns?: boolean }[]>;
+  /** What a list-of-strings option does with a value, and what a bad Redactor option does; raw JSON. */
+  stringLists: {
+    values: { value: unknown; accepted: boolean; items?: string[]; warns?: boolean }[];
+    redactorOptions: { options: Record<string, unknown>; accepted: boolean; warns?: boolean }[];
+  };
   /** What an assignment's sources let an essay keep. */
   sourceAllowlist: {
     rules: string[];
@@ -366,6 +374,9 @@ export function loadPrimitives(directory?: string): Primitives {
       tiers: raw.literary_evidence.tiers,
       cases: raw.literary_evidence.cases,
     },
+    gazetteerNormalize: raw.gazetteer_normalize,
+    numericSettings: raw.numeric_settings,
+    stringLists: { values: raw.string_lists.values, redactorOptions: raw.string_lists.redactor_options },
     constants: raw.constants as Record<string, number>,
     cases: raw.cases as Record<string, Record<string, unknown>>,
   };

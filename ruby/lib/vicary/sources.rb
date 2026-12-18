@@ -201,9 +201,28 @@ module Vicary
     end
 
     # One list of entries, each matching `shape`; `empty` lets it be empty.
-    def self.check_entries(where, entries, shape, empty:)
-      raise ArgumentError, "#{where} must be a list of words, not #{entries.class}" unless entries.is_a?(Array)
+    # +value+ as a whole number in minimum..maximum: any finite number, rounded half
+    # away from zero (2.5 is 3, -2.5 is -3), the same in every port. The range applies
+    # to the rounded value, and a value that was not whole warns on stderr. NaN,
+    # Infinity, booleans, strings and nil raise ArgumentError saying +expected+.
+    def self.round_setting(where, value, minimum, maximum, expected)
+      refusal = ArgumentError.new("#{where} must be #{expected}, got #{value.inspect}")
+      raise refusal unless value.is_a?(Integer) || (value.is_a?(Float) && value.finite?)
 
+      rounded = value
+      if value.is_a?(Float)
+        magnitude = value.abs.floor
+        magnitude += 1 if value.abs - magnitude >= 0.5
+        rounded = value.negative? ? -magnitude : magnitude
+      end
+      raise refusal if rounded < minimum || (maximum && rounded > maximum)
+
+      warn "#{where} is not a whole number (#{value.inspect}); using #{rounded}" unless rounded == value
+      rounded
+    end
+
+    def self.check_entries(where, entries, shape, empty:)
+      entries = Items.string_items(where, entries, only_strings: false)
       bad = entries.reject { |entry| entry.is_a?(String) && entry.match?(shape) }
       return entries.dup.freeze if bad.empty? && (empty || !entries.empty?)
 
@@ -249,12 +268,12 @@ module Vicary
 
               value
             else
-              unless value == PROXIMITY_SENTENCE || (value.is_a?(Integer) && value.between?(1, MAX_PROXIMITY))
-                raise ArgumentError,
-                      "#{where}[\"proximity\"] must be #{PROXIMITY_SENTENCE.inspect} or a whole number of words from 1 to #{MAX_PROXIMITY}, got #{value.inspect}"
+              if value == PROXIMITY_SENTENCE
+                value
+              else
+                round_setting("#{where}[\"proximity\"]", value, 1, MAX_PROXIMITY,
+                              "#{PROXIMITY_SENTENCE.inspect} or a number of words that rounds to 1 to #{MAX_PROXIMITY}")
               end
-
-              value
             end
         end
       end
@@ -263,8 +282,7 @@ module Vicary
 
     # The association types as a set, if each is one of ASSOCIATION_TYPES and the rule uses them.
     def self.check_associations(types, rule = RULE_STRICT)
-      raise ArgumentError, "source_associations must be a list of type names, not one string" unless types.is_a?(Array)
-
+      types = Items.string_items("source_associations", types, only_strings: false).uniq
       unknown = types - ASSOCIATION_TYPES
       raise ArgumentError, "source_associations must be drawn from #{ASSOCIATION_TYPES}, got #{unknown}" unless unknown.empty?
       raise ArgumentError, "source_associations only apply to source_rule \"#{RULE_STRICT}\"" if !types.empty? && rule != RULE_STRICT
@@ -316,7 +334,7 @@ module Vicary
 
       def initialize(sources, rule = DEFAULT_RULE, associations = DEFAULT_ASSOCIATIONS, settings = nil)
         raise ArgumentError, "source_rule must be one of #{RULES}, got #{rule.inspect}" unless RULES.include?(rule)
-        raise ArgumentError, "sources must be a list of texts, not one string" unless sources.is_a?(Array)
+        sources = Items.string_items("sources", sources)
 
         @rule = rule
         @associations = Sources.check_associations(associations, rule)

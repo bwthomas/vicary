@@ -7,6 +7,7 @@
  */
 
 import { split as splitWs, strip as stripWs } from "./whitespace.js";
+import { stringItems } from "./items.js";
 
 /** `strict` masks a listed name the essay ties to the writer, or that the sources only
  * use as the front of a longer name. `every` keeps every listed name. */
@@ -130,6 +131,17 @@ export const DEFAULT_INTERACTION: InteractionSettings = {
   writer_actions: WRITER_ACTIONS,
   actions_on_writer: ACTIONS_ON_WRITER,
 };
+// Read-only, so a host that mutates what it reads cannot change every later call.
+for (const list of [
+  FAMILIAL_TERMS, SOCIAL_TERMS, ACADEMIC_TERMS, PROFESSIONAL_TERMS, ORGANIZATIONAL_TERMS,
+  SETTING_TERMS, WRITER_ACTIONS, ACTIONS_ON_WRITER, DEFAULT_SOURCE_ASSOCIATIONS,
+]) Object.freeze(list);
+for (const settings of Object.values(DEFAULT_ASSOCIATION_SETTINGS)) {
+  Object.freeze(settings.ignore);
+  Object.freeze(settings);
+}
+Object.freeze(DEFAULT_ASSOCIATION_SETTINGS);
+Object.freeze(DEFAULT_INTERACTION);
 
 const LETTER = "A-Za-zÀ-ÿ";
 const WORD = `[A-Z][${LETTER}]*(?:['’\\-][${LETTER}]+)*`;
@@ -175,22 +187,44 @@ const phrase = (words: string): string =>
  */
 const PHRASE_ENTRY = /^[a-z0-9_]+(?: [a-z0-9_]+)*$/;
 const ACTION_ENTRY = /^[a-z0-9_]+(?: (?:… )?[a-z0-9_]+)*$/;
+/** A value for an error message: JSON.stringify prints NaN and Infinity as `null`. */
+const show = (value: unknown): string => (typeof value === "number" ? String(value) : String(JSON.stringify(value)));
+
+/**
+ * `value` as a whole number in `minimum..maximum`: any finite number, rounded half
+ * away from zero (2.5 is 3, -2.5 is -3), the same in every port. The range applies to
+ * the rounded value, and a value that was not whole logs a warning. NaN, Infinity,
+ * booleans, strings and null throw a RangeError saying `expected`.
+ */
+export function roundSetting(
+  where: string, value: unknown, minimum: number, maximum: number | null, expected: string,
+): number {
+  const refusal = () => new RangeError(`${where} must be ${expected}, got ${show(value)}`);
+  if (typeof value !== "number" || !Number.isFinite(value)) throw refusal();
+  let magnitude = Math.floor(Math.abs(value));
+  if (Math.abs(value) - magnitude >= 0.5) magnitude += 1;
+  const rounded = value < 0 ? (magnitude === 0 ? 0 : -magnitude) : magnitude;
+  if (rounded < minimum || (maximum !== null && rounded > maximum)) throw refusal();
+  if (rounded !== value) {
+    console.warn(`${where} is not a whole number (${show(value)}); using ${rounded}`);
+  }
+  return rounded;
+}
+
 const SETTING_KEYS = ["terms", "cue", "proximity", "ignore"] as const;
 const INTERACTION_KEYS = Object.keys(DEFAULT_INTERACTION) as (keyof InteractionSettings)[];
 
 function entriesOf(
   where: string, entries: unknown, shape: RegExp, empty: boolean,
 ): readonly string[] {
-  if (!Array.isArray(entries)) {
-    throw new TypeError(`${where} must be a list of words, not ${entries === null ? "null" : typeof entries}`);
-  }
-  const bad = entries.filter((entry) => typeof entry !== "string" || !shape.test(entry));
-  if (bad.length > 0 || !(entries.length > 0 || empty)) {
+  const list = stringItems(where, entries, false);
+  const bad = list.filter((entry) => typeof entry !== "string" || !shape.test(entry));
+  if (bad.length > 0 || !(list.length > 0 || empty)) {
     throw new RangeError(
-      `${where} must be a ${empty ? "" : "non-empty "}list matching ${shape.source}, got ${JSON.stringify(bad.length > 0 ? bad : entries)}`,
+      `${where} must be a ${empty ? "" : "non-empty "}list matching ${shape.source}, got ${JSON.stringify(bad.length > 0 ? bad : list)}`,
     );
   }
-  return [...entries];
+  return list as string[];
 }
 
 const isMapping = (value: unknown): value is Record<string, unknown> =>
@@ -241,14 +275,10 @@ export function checkAssociationSettings(
         }
         chosen[key] = value;
       } else {
-        if (value !== PROXIMITY_SENTENCE && !(
-          typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= MAX_PROXIMITY
-        )) {
-          throw new RangeError(
-            `${where}["proximity"] must be "${PROXIMITY_SENTENCE}" or a whole number of words from 1 to ${MAX_PROXIMITY}, got ${JSON.stringify(value)}`,
-          );
-        }
-        chosen[key] = value;
+        chosen[key] = value === PROXIMITY_SENTENCE ? value : roundSetting(
+          `${where}["proximity"]`, value, 1, MAX_PROXIMITY,
+          `"${PROXIMITY_SENTENCE}" or a number of words that rounds to 1 to ${MAX_PROXIMITY}`,
+        );
       }
     }
     types[name as AssociationType] = chosen as unknown as AssociationSettings;
@@ -388,11 +418,9 @@ const PRONOUNS: ReadonlySet<string> = new Set(
 
 /** The types as a set, if each is one of ASSOCIATION_TYPES and the rule uses them. */
 export function checkSourceAssociations(
-  types: readonly AssociationType[], rule: SourceRule = "strict",
+  given: Iterable<AssociationType>, rule: SourceRule = "strict",
 ): ReadonlySet<AssociationType> {
-  if (!Array.isArray(types)) {
-    throw new TypeError("sourceAssociations must be a list of type names, not one string");
-  }
+  const types = stringItems("sourceAssociations", given, false) as AssociationType[];
   const unknown = types.filter((type) => !ASSOCIATION_TYPES.includes(type));
   if (unknown.length > 0) {
     throw new RangeError(
@@ -438,16 +466,13 @@ export class SourceAllowlist {
   readonly interactionPatterns: InteractionPatterns | undefined;
 
   constructor(
-    sources: readonly string[],
+    sources: Iterable<string>,
     readonly rule: SourceRule = DEFAULT_SOURCE_RULE,
-    associations: readonly AssociationType[] = DEFAULT_SOURCE_ASSOCIATIONS,
+    associations: Iterable<AssociationType> = DEFAULT_SOURCE_ASSOCIATIONS,
     associationSettings?: SourceAssociationSettings,
   ) {
     if (!SOURCE_RULES.includes(rule)) {
       throw new RangeError(`sourceRule must be "strict" or "every", got ${JSON.stringify(rule)}`);
-    }
-    if (!Array.isArray(sources)) {
-      throw new TypeError("sources must be a list of texts, not one string");
     }
     this.associations = checkSourceAssociations(associations, rule);
     const { types, interaction } = checkAssociationSettings(associationSettings);
@@ -459,7 +484,7 @@ export class SourceAllowlist {
     const terms = new Set<string>();
     const front = new Set<string>();
     const alone = new Set<string>();
-    const texts = sources.filter(Boolean);
+    const texts = (stringItems("sources", sources) as string[]).filter(Boolean);
     const lower = new Set(texts.flatMap((text) => text.match(LOWER_WORD) ?? []));
     for (const text of texts) {
       for (const match of text.matchAll(RUN)) {

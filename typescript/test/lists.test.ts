@@ -17,7 +17,7 @@ import {
   isCommonGivenName, isTitle, isTitlePrefix, vouchesForAGivenNameInCorroboration,
 } from "../src/gazetteer.js";
 import {
-  LISTS_ENV_VAR, NAMES, OPERATIONS, active, parse, resolve, use,
+  LISTS_ENV_VAR, NAMES, OPERATIONS, active, invalidUtf8Offset, parse, resolve, use,
 } from "../src/lists.js";
 import { redactBatchWithReport, redactWithReport } from "../src/redact.js";
 
@@ -211,7 +211,8 @@ test("an honorific keys capitalised whatever its case or stop", () => {
 
 test("a bare Set of entries extends like an array", () => {
   assert.deepEqual(parse({ works: new Set(["Crimson Zorblax"]) }), parse({ works: ["Crimson Zorblax"] }));
-  assert.throws(() => parse({ works: new Map([["replace", ["Crimson Zorblax"]]]) }), /expected entries/);
+  // A Map is the operation form's mistake, not an operation: its values are the entries, and must be strings.
+  assert.throws(() => parse({ works: new Map([["replace", ["Crimson Zorblax"]]]) }), /values must all be strings/);
 });
 
 test("a list file saved with a BOM reads as without", () => {
@@ -300,4 +301,27 @@ test("an edit that lands while VICARY_LISTS is being read is seen on the next ca
     syncBuiltinESMExports();
   }
   assert.equal(inbound("I loved Zorblax Prime Two."), "I loved Zorblax Prime Two.");
+});
+
+test("invalid UTF-8 names the variable, the file and the byte, as Python does", () => {
+  const rows = (spec as unknown as { utf8_files: { hex: string; bad_byte: number | null }[] }).utf8_files;
+  for (const { hex, bad_byte } of rows) {
+    assert.equal(invalidUtf8Offset(Buffer.from(hex, "hex")), bad_byte ?? -1, hex);
+  }
+  const dir = mkdtempSync(join(tmpdir(), "vicary-lists-"));
+  const works = join(dir, "works.txt");
+  writeFileSync(works, Buffer.from("efbbbf4372696d736f6e205a6f72626c61780aff0a", "hex"));
+  assert.throws(
+    () => resolve({ works } as never),
+    (error: Error) => error.message === `list works: cannot read word list ${works}: invalid UTF-8 at byte 19`,
+  );
+  const settings = join(dir, "lists.json");
+  writeFileSync(settings, JSON.stringify({ works: "works.txt" }));
+  process.env[LISTS_ENV_VAR] = settings;
+  assert.throws(() => resolve(), (error: Error) => error.message.startsWith(`${LISTS_ENV_VAR}=${settings}: list works: `) && error.message.endsWith("byte 19"));
+  writeFileSync(settings, Buffer.from('{"works": ["\xff"]}', "latin1"));
+  assert.throws(
+    () => resolve(),
+    (error: Error) => error.message === `${LISTS_ENV_VAR}=${settings}: invalid UTF-8 at byte 12`,
+  );
 });

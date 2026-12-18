@@ -249,9 +249,97 @@ class PrimitivesTest < Minitest::Test
   end
 
   def test_a_window_that_is_not_a_count_of_words_is_refused
-    [-1, 1.5, "4", true].each do |bad|
+    [-1, -0.5, "4", true].each do |bad|
       assert_raises(ArgumentError) { C.mask_candidates("Thor left.", literary_cue_window: bad) }
     end
+  end
+
+  # -------------------------------------------------------------------------
+  # List-of-strings options: the shared rows, then what JSON cannot hold.
+  # -------------------------------------------------------------------------
+
+  def test_a_list_of_strings_option_reads_what_the_shared_list_says
+    SPEC["string_lists"]["values"].each do |row|
+      if row["accepted"]
+        got = nil
+        _out, err = capture_io { got = Vicary::Items.string_items("x", row["value"]) }
+        assert_equal row["items"], got, row.inspect
+        assert_equal row["warns"], !err.empty?, row.inspect
+      else
+        assert_raises(ArgumentError, row.inspect) { Vicary::Items.string_items("x", row["value"]) }
+      end
+    end
+  end
+
+  def test_a_list_of_strings_option_duck_types_on_each
+    assert_equal %w[a b], Vicary::Items.string_items("x", Set.new(%w[a b]))
+    assert_equal %w[a b], Vicary::Items.string_items("x", %w[a b].each)
+    assert_equal %w[a b], Vicary::Items.string_items("x", (1..2).lazy.map { |n| (96 + n).chr })
+    assert_raises(ArgumentError) { Vicary::Items.string_items("x", :a) }
+  end
+
+  def test_a_bad_option_refuses_on_empty_text_and_a_warning_never_prints_the_payload
+    identity = Struct.new(:first_name, :last_name, :school_name).new("", "", "")
+    SPEC["string_lists"]["redactor_options"].each do |row|
+      options = row["options"].transform_keys(&:to_sym)
+      if row["accepted"]
+        _out, err = capture_io { Vicary.redact_with_report("", identity, options) }
+        assert_equal row["warns"], !err.empty?, row.inspect
+      else
+        assert_raises(ArgumentError, row.inspect) { Vicary.redact_with_report("", identity, options) }
+      end
+    end
+    secret = "Zorblax-Quentin"
+    _out, err = capture_io { Vicary::Items.string_items("sources", { "k" => secret }) }
+    refute_includes err, secret
+    error = assert_raises(ArgumentError) { Vicary::Items.string_items("sources", { "k" => 1, "j" => secret }) }
+    refute_includes error.message, secret
+  end
+
+  def test_a_prebuilt_allowlist_refuses_any_option_beside_it
+    identity = Struct.new(:first_name, :last_name, :school_name).new("", "", "")
+    built = Vicary::Sources::Allowlist.new(["Thor and the hammer"])
+    Vicary.redact_with_report("", identity, { sources: built })
+    [{ source_rule: "every" }, { source_associations: [] }, { source_association_settings: {} }].each do |extra|
+      assert_raises(ArgumentError, extra.inspect) do
+        Vicary.redact_with_report("", identity, { sources: built }.merge(extra))
+      end
+    end
+    [Vicary::Sources::DEFAULT_ASSOCIATIONS, Vicary::Sources::DEFAULT_ASSOCIATION_SETTINGS,
+     Vicary::Sources::DEFAULT_INTERACTION].each { |value| assert value.frozen? }
+  end
+
+  def test_the_gazetteer_fold_matches_the_shared_list_final_sigma_included
+    SPEC["gazetteer_normalize"].each do |name, key|
+      assert_equal key, Vicary::Gazetteer.normalize(name), name
+    end
+  end
+
+  def test_each_numeric_option_rounds_warns_and_refuses_what_the_shared_list_says
+    proximity = ->(value) { Vicary::Sources.check_association_settings({ "social" => { "proximity" => value } })[0]["social"]["proximity"] }
+    window = lambda do |value|
+      C.mask_candidates("Thor left.", literary_cue_window: value)
+      C.check_literary_cue_window(value)
+    end
+    { "proximity" => proximity, "literary_cue_window" => window }.each do |name, check|
+      SPEC["numeric_settings"][name].each do |row|
+        if row["accepted"]
+          got = nil
+          _out, err = capture_io { got = check.call(row["value"]) }
+          assert(row["rounded"].nil? ? got.nil? : row["rounded"] == got, row.inspect)
+          assert_equal row["warns"], !err.empty?, row.inspect
+        else
+          assert_raises(ArgumentError, row.inspect) { check.call(row["value"]) }
+        end
+      end
+    end
+    # Not JSON, so pinned here.
+    [Float::NAN, Float::INFINITY, -Float::INFINITY].each do |bad|
+      assert_raises(ArgumentError) { C.mask_candidates("Thor left.", literary_cue_window: bad) }
+      assert_raises(ArgumentError) { proximity.call(bad) }
+    end
+    _out, err = capture_io { assert_equal 3, C.check_literary_cue_window(2.5) }
+    assert_match(/literary_cue_window is not a whole number \(2\.5\); using 3/, err)
   end
 
   # -------------------------------------------------------------------------

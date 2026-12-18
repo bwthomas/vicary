@@ -180,9 +180,13 @@ module Vicary
         file_stamp = stamp_of([file])
         given = read_json(path)
         base = Pathname.new(file).dirname
-        named = list_files(given, base)
-        stamp = file_stamp + stamp_of(named)
-        set = compiled(parse(given, base))
+        begin
+          named = given.is_a?(Hash) ? list_files(given, base) : []
+          stamp = file_stamp + stamp_of(named)
+          set = compiled(parse(given, base))
+        rescue ArgumentError => e
+          raise ArgumentError, "#{LISTS_ENV_VAR}=#{path}: #{e.message}"
+        end
         CACHE_LOCK.synchronize { @env_memo = { files: [file, *named], stamp: stamp, set: set } }
         set
       end
@@ -266,22 +270,63 @@ module Vicary
         end
       end
 
+      # The offset of the first byte of +raw+ that is not well-formed UTF-8, or nil. It is the
+      # start of the bad sequence, as Python's decoder reports it.
+      def invalid_utf8_offset(raw)
+        bytes = raw.b.bytes
+        i = 0
+        while i < bytes.length
+          b = bytes[i]
+          if b < 0x80 then i += 1
+          else
+            lo = 0x80
+            hi = 0xbf
+            need =
+              case b
+              when 0xc2..0xdf then 1
+              when 0xe0 then lo = 0xa0 and 2
+              when 0xed then hi = 0x9f and 2
+              when 0xe1..0xef then 2
+              when 0xf0 then lo = 0x90 and 3
+              when 0xf4 then hi = 0x8f and 3
+              when 0xf1..0xf3 then 3
+              else return i
+              end
+            1.upto(need) do |k|
+              c = bytes[i + k]
+              return i if c.nil? || c < (k == 1 ? lo : 0x80) || c > (k == 1 ? hi : 0xbf)
+            end
+            i += need + 1
+          end
+        end
+        nil
+      end
+
+      # +raw+ as UTF-8 without a BOM; raises naming the offset of the first bad byte.
+      def decode_utf8(raw)
+        raw = raw.b
+        bom = raw.start_with?("\xEF\xBB\xBF".b) ? 3 : 0
+        bad = invalid_utf8_offset(raw.byteslice(bom..))
+        raise EncodingError, "invalid UTF-8 at byte #{bad + bom}" if bad
+
+        raw.byteslice(bom..).force_encoding(Encoding::UTF_8)
+      end
+
       def read_json(path)
-        JSON.parse(File.read(path, encoding: "BOM|UTF-8"))
+        JSON.parse(decode_utf8(File.binread(path)))
       rescue SystemCallError, JSON::ParserError, EncodingError => e
         raise ArgumentError, "#{LISTS_ENV_VAR}=#{path}: #{e.message}"
       end
 
-      def read_lines(path, base)
+      def read_lines(name, path, base)
         target = Pathname.new(path.to_s)
         target = base + target if base && !target.absolute?
-        text = File.read(target.to_s, encoding: "BOM|UTF-8")
-        raise EncodingError, "invalid UTF-8" unless text.valid_encoding?
+        text = decode_utf8(File.binread(target.to_s))
 
         text.split(LINE_BREAK).map { |line| Whitespace.strip(line) }
             .reject { |line| line.empty? || line.start_with?("#") }
       rescue SystemCallError, EncodingError => e
-        raise ArgumentError, "cannot read word list #{target}: #{e.message}"
+        raise ArgumentError, "list #{name}: cannot read word list #{target}: #{e.message}"
       end
 
       # `[operation, folded entries]` for one list's setting.
@@ -298,8 +343,9 @@ module Vicary
         end
         raw =
           case value
-          when String, Pathname then read_lines(value, base)
-          when Array, Set then value.to_a
+          when String, Pathname then read_lines(name, value, base)
+          when ->(entries) { entries.respond_to?(:each) }
+            Items.string_items("list #{name.inspect}", value, only_strings: false)
           else
             raise ArgumentError, "list #{name.inspect}: expected entries, a path, or " \
                                  "{\"replace\" => ...}, got #{value.class}"

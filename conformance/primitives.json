@@ -14601,6 +14601,48 @@
     ]
   },
   "document_version": 1,
+  "gazetteer_normalize": [
+    [
+      "ΟΔΟΣ",
+      "οδος"
+    ],
+    [
+      "ΟΔΟΣ ΑΒ",
+      "οδος αβ"
+    ],
+    [
+      "Σ",
+      "σ"
+    ],
+    [
+      "ΣΑ",
+      "σα"
+    ],
+    [
+      "ΑΣΣ",
+      "ασς"
+    ],
+    [
+      "ΑΣ1",
+      "ας1"
+    ],
+    [
+      "ΑΣ.Β",
+      "ασ β"
+    ],
+    [
+      "ΑΣ'Β",
+      "ασ'β"
+    ],
+    [
+      "Ὀδυσσεύς",
+      "οδυσσευς"
+    ],
+    [
+      "José O'Keeffe",
+      "jose o'keeffe"
+    ]
+  ],
   "keeps": [
     "Marisol",
     "Narciso"
@@ -14776,6 +14818,212 @@
     "T.S. Eliot",
     ""
   ],
+  "numeric_settings": {
+    "literary_cue_window": [
+      {
+        "accepted": true,
+        "rounded": 0,
+        "value": 0,
+        "warns": false
+      },
+      {
+        "accepted": true,
+        "rounded": 1,
+        "value": 1,
+        "warns": false
+      },
+      {
+        "accepted": true,
+        "rounded": 4,
+        "value": 4,
+        "warns": false
+      },
+      {
+        "accepted": true,
+        "rounded": 100,
+        "value": 100,
+        "warns": false
+      },
+      {
+        "accepted": true,
+        "rounded": null,
+        "value": null,
+        "warns": false
+      },
+      {
+        "accepted": false,
+        "value": -1
+      },
+      {
+        "accepted": true,
+        "rounded": 2,
+        "value": 1.5,
+        "warns": true
+      },
+      {
+        "accepted": true,
+        "rounded": 3,
+        "value": 2.5,
+        "warns": true
+      },
+      {
+        "accepted": true,
+        "rounded": 4,
+        "value": 4.0,
+        "warns": false
+      },
+      {
+        "accepted": true,
+        "rounded": 4,
+        "value": 4.3,
+        "warns": true
+      },
+      {
+        "accepted": true,
+        "rounded": 0,
+        "value": 0.4,
+        "warns": true
+      },
+      {
+        "accepted": true,
+        "rounded": 0,
+        "value": -0.4,
+        "warns": true
+      },
+      {
+        "accepted": false,
+        "value": -0.5
+      },
+      {
+        "accepted": true,
+        "rounded": 1000000000000000000,
+        "value": 1e+18,
+        "warns": false
+      },
+      {
+        "accepted": false,
+        "value": "4"
+      },
+      {
+        "accepted": false,
+        "value": true
+      },
+      {
+        "accepted": false,
+        "value": false
+      }
+    ],
+    "proximity": [
+      {
+        "accepted": true,
+        "rounded": "sentence",
+        "value": "sentence",
+        "warns": false
+      },
+      {
+        "accepted": true,
+        "rounded": 1,
+        "value": 1,
+        "warns": false
+      },
+      {
+        "accepted": true,
+        "rounded": 2,
+        "value": 2,
+        "warns": false
+      },
+      {
+        "accepted": true,
+        "rounded": 50,
+        "value": 50,
+        "warns": false
+      },
+      {
+        "accepted": false,
+        "value": 0
+      },
+      {
+        "accepted": false,
+        "value": -1
+      },
+      {
+        "accepted": false,
+        "value": 51
+      },
+      {
+        "accepted": true,
+        "rounded": 2,
+        "value": 1.5,
+        "warns": true
+      },
+      {
+        "accepted": true,
+        "rounded": 3,
+        "value": 2.5,
+        "warns": true
+      },
+      {
+        "accepted": true,
+        "rounded": 4,
+        "value": 4.0,
+        "warns": false
+      },
+      {
+        "accepted": true,
+        "rounded": 4,
+        "value": 4.3,
+        "warns": true
+      },
+      {
+        "accepted": false,
+        "value": 0.4
+      },
+      {
+        "accepted": true,
+        "rounded": 1,
+        "value": 0.5,
+        "warns": true
+      },
+      {
+        "accepted": true,
+        "rounded": 50,
+        "value": 50.4,
+        "warns": true
+      },
+      {
+        "accepted": false,
+        "value": 50.5
+      },
+      {
+        "accepted": false,
+        "value": -0.4
+      },
+      {
+        "accepted": false,
+        "value": "4"
+      },
+      {
+        "accepted": false,
+        "value": "paragraph"
+      },
+      {
+        "accepted": false,
+        "value": ""
+      },
+      {
+        "accepted": false,
+        "value": true
+      },
+      {
+        "accepted": false,
+        "value": false
+      },
+      {
+        "accepted": false,
+        "value": null
+      }
+    ]
+  },
   "oracles": {
     "full_names": [
       "j. r. r. tolkien",
@@ -16993,6 +17241,237 @@
     "School",
     "Dad"
   ],
+  "string_lists": {
+    "redactor_options": [
+      {
+        "accepted": true,
+        "options": {},
+        "warns": false
+      },
+      {
+        "accepted": true,
+        "options": {
+          "sources": [
+            "Thor and the hammer"
+          ]
+        },
+        "warns": false
+      },
+      {
+        "accepted": true,
+        "options": {
+          "sources": {
+            "k": "Thor and the hammer"
+          }
+        },
+        "warns": true
+      },
+      {
+        "accepted": false,
+        "options": {
+          "sources": "Thor"
+        }
+      },
+      {
+        "accepted": false,
+        "options": {
+          "sources": 5
+        }
+      },
+      {
+        "accepted": false,
+        "options": {
+          "sources": [
+            1
+          ]
+        }
+      },
+      {
+        "accepted": false,
+        "options": {
+          "sources": {
+            "k": 1
+          }
+        }
+      },
+      {
+        "accepted": true,
+        "options": {
+          "source_associations": [
+            "social"
+          ]
+        },
+        "warns": false
+      },
+      {
+        "accepted": true,
+        "options": {
+          "source_associations": {
+            "k": "social"
+          }
+        },
+        "warns": true
+      },
+      {
+        "accepted": false,
+        "options": {
+          "source_associations": "social"
+        }
+      },
+      {
+        "accepted": false,
+        "options": {
+          "source_associations": [
+            "nope"
+          ]
+        }
+      },
+      {
+        "accepted": true,
+        "options": {
+          "literary_cue_window": 2
+        },
+        "warns": false
+      },
+      {
+        "accepted": true,
+        "options": {
+          "literary_cue_window": null
+        },
+        "warns": false
+      },
+      {
+        "accepted": true,
+        "options": {
+          "literary_cue_window": 2.5
+        },
+        "warns": true
+      },
+      {
+        "accepted": false,
+        "options": {
+          "literary_cue_window": -1
+        }
+      },
+      {
+        "accepted": false,
+        "options": {
+          "literary_cue_window": "4"
+        }
+      },
+      {
+        "accepted": true,
+        "options": {
+          "source_rule": "every"
+        },
+        "warns": false
+      },
+      {
+        "accepted": false,
+        "options": {
+          "source_rule": "nope"
+        }
+      }
+    ],
+    "values": [
+      {
+        "accepted": true,
+        "items": [],
+        "value": [],
+        "warns": false
+      },
+      {
+        "accepted": true,
+        "items": [
+          "a",
+          "b"
+        ],
+        "value": [
+          "a",
+          "b"
+        ],
+        "warns": false
+      },
+      {
+        "accepted": true,
+        "items": [
+          "a",
+          "a"
+        ],
+        "value": [
+          "a",
+          "a"
+        ],
+        "warns": false
+      },
+      {
+        "accepted": true,
+        "items": [
+          "v",
+          "w"
+        ],
+        "value": {
+          "a": "v",
+          "b": "w"
+        },
+        "warns": true
+      },
+      {
+        "accepted": true,
+        "items": [],
+        "value": {},
+        "warns": true
+      },
+      {
+        "accepted": false,
+        "value": {
+          "k": 1
+        }
+      },
+      {
+        "accepted": false,
+        "value": "abc"
+      },
+      {
+        "accepted": false,
+        "value": ""
+      },
+      {
+        "accepted": false,
+        "value": 5
+      },
+      {
+        "accepted": false,
+        "value": null
+      },
+      {
+        "accepted": false,
+        "value": true
+      },
+      {
+        "accepted": false,
+        "value": [
+          "a",
+          1
+        ]
+      },
+      {
+        "accepted": false,
+        "value": [
+          "a",
+          null
+        ]
+      },
+      {
+        "accepted": false,
+        "value": [
+          [
+            "a"
+          ]
+        ]
+      }
+    ]
+  },
   "suffixes": {
     "landmark": [
       "aquarium",
@@ -17485,6 +17964,100 @@
       [
         "works"
       ]
+    ],
+    "utf8_files": [
+      {
+        "bad_byte": null,
+        "hex": ""
+      },
+      {
+        "bad_byte": null,
+        "hex": "41"
+      },
+      {
+        "bad_byte": null,
+        "hex": "e282ac"
+      },
+      {
+        "bad_byte": null,
+        "hex": "f09f9880"
+      },
+      {
+        "bad_byte": null,
+        "hex": "efbbbf41"
+      },
+      {
+        "bad_byte": 0,
+        "hex": "c0"
+      },
+      {
+        "bad_byte": 0,
+        "hex": "c1"
+      },
+      {
+        "bad_byte": 0,
+        "hex": "ff"
+      },
+      {
+        "bad_byte": 0,
+        "hex": "80"
+      },
+      {
+        "bad_byte": 0,
+        "hex": "c3"
+      },
+      {
+        "bad_byte": 0,
+        "hex": "e282"
+      },
+      {
+        "bad_byte": 0,
+        "hex": "e228a1"
+      },
+      {
+        "bad_byte": 0,
+        "hex": "eda080"
+      },
+      {
+        "bad_byte": 0,
+        "hex": "e08080"
+      },
+      {
+        "bad_byte": 0,
+        "hex": "f0808080"
+      },
+      {
+        "bad_byte": 0,
+        "hex": "f4908080"
+      },
+      {
+        "bad_byte": 0,
+        "hex": "f5"
+      },
+      {
+        "bad_byte": 2,
+        "hex": "4142f5"
+      },
+      {
+        "bad_byte": 4,
+        "hex": "efbbbf41ff"
+      },
+      {
+        "bad_byte": 3,
+        "hex": "efbbbfe282"
+      },
+      {
+        "bad_byte": 0,
+        "hex": "c328"
+      },
+      {
+        "bad_byte": 0,
+        "hex": "f09f98"
+      },
+      {
+        "bad_byte": 0,
+        "hex": "f09f9828"
+      }
     ]
   },
   "token_lists": {
