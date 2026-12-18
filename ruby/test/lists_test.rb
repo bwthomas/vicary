@@ -208,6 +208,8 @@ class ListsTest < Minitest::Test
       ENV[Vicary::LISTS_ENV_VAR] = settings
       assert_equal WORK, inbound(WORK)
       refute_equal WORK, inbound(WORK, "literary" => ["Zorblax"])
+      # An empty mapping is a setting that changes nothing, so it does not read the file.
+      assert_equal "I loved {NAME_1} so much.", inbound(WORK, {})
       ENV[Vicary::LISTS_ENV_VAR] = File.join(dir, "absent.json")
       error = assert_raises(ArgumentError) { inbound(WORK) }
       assert_includes error.message, Vicary::LISTS_ENV_VAR

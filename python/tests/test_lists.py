@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 import threading
@@ -57,6 +58,46 @@ def test_every_conformance_case_but_the_no_ops_moves_the_output() -> None:
     assert named == set(lists.NAMES)
 
 
+def test_every_conformance_case_matches_the_shared_list_byte_for_byte() -> None:
+    path = Path(__file__).resolve().parents[2] / "conformance" / "primitives.json"
+    spec = json.loads(path.read_text(encoding="utf-8"))["swappable_lists"]
+    assert spec["identity"] == {"first_name": JANE.first_name, "last_name": JANE.last_name,
+                                "school_name": JANE.school_name}
+    assert len(spec["cases"]) == len(PRIMITIVE_LIST_QUESTIONS)
+    for case in spec["cases"]:
+        result = _redactor(case["lists"]).redact_inbound(case["text"])
+        got = (result.text, dict(result.restore_map))
+        assert got == (case["masked"], case["restore_map"]), case
+
+
+def test_a_swapped_honorific_list_decides_what_trim_keeps() -> None:
+    from vicary.name_candidates import _trim
+
+    # "Mrs." is a stop word kept only as an honorific; "My" is a stop word that isn't one.
+    assert _trim(["Mrs.", "Okonkwo"]) == [["Mrs.", "Okonkwo"]]
+    assert _trim(["My", "Okonkwo"]) == [["Okonkwo"]]
+    with lists.use(lists.resolve({"honorifics": {"replace": []}})):
+        assert _trim(["Mrs.", "Okonkwo"]) == [["Okonkwo"]]
+    with lists.use(lists.resolve({"honorifics": ["My"]})):
+        assert _trim(["My", "Okonkwo"]) == [["My", "Okonkwo"]]
+
+
+def test_title_heads_and_prefixes_rederive_from_swapped_works() -> None:
+    title = "Zorblax Quentaro Odyssey"
+    assert "zorblax" not in gazetteer.load().title_heads
+    assert "harry" in gazetteer.load().title_heads
+    with lists.use(lists.resolve({"works": [title]})):
+        swapped = gazetteer.load()
+        assert "zorblax" in swapped.title_heads and "harry" in swapped.title_heads
+        assert swapped.is_title_prefix("zorblax quentaro")
+    with lists.use(lists.resolve({"works": {"replace": [title]}})):
+        swapped = gazetteer.load()
+        assert swapped.title_heads == {"zorblax"}
+        assert swapped.title_prefixes >= {"zorblax", "zorblax quentaro"}
+        assert not swapped.is_title_prefix("harry potter")
+    assert "zorblax" not in gazetteer.load().title_heads
+
+
 def test_extend_keeps_a_work_and_replace_drops_the_bundled_one() -> None:
     assert _inbound(WORK) == "I loved {NAME_1} so much."
     assert _inbound(WORK, {"works": ["Crimson Zorblax"]}) == WORK
@@ -67,11 +108,16 @@ def test_extend_keeps_a_work_and_replace_drops_the_bundled_one() -> None:
 
 
 def test_replacing_given_names_drops_the_corroboration_increment_too() -> None:
-    swapped = lists.resolve({"given_names": {"replace": ["zorblax"]}})
-    with lists.use(swapped):
+    # "aadam" is in the corroboration increment only, so only the swap can drop it.
+    bundled = gazetteer.load()
+    assert "aadam" in bundled.given_corroboration and "aadam" not in bundled.given
+    assert gazetteer.vouches_for_a_given_name_in_corroboration("aadam")
+    with lists.use(lists.resolve({"given_names": ["zorblax"]})):
+        assert gazetteer.vouches_for_a_given_name_in_corroboration("aadam")
+    with lists.use(lists.resolve({"given_names": {"replace": ["zorblax"]}})):
         assert gazetteer.is_common_given_name("zorblax")
         assert not gazetteer.is_common_given_name("terrence")
-        assert not gazetteer.vouches_for_a_given_name_in_corroboration("terrence")
+        assert not gazetteer.vouches_for_a_given_name_in_corroboration("aadam")
 
 
 @pytest.mark.parametrize("settings", PRIMITIVE_LIST_REFUSALS)
@@ -161,6 +207,13 @@ def test_a_path_extends_and_replace_takes_a_path(tmp_path: Path) -> None:
         lists.resolve({"works": tmp_path / "missing.txt"})
 
 
+def test_comment_lines_are_skipped_not_read_as_entries(tmp_path: Path) -> None:
+    # Read as an entry, "# Harry Potter" would fold to "harry potter".
+    works = tmp_path / "works.txt"
+    works.write_text("# Harry Potter\n#\n\nCrimson Zorblax\n", encoding="utf-8")
+    assert lists.parse({"works": works}) == (("works", "extend", ("crimson zorblax",)),)
+
+
 def test_env_names_a_json_file_and_the_call_site_wins(tmp_path: Path,
                                                       monkeypatch: pytest.MonkeyPatch) -> None:
     (tmp_path / "works.txt").write_text("Crimson Zorblax\n", encoding="utf-8")
@@ -179,6 +232,64 @@ def test_guard_bedrock_and_stub_refuse_swapped_lists() -> None:
     with pytest.raises(ValueError, match="guard-native"):
         Redactor(simulate=True, lists={"works": ["Crimson Zorblax"]})
     assert Redactor(simulate=True, lists={}).word_lists is None
+
+
+def _env_lists(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    settings = tmp_path / "lists.json"
+    settings.write_text(json.dumps({"works": ["Crimson Zorblax"]}), encoding="utf-8")
+    monkeypatch.setenv(config.LISTS_ENV_VAR, str(settings))
+
+
+def test_vicary_lists_set_process_wide_refuses_stub_and_guard_bedrock(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Ruling 12-18: the variable counts as lists set, as D2's categories do.
+    _env_lists(tmp_path, monkeypatch)
+    with pytest.raises(ValueError, match="stub does not read them"):
+        Redactor(simulate=True)
+    with pytest.raises(ValueError, match="guard-bedrock does not read them"):
+        Redactor()
+    # lists={} is the call site's way out.
+    assert Redactor(simulate=True, lists={}).word_lists is None
+
+
+def test_empty_lists_at_the_call_site_beat_the_variable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _env_lists(tmp_path, monkeypatch)
+    assert _inbound(WORK) == WORK
+    assert _redactor({}).word_lists is None
+    assert _inbound(WORK, {}) == "I loved {NAME_1} so much."
+
+
+def test_use_nests_and_restores_the_outer_set() -> None:
+    outer = lists.resolve({"works": ["Crimson Zorblax"]})
+    inner = lists.resolve({"works": ["Blue Quentaro"]})
+    with lists.use(outer):
+        with lists.use(inner):
+            assert lists.active() is inner
+            with lists.use(None):
+                assert lists.active() is None
+            assert lists.active() is inner
+        assert lists.active() is outer
+    assert lists.active() is None
+
+
+def test_asyncio_tasks_do_not_see_each_others_lists() -> None:
+    swapped = lists.resolve({"works": ["Crimson Zorblax"]})
+
+    async def read(list_set, entered: asyncio.Event, other: asyncio.Event) -> object:
+        with lists.use(list_set):
+            entered.set()
+            await other.wait()  # both tasks are inside use() at once
+            return lists.active()
+
+    async def main() -> tuple[object, object]:
+        a, b = asyncio.Event(), asyncio.Event()
+        return tuple(await asyncio.gather(read(swapped, a, b), read(None, b, a)))
+
+    assert asyncio.run(main()) == (swapped, None)
+    assert lists.active() is None
 
 
 def test_an_empty_honorific_list_still_finds_names() -> None:

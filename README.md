@@ -590,8 +590,10 @@ names, changes.
 
 Lists apply to `guard-native` only; a `stub` or `guard-bedrock` redactor with
 lists set refuses at construction. That includes `VICARY_LISTS` set process-wide
-(Python only: the other ports have neither mode): the variable counts as lists set, so those two modes fail at construction until it
-is unset, even when the call passes no `lists` of its own. A list file that is not
+(Python only: the other ports have neither mode): the variable counts as lists set,
+so those two modes fail at construction until it is unset, even when the call
+passes no `lists` of its own. Passing `lists={}` opts one redactor out: an empty
+mapping beats the variable in every port. A list file that is not
 UTF-8 is refused in every port with the same message, naming the variable (when it
 came from one), the list, the file and the byte offset of the first bad sequence:
 `VICARY_LISTS=/etc/lists.json: list works: cannot read word list /etc/works.txt: invalid UTF-8 at byte 19`.

@@ -180,7 +180,7 @@ test("the env names a JSON file and the call site wins", () => {
   assert.equal(inbound(WORK), WORK);
   assert.notEqual(inbound(WORK, { literary: ["Zorblax"] }), WORK);
   // An empty mapping is a setting that changes nothing, so it does not read the file.
-  assert.notEqual(inbound(WORK, {}), WORK);
+  assert.equal(inbound(WORK, {}), "I loved {NAME_1} so much.");
   process.env[LISTS_ENV_VAR] = join(dir, "absent.json");
   assert.throws(() => resolve(undefined), new RegExp(LISTS_ENV_VAR));
 });
