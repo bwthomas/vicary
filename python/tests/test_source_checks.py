@@ -17,8 +17,8 @@ def _keeps(sources: list[str], text: str, terms: list[str]) -> bool:
 
 def test_a_multi_word_term_is_judged_by_its_last_word() -> None:
     # "truck" is the sources' word, so "fire truck" is no tie; "bus" is not, so it ties.
-    assert _keeps(["Thor rode the truck."], "Thor rode a fire truck.", ["fire truck"])
-    assert not _keeps(["Thor rode the bus."], "Thor rode a fire truck.", ["fire truck"])
+    assert _keeps(["Thor rode the truck."], "Thor rode our fire truck.", ["fire truck"])
+    assert not _keeps(["Thor rode the bus."], "Thor rode our fire truck.", ["fire truck"])
 
 
 @pytest.mark.parametrize("mark", [".", "!", "?", "\n"])

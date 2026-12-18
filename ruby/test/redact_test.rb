@@ -307,7 +307,7 @@ class RedactTest < Minitest::Test
     assert_includes Vicary.redact(sidekick, IDENTITY, sources: sources, source_associations: ["social"]), "Thor"
     refute_includes Vicary.redact(sidekick, IDENTITY, sources: sources, source_associations: ["social"],
                                             source_association_settings: { social: { terms: ["sidekick"] } }), "Thor"
-    far = "Thor fought the giants far from the lunch."
+    far = "Thor fought the giants far from our lunch."
     kwargs = { sources: sources, source_associations: ["setting"] }
     assert_includes Vicary.redact(far, IDENTITY, **kwargs, source_association_settings: { setting: { proximity: 2 } }), "Thor"
     refute_includes Vicary.redact(far, IDENTITY, **kwargs, source_association_settings: { setting: { proximity: 7 } }), "Thor"

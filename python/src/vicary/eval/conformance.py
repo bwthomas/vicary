@@ -899,9 +899,9 @@ PRIMITIVE_SOURCE_QUESTIONS: tuple[tuple, ...] = (
     ("We are exploring Venus our sister now.", "Venus", "strict", _ROLE),
     ("We are exploring Venus our sister, who glows.", "Venus", "strict", _ROLE),
     # A full name answers only to the cues beside it, not to a relation in its sentence.
-    ("My friend says it is fake, from Jim Garvin.", "Jim Garvin", "strict", _ROLE),
+    ("My cousin says it is fake, from Jim Garvin.", "Jim Garvin", "strict", _ROLE),
     ("Jim Garvin asked me.", "Jim Garvin", "strict", _ROLE),
-    ("My friend says Don is wrong.", "Don", "strict", _ROLE),
+    ("My cousin says Don is wrong.", "Don", "strict", _ROLE),
     # "named", and a relation after the name with "was".
     ("My friend named Thor came.", "Thor", "strict", _ROLE),
     ("Thor was my cousin.", "Thor", "strict"),
@@ -925,17 +925,17 @@ PRIMITIVE_SOURCE_QUESTIONS: tuple[tuple, ...] = (
     ),
     # An abbreviation's period and a decimal point do not end a sentence, so the
     # relation in the sentence still reaches the name after them.
-    ("My friend saw Dr. Thor.", "Thor", "strict", _ROLE),
-    ("My friend saw Thor.", "Thor", "strict", _ROLE),
-    ("My friend asked Prof. Thor.", "Thor", "strict", _ROLE),
-    ("My friend plays tag vs. Thor.", "Thor", "strict", _ROLE),
-    ("My friend, e.g. Thor, came.", "Thor", "strict", _ROLE),
-    ("My friend, i.e. Thor, came.", "Thor", "strict", _ROLE),
-    ("My friend got 3.5 hours with Thor.", "Thor", "strict", _ROLE),
-    ("My friend got 3. Thor got 4.", "Thor", "strict", _ROLE),
-    ("My friend saw Mr. Thor. He was kind.", "Thor", "strict", _ROLE),
+    ("My cousin saw Dr. Thor.", "Thor", "strict", _ROLE),
+    ("My cousin saw Thor.", "Thor", "strict", _ROLE),
+    ("My cousin asked Prof. Thor.", "Thor", "strict", _ROLE),
+    ("My cousin plays tag vs. Thor.", "Thor", "strict", _ROLE),
+    ("My cousin, e.g. Thor, came.", "Thor", "strict", _ROLE),
+    ("My cousin, i.e. Thor, came.", "Thor", "strict", _ROLE),
+    ("My cousin got 3.5 hours with Thor.", "Thor", "strict", _ROLE),
+    ("My cousin got 3. Thor got 4.", "Thor", "strict", _ROLE),
+    ("My cousin saw Mr. Thor. He was kind.", "Thor", "strict", _ROLE),
     # A newline ends a sentence and stops the words between a relation and its name.
-    ("My friend saw it.\nThor came.", "Thor", "strict", _ROLE),
+    ("My cousin saw it.\nThor came.", "Thor", "strict", _ROLE),
     ("I lent it to Thor.", "Thor", "strict", _ROLE),
     ("I lent it\nto Thor.", "Thor", "strict", _ROLE),
     ("Thor helped me.", "Thor", "strict", _ROLE),
@@ -957,7 +957,7 @@ PRIMITIVE_SOURCE_QUESTIONS: tuple[tuple, ...] = (
         "strict",
         _ROLE,
     ),
-    # Only a capitalised mention ties the name to the writer.
+    # A role cue beside the name ties it in any case; a sentence-wide clue only a capital.
     ("My friend thor came.", "Thor", "strict", _ROLE),
     ("My friend THOR came.", "Thor", "strict", _ROLE),
     ("My friend Thor came.", "Thor", "strict", _ROLE),
@@ -966,8 +966,8 @@ PRIMITIVE_SOURCE_QUESTIONS: tuple[tuple, ...] = (
     # "İ" lower-cases to two characters and "K" (Kelvin) is not a "K": neither
     # shifts a word window or ties a name by its case folding.
     (
-        "İİİİ İİİİ a b c my friend a Thor came.", "Thor", "strict", _ROLE,
-        {"social": {"proximity": 3}},
+        "İİİİ İİİİ a b c my cousin a Thor came.", "Thor", "strict", _ROLE,
+        {"familial": {"proximity": 3}},
     ),
     ("My friend Lu\u212Ae came.", "Luke", "strict", _ROLE),
     ("My friend Luke came.", "Luke", "strict", _ROLE),
@@ -986,22 +986,25 @@ PRIMITIVE_SOURCE_QUESTIONS: tuple[tuple, ...] = (
         "Thor zapped me.", "Thor", "strict", _ROLE,
         {"interaction": {"actions_on_writer": ("zapped",)}},
     ),
-    ("Thor sat at lunch.", "Thor", "strict", ("setting",), {"setting": {"terms": ("recess",)}}),
-    ("Thor sat at recess.", "Thor", "strict", ("setting",), {"setting": {"terms": ("recess",)}}),
+    ("Thor sat at our lunch.", "Thor", "strict", ("setting",), {"setting": {"terms": ("recess",)}}),
+    (
+        "Thor sat at our recess.", "Thor", "strict", ("setting",),
+        {"setting": {"terms": ("recess",)}},
+    ),
     # "my" + a relation word anywhere in the sentence, unless the sources use that word.
-    ("My teacher called Thor a legend.", "Thor", "strict"),
-    ("My teacher called Thor a legend.", "Thor", "strict", _ROLE),
-    # Up to two words between "my" and the relation word, not three.
-    ("My dear old teacher called Thor a legend.", "Thor", "strict", _ROLE),
-    ("My dear old wise teacher called Thor a legend.", "Thor", "strict", _ROLE),
+    ("My cousin called Thor a legend.", "Thor", "strict"),
+    ("My cousin called Thor a legend.", "Thor", "strict", _ROLE),
+    # A clue is the term anywhere in the sentence, however many words follow "my".
+    ("My dear old cousin called Thor a legend.", "Thor", "strict", _ROLE),
+    ("My dear old wise cousin called Thor a legend.", "Thor", "strict", _ROLE),
     # A caller's multi-word action on the writer allows any run of spaces between its words.
     (
         "Thor stood  up\tfor me.", "Thor", "strict", _ROLE,
         {"interaction": {"actions_on_writer": ("stood up for",)}},
     ),
-    ("The group had my best friend, a teacher, and Thor.", "Thor", "strict", _ROLE),
-    ("My teacher left. Thor came.", "Thor", "strict", _ROLE),
-    ("A teacher called Thor a legend.", "Thor", "strict", _ROLE),
+    ("The group had my cousin, a teacher, and Thor.", "Thor", "strict", _ROLE),
+    ("My cousin left. Thor came.", "Thor", "strict", _ROLE),
+    ("A cousin called Thor a legend.", "Thor", "strict", _ROLE),
     (
         "My dwarves called Thor home.", "Thor", "strict", _ROLE,
         {"social": {"terms": ("dwarves",)}},
@@ -1016,18 +1019,18 @@ PRIMITIVE_SOURCE_QUESTIONS: tuple[tuple, ...] = (
     ("Thor came to practice.", "Thor", "strict", ("organizational",)),
     ("Thor came to our church.", "Thor", "strict", ("organizational",)),
     ("My coach called Thor a legend.", "Thor", "strict", ("organizational",)),
-    ("Thor stopped by my job.", "Thor", "strict", ("professional",)),
-    ("Thor stopped by my job.", "Thor", "strict", ("social",)),
-    ("Thor fought the giants far from the lunch.", "Thor", "strict", ("setting",),
+    ("Thor stopped by my workplace.", "Thor", "strict", ("professional",)),
+    ("Thor stopped by my workplace.", "Thor", "strict", ("social",)),
+    ("Thor fought the giants far from our lunch.", "Thor", "strict", ("setting",),
      {"setting": {"proximity": 2}}),
-    ("Thor fought the giants far from the lunch.", "Thor", "strict", ("setting",),
+    ("Thor fought the giants far from our lunch.", "Thor", "strict", ("setting",),
      {"setting": {"proximity": 7}}),
     # The same window to the left of the name.
-    ("At lunch the giants were far from Thor.", "Thor", "strict", ("setting",),
+    ("At our lunch the giants were far from Thor.", "Thor", "strict", ("setting",),
      {"setting": {"proximity": 2}}),
-    ("At lunch the giants were far from Thor.", "Thor", "strict", ("setting",),
+    ("At our lunch the giants were far from Thor.", "Thor", "strict", ("setting",),
      {"setting": {"proximity": 7}}),
-    ("Thor sat at lunch.", "Thor", "strict", ("setting",), {"setting": {"ignore": ("lunch",)}}),
+    ("Thor sat at our lunch.", "Thor", "strict", ("setting",), {"setting": {"ignore": ("lunch",)}}),
     ("Thor sat at lunch.", "Thor", "strict", ("setting",), {"setting": {"cue": "role"}}),
     ("Thor sat at my lunch.", "Thor", "strict", ("setting",), {"setting": {"cue": "role"}}),
     ("Thor met my best friend.", "Thor", "strict", ("social",),

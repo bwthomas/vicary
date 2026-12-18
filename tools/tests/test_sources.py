@@ -108,7 +108,7 @@ def test_a_type_s_terms_can_be_replaced() -> None:
 
 
 def test_proximity_counts_words_either_side() -> None:
-    text = "Thor fought the giants far from the lunch."
+    text = "Thor fought the giants far from our lunch."
     near = {"setting": {"proximity": 2}}
     far = {"setting": {"proximity": 7}}
     kwargs = {"sources": SOURCES, "source_associations": ["setting"]}

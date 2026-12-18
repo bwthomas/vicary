@@ -3150,7 +3150,7 @@ export function candidatesToMask(
   // out the same indices as the reference.
   const ordered = [...candidates].sort((a, b) => b.start - a.start);
   const fromSources =
-    sources && new DocumentSources(sources, text, namesSomeoneTheWriterKnows);
+    sources && new DocumentSources(sources, text, namesSomeoneTheWriterKnows, isACommonLowerCaseWord);
   // Native spans the keep list, the document's sources, the landmark/settlement
   // table, notability or surname corroboration kept; a source span wholly inside
   // one is a fragment of a kept name and is dropped.

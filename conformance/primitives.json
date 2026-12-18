@@ -15777,7 +15777,10 @@
     "association_settings": {
       "academic": {
         "cue": "role",
-        "ignore": [],
+        "ignore": [
+          "teacher",
+          "teachers"
+        ],
         "proximity": "sentence",
         "terms": [
           "classmate",
@@ -15799,7 +15802,9 @@
       },
       "familial": {
         "cue": "role",
-        "ignore": [],
+        "ignore": [
+          "wife"
+        ],
         "proximity": "sentence",
         "terms": [
           "mom",
@@ -15852,7 +15857,10 @@
       },
       "organizational": {
         "cue": "context",
-        "ignore": [],
+        "ignore": [
+          "crew",
+          "games"
+        ],
         "proximity": "sentence",
         "terms": [
           "teammate",
@@ -15897,7 +15905,10 @@
       },
       "professional": {
         "cue": "role",
-        "ignore": [],
+        "ignore": [
+          "job",
+          "shift"
+        ],
         "proximity": "sentence",
         "terms": [
           "boss",
@@ -15932,7 +15943,10 @@
       },
       "setting": {
         "cue": "context",
-        "ignore": [],
+        "ignore": [
+          "test",
+          "birthday"
+        ],
         "proximity": "sentence",
         "terms": [
           "homeroom",
@@ -15980,7 +15994,10 @@
       },
       "social": {
         "cue": "role",
-        "ignore": [],
+        "ignore": [
+          "friend",
+          "friends"
+        ],
         "proximity": "sentence",
         "terms": [
           "friend",
@@ -16290,7 +16307,7 @@
         "associations": [
           "setting"
         ],
-        "keeps": false,
+        "keeps": true,
         "name": "Thor",
         "rule": "strict",
         "text": "Thor sat at lunch."
@@ -16516,7 +16533,7 @@
         "keeps": true,
         "name": "Jim Garvin",
         "rule": "strict",
-        "text": "My friend says it is fake, from Jim Garvin."
+        "text": "My cousin says it is fake, from Jim Garvin."
       },
       {
         "associations": [
@@ -16540,7 +16557,7 @@
         "keeps": false,
         "name": "Don",
         "rule": "strict",
-        "text": "My friend says Don is wrong."
+        "text": "My cousin says Don is wrong."
       },
       {
         "associations": [
@@ -16631,7 +16648,7 @@
         "keeps": false,
         "name": "Thor",
         "rule": "strict",
-        "text": "My friend saw Dr. Thor."
+        "text": "My cousin saw Dr. Thor."
       },
       {
         "associations": [
@@ -16643,7 +16660,7 @@
         "keeps": false,
         "name": "Thor",
         "rule": "strict",
-        "text": "My friend saw Thor."
+        "text": "My cousin saw Thor."
       },
       {
         "associations": [
@@ -16655,7 +16672,7 @@
         "keeps": false,
         "name": "Thor",
         "rule": "strict",
-        "text": "My friend asked Prof. Thor."
+        "text": "My cousin asked Prof. Thor."
       },
       {
         "associations": [
@@ -16667,7 +16684,7 @@
         "keeps": false,
         "name": "Thor",
         "rule": "strict",
-        "text": "My friend plays tag vs. Thor."
+        "text": "My cousin plays tag vs. Thor."
       },
       {
         "associations": [
@@ -16679,7 +16696,7 @@
         "keeps": false,
         "name": "Thor",
         "rule": "strict",
-        "text": "My friend, e.g. Thor, came."
+        "text": "My cousin, e.g. Thor, came."
       },
       {
         "associations": [
@@ -16691,7 +16708,7 @@
         "keeps": false,
         "name": "Thor",
         "rule": "strict",
-        "text": "My friend, i.e. Thor, came."
+        "text": "My cousin, i.e. Thor, came."
       },
       {
         "associations": [
@@ -16703,7 +16720,7 @@
         "keeps": false,
         "name": "Thor",
         "rule": "strict",
-        "text": "My friend got 3.5 hours with Thor."
+        "text": "My cousin got 3.5 hours with Thor."
       },
       {
         "associations": [
@@ -16715,7 +16732,7 @@
         "keeps": true,
         "name": "Thor",
         "rule": "strict",
-        "text": "My friend got 3. Thor got 4."
+        "text": "My cousin got 3. Thor got 4."
       },
       {
         "associations": [
@@ -16727,7 +16744,7 @@
         "keeps": false,
         "name": "Thor",
         "rule": "strict",
-        "text": "My friend saw Mr. Thor. He was kind."
+        "text": "My cousin saw Mr. Thor. He was kind."
       },
       {
         "associations": [
@@ -16739,7 +16756,7 @@
         "keeps": true,
         "name": "Thor",
         "rule": "strict",
-        "text": "My friend saw it.\nThor came."
+        "text": "My cousin saw it.\nThor came."
       },
       {
         "associations": [
@@ -16856,7 +16873,7 @@
           "academic",
           "professional"
         ],
-        "keeps": true,
+        "keeps": false,
         "name": "Thor",
         "rule": "strict",
         "text": "My friend thor came."
@@ -16920,11 +16937,11 @@
         "name": "Thor",
         "rule": "strict",
         "settings": {
-          "social": {
+          "familial": {
             "proximity": 3
           }
         },
-        "text": "İİİİ İİİİ a b c my friend a Thor came."
+        "text": "İİİİ İİİİ a b c my cousin a Thor came."
       },
       {
         "associations": [
@@ -17052,7 +17069,7 @@
             ]
           }
         },
-        "text": "Thor sat at lunch."
+        "text": "Thor sat at our lunch."
       },
       {
         "associations": [
@@ -17068,14 +17085,14 @@
             ]
           }
         },
-        "text": "Thor sat at recess."
+        "text": "Thor sat at our recess."
       },
       {
         "associations": [],
         "keeps": true,
         "name": "Thor",
         "rule": "strict",
-        "text": "My teacher called Thor a legend."
+        "text": "My cousin called Thor a legend."
       },
       {
         "associations": [
@@ -17087,7 +17104,7 @@
         "keeps": false,
         "name": "Thor",
         "rule": "strict",
-        "text": "My teacher called Thor a legend."
+        "text": "My cousin called Thor a legend."
       },
       {
         "associations": [
@@ -17099,7 +17116,7 @@
         "keeps": false,
         "name": "Thor",
         "rule": "strict",
-        "text": "My dear old teacher called Thor a legend."
+        "text": "My dear old cousin called Thor a legend."
       },
       {
         "associations": [
@@ -17108,10 +17125,10 @@
           "academic",
           "professional"
         ],
-        "keeps": true,
+        "keeps": false,
         "name": "Thor",
         "rule": "strict",
-        "text": "My dear old wise teacher called Thor a legend."
+        "text": "My dear old wise cousin called Thor a legend."
       },
       {
         "associations": [
@@ -17142,7 +17159,7 @@
         "keeps": false,
         "name": "Thor",
         "rule": "strict",
-        "text": "The group had my best friend, a teacher, and Thor."
+        "text": "The group had my cousin, a teacher, and Thor."
       },
       {
         "associations": [
@@ -17154,7 +17171,7 @@
         "keeps": true,
         "name": "Thor",
         "rule": "strict",
-        "text": "My teacher left. Thor came."
+        "text": "My cousin left. Thor came."
       },
       {
         "associations": [
@@ -17166,7 +17183,7 @@
         "keeps": true,
         "name": "Thor",
         "rule": "strict",
-        "text": "A teacher called Thor a legend."
+        "text": "A cousin called Thor a legend."
       },
       {
         "associations": [
@@ -17228,7 +17245,7 @@
         "associations": [
           "organizational"
         ],
-        "keeps": false,
+        "keeps": true,
         "name": "Thor",
         "rule": "strict",
         "text": "Thor came to practice."
@@ -17258,7 +17275,7 @@
         "keeps": false,
         "name": "Thor",
         "rule": "strict",
-        "text": "Thor stopped by my job."
+        "text": "Thor stopped by my workplace."
       },
       {
         "associations": [
@@ -17267,7 +17284,7 @@
         "keeps": true,
         "name": "Thor",
         "rule": "strict",
-        "text": "Thor stopped by my job."
+        "text": "Thor stopped by my workplace."
       },
       {
         "associations": [
@@ -17281,7 +17298,7 @@
             "proximity": 2
           }
         },
-        "text": "Thor fought the giants far from the lunch."
+        "text": "Thor fought the giants far from our lunch."
       },
       {
         "associations": [
@@ -17295,7 +17312,7 @@
             "proximity": 7
           }
         },
-        "text": "Thor fought the giants far from the lunch."
+        "text": "Thor fought the giants far from our lunch."
       },
       {
         "associations": [
@@ -17309,7 +17326,7 @@
             "proximity": 2
           }
         },
-        "text": "At lunch the giants were far from Thor."
+        "text": "At our lunch the giants were far from Thor."
       },
       {
         "associations": [
@@ -17323,7 +17340,7 @@
             "proximity": 7
           }
         },
-        "text": "At lunch the giants were far from Thor."
+        "text": "At our lunch the giants were far from Thor."
       },
       {
         "associations": [
@@ -17339,7 +17356,7 @@
             ]
           }
         },
-        "text": "Thor sat at lunch."
+        "text": "Thor sat at our lunch."
       },
       {
         "associations": [

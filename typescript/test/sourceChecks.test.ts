@@ -3,19 +3,19 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { namesSomeoneTheWriterKnows } from "../src/candidates.js";
+import { isACommonLowerCaseWord, namesSomeoneTheWriterKnows } from "../src/candidates.js";
 import { DocumentSources, SourceAllowlist } from "../src/sources.js";
 
 const keeps = (sources: string[], text: string, terms: string[]): boolean => {
   const settings = { setting: { terms, cue: "context" as const } };
   return new DocumentSources(
-    new SourceAllowlist(sources, "strict", ["setting"], settings), text, namesSomeoneTheWriterKnows,
+    new SourceAllowlist(sources, "strict", ["setting"], settings), text, namesSomeoneTheWriterKnows, isACommonLowerCaseWord,
   ).keeps("Thor");
 };
 
 test("a multi-word term is judged by its last word", () => {
-  assert.equal(keeps(["Thor rode the truck."], "Thor rode a fire truck.", ["fire truck"]), true);
-  assert.equal(keeps(["Thor rode the bus."], "Thor rode a fire truck.", ["fire truck"]), false);
+  assert.equal(keeps(["Thor rode the truck."], "Thor rode our fire truck.", ["fire truck"]), true);
+  assert.equal(keeps(["Thor rode the bus."], "Thor rode our fire truck.", ["fire truck"]), false);
 });
 
 test("a sentence mark ends the sentence before the name", () => {
@@ -41,7 +41,7 @@ const seconds = (sentences: number): number => {
   let best = Infinity;
   for (let run = 0; run < 2; run++) {
     const start = performance.now();
-    new DocumentSources(allowlist, text, namesSomeoneTheWriterKnows).keeps("Thor");
+    new DocumentSources(allowlist, text, namesSomeoneTheWriterKnows, isACommonLowerCaseWord).keeps("Thor");
     best = Math.min(best, (performance.now() - start) / 1000);
   }
   return best;

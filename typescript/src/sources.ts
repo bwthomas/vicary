@@ -95,6 +95,26 @@ export const ACTIONS_ON_WRITER: readonly string[] = [
   "handed", "dared", "teased", "beat", "joined", "met", "hugged", "thanked", "saved",
   "drove", "picked", "walked", "ignored", "bugs", "annoys", "understands", "understood",
 ];
+/** Terms that are no clue by default: fit on 350 essays plus 40 tuning sentences, each
+ * masked more source names than classmates it saved. A role cue beside the name ("my
+ * friend Thor") still reads them. Each type's default `ignore` holds its own. */
+export const PRUNED_TERMS: readonly string[] = [
+  "job", "test", "crew", "birthday", "friends", "teachers", "friend", "games", "shift",
+  "wife", "teacher",
+];
+/** A clue's weight: a term in the name's sentence, pointed when the sentence has a
+ * first-person word ("Thor was my team's hero"), impersonal when not ("Thor was the
+ * team's hero"). Each sentence counts once; a name masks once its essay's clues sum to
+ * TIE_SCORE. */
+export const POINTED_CLUE = 2;
+export const IMPERSONAL_CLUE = 1;
+export const TIE_SCORE = 2;
+/** Endings a term's last word may take: -s, -es, -ed, -d, -ing, and -ing for a final e. */
+export const INFLECTIONS: readonly string[] = ["s", "es", "ed", "d", "ing"];
+/** Whether a clue's sentence is read in any case ("My cousin", "I'm", "Mom"), or as
+ * written and lower case only, as the measured prototype read it (no capital "I",
+ * sentence-initial "My" or "We", or capitalised term, and no "I'm"). Open, for Blake. */
+export const CLUE_READS_ANY_CASE = true;
 
 /** One type's settings. */
 export interface AssociationSettings {
@@ -116,7 +136,9 @@ export type SourceAssociationSettings =
 
 const withDefaults = (
   terms: readonly string[], cue: AssociationCue,
-): AssociationSettings => ({ terms, cue, proximity: PROXIMITY_SENTENCE, ignore: [] });
+): AssociationSettings => ({
+  terms, cue, proximity: PROXIMITY_SENTENCE, ignore: terms.filter((term) => PRUNED_TERMS.includes(term)),
+});
 
 /** Each type's settings: `terms`, `cue`, `proximity` and `ignore`. */
 export const DEFAULT_ASSOCIATION_SETTINGS: Readonly<Record<AssociationType, AssociationSettings>> = {
@@ -134,7 +156,8 @@ export const DEFAULT_INTERACTION: InteractionSettings = {
 // Read-only, so a host that mutates what it reads cannot change every later call.
 for (const list of [
   FAMILIAL_TERMS, SOCIAL_TERMS, ACADEMIC_TERMS, PROFESSIONAL_TERMS, ORGANIZATIONAL_TERMS,
-  SETTING_TERMS, WRITER_ACTIONS, ACTIONS_ON_WRITER, DEFAULT_SOURCE_ASSOCIATIONS,
+  SETTING_TERMS, WRITER_ACTIONS, ACTIONS_ON_WRITER, DEFAULT_SOURCE_ASSOCIATIONS, PRUNED_TERMS,
+  INFLECTIONS,
 ]) Object.freeze(list);
 for (const settings of Object.values(DEFAULT_ASSOCIATION_SETTINGS)) {
   Object.freeze(settings.ignore);
@@ -168,6 +191,12 @@ const WRITERS_HOME = new RegExp(
     "|hometown(?: of| is|,)?)|'(?:m|re) from) $",
 );
 const CONTEXT = 90;
+/** "I", "my", "we", ...: a sentence with one makes its clue pointed. */
+const FIRST_PERSON = /(?<![a-z])(?:i|me|my|mine|myself|we|us|our|ours|ourselves)(?![a-z])/;
+/** The prototype's reading: as written, and "I'm" or "we're" is none. */
+const FIRST_PERSON_AS_WRITTEN = /(?<![a-z])(?:i|me|my|mine|myself|we|us|our|ours|ourselves)(?![a-z'])/;
+/** What may stand between a sentence's head and its first word. */
+const OPENING = /^[ \t\r\n\f\v"“‘'(\[]*$/;
 // Spelled out rather than \s / \w so the three ports read the same characters.
 const S = "[ \\t\\r\\n\\f\\v]";
 const W = "[a-z0-9_]";
@@ -286,9 +315,21 @@ export function checkAssociationSettings(
   return { types, interaction };
 }
 
-/** Longest first, so "best friend" is tried before "friend". */
-const alternation = (terms: readonly string[]): string =>
-  [...terms].sort((a, b) => b.length - a.length).map(spaced).join("|");
+/** Longest first, so "best friend" is tried before "friend"; ties in code-point order. */
+const alternation = (terms: Iterable<string>): string =>
+  [...terms].sort((a, b) => b.length - a.length || (a < b ? -1 : a > b ? 1 : 0)).map(spaced).join("|");
+
+/** `term` and, when its last word has three letters or more, that word's endings. */
+const inflections = (term: string): string[] => {
+  const words = term.split(" ");
+  const last = words.pop()!;
+  const forms = [last];
+  if (last.length >= 3) {
+    forms.push(...INFLECTIONS.map((ending) => last + ending));
+    if (last.endsWith("e")) forms.push(`${last.slice(0, -1)}ing`);
+  }
+  return forms.map((form) => [...words, form].join(" "));
+};
 /** Python's `(?i:...)` for a literal: each ASCII letter as a two-letter class. */
 const anyCase = (text: string): string => text.replace(/[a-z]/gi, (c) => `[${c.toLowerCase()}${c.toUpperCase()}]`);
 
@@ -297,8 +338,10 @@ class Association {
   readonly cue: AssociationCue;
   readonly proximity: typeof PROXIMITY_SENTENCE | number;
   readonly ignore: readonly (readonly string[])[];
-  /** The term is group 1 of the match. */
-  readonly near: RegExp;
+  /** Each written form of a term -> the terms it may be ("games" is "games" or "game"). */
+  readonly forms = new Map<string, string[]>();
+  /** A clue: any form of a term, anywhere in the span read. */
+  readonly clue: RegExp;
   /** "my cousin Luke", "Luke, my coach": a term right beside the name fires whatever the
    * sources say. Role cue only. */
   readonly before?: RegExp;
@@ -312,10 +355,15 @@ class Association {
     this.proximity = settings.proximity;
     this.ignore = settings.ignore.map((entry) => entry.split(" "));
     const terms = alternation(settings.terms);
+    for (const term of settings.terms) {
+      for (const form of inflections(term)) {
+        const meanings = this.forms.get(form);
+        if (meanings === undefined) this.forms.set(form, [term]);
+        else meanings.push(term);
+      }
+    }
+    this.clue = new RegExp(`(?<![a-z])(?:${alternation(this.forms.keys())})(?![a-z])`, "g");
     if (this.cue === "role") {
-      this.near = new RegExp(
-        `(?<![a-z])(?:my|our)${G}+(?:${GAP}){0,2}(${terms})(?![a-z])`, "g",
-      );
       this.before = new RegExp(
         `(?<![a-z])(?:my|our)${G}+(?:${GAP}){0,2}(?:${terms})` +
           `${G}*,?${G}*(?:named${G}+)?$`,
@@ -334,8 +382,6 @@ class Association {
           `|(?<![a-zA-Z])([A-Z][a-z]+),?${S}+(?:${possessive}|${anyCase("their")})${S}+${role}(?![a-zA-Z])`,
         "g",
       );
-    } else {
-      this.near = new RegExp(`(?<![a-z])(${terms})(?![a-z])`, "g");
     }
   }
 }
@@ -562,6 +608,8 @@ export class DocumentSources {
     private readonly allowlist: SourceAllowlist,
     private readonly text: string,
     private readonly knows: (text: string, start: number, end: number) => boolean,
+    /** Whether English writes a word lower case far more often than capitalised. */
+    private readonly common: (word: string) => boolean,
   ) {}
 
   keeps(name: string): boolean {
@@ -577,33 +625,50 @@ export class DocumentSources {
   }
 
   private isTiedToTheWriter(key: string): boolean {
-    // Only a capitalised mention ties: the first letter upper case, the rest either case.
-    const [first, ...rest] = [...key] as [string, ...string[]];
-    const upper = first.toUpperCase();
-    const head = [...upper].length === 1 && upper !== first && upper.toLowerCase() === first
-      ? upper : first.replace(/[.*+?^${}()|[\]\\/-]/g, "\\$&");
-    const mention = new RegExp(
-      `(?<![${LETTER}])${head}${rest.map(twoCase).join("")}(?![${LETTER}])`, "g",
-    );
+    // A strong tie reads a mention in any case ("my friend thor"); a clue only a
+    // capitalised one. A word English writes lower case ("will", "hope") ties only
+    // capitalised mid-sentence, whatever stands beside it.
+    const common = !key.includes(" ") && this.common(key);
+    const chars = [...key];
+    const cased = twoCase(chars[0]!).startsWith("(?:");
+    const mention = new RegExp(`(?<![${LETTER}])${chars.map(twoCase).join("")}(?![${LETTER}])`, "g");
+    let score = 0;
+    const weights = new Map<number, number>();
     for (const match of this.text.matchAll(mention)) {
       const start = match.index;
       const end = start + match[0].length;
+      const capital = !cased || !this.text.startsWith(chars[0]!, start);
+      if (common && !(capital && !this.opensASentence(start, end))) continue;
       const before = this.text
         .slice(Math.max(0, start - CONTEXT), start).toLowerCase().replaceAll("’", "'");
       const after = this.text.slice(end, end + CONTEXT).toLowerCase();
       if (
         WITH_WRITER_BEFORE.test(before) || WITH_WRITER_AFTER.test(after) ||
-        WRITERS_HOME.test(before) || this.knows(this.text, start, end)
+        WRITERS_HOME.test(before) || this.knows(this.text, start, end) ||
+        this.isDecisive(start, end, before, after)
       ) return true;
-      if (this.isAssociated(start, end, before, after)) return true;
+      // A full name ("Jim Garvin") is the source's; only a cue beside it ties it.
+      if (!capital || stripWs(this.text.slice(start, end)).includes(" ")) continue;
+      const sentence = this.sentence(start, end);
+      const weight = this.clue(sentence, start, end);
+      const had = weights.get(sentence.head) ?? 0;
+      if (weight > had) {
+        score += weight - had;
+        weights.set(sentence.head, weight);
+        if (score >= TIE_SCORE) return true;
+      }
     }
     return false;
   }
 
-  /** Whether an association type on for this allowlist ties `start..end` to the writer. */
-  private isAssociated(start: number, end: number, before: string, after: string): boolean {
+  /** Whether only spaces, quotes and brackets stand between the sentence head and `start`. */
+  private opensASentence(start: number, end: number): boolean {
+    return OPENING.test(this.text.slice(this.sentence(start, end).head, start));
+  }
+
+  /** Whether a role cue beside `start..end` or a writer-action cue ties it to the writer. */
+  private isDecisive(start: number, end: number, before: string, after: string): boolean {
     const { interactionPatterns, compiled, companions } = this.allowlist;
-    let sentence: { text: string; head: number } | undefined;
     if (interactionPatterns !== undefined) {
       if (interactionPatterns.writerActs.test(wholeWords(before, 70))) return true;
       if (interactionPatterns.actsOnWriter.test(after)) {
@@ -611,14 +676,12 @@ export class DocumentSources {
         // sentence shares a word with the source's sentences on him.
         const echo = companions.get(splitWs(this.text.slice(start, end))[0]!.toLowerCase());
         if (echo === undefined) return true;
-        sentence = this.sentence(start, end);
+        const sentence = this.sentence(start, end);
         if (![...(sentence.text.toLowerCase().match(new RegExp(`[${LETTER}]+`, "g")) ?? [])].some((w) => echo.has(w))) {
           return true;
         }
       }
     }
-    // A full name ("Jim Garvin") is the source's; only a cue beside it ties it to the writer.
-    const fullName = stripWs(this.text.slice(start, end)).includes(" ");
     for (const association of compiled) {
       if (association.cue === "role") {
         if (association.before!.test(before)) return true;
@@ -626,36 +689,50 @@ export class DocumentSources {
         // "Venus, our sister planet": a source word after the term makes it a description.
         if (role && !this.describes(after.slice(role[0].length))) return true;
       }
-      if (fullName) continue;
-      sentence ??= this.sentence(start, end);
+    }
+    return false;
+  }
+
+  /** The weight of the clue `start..end`'s sentence carries: pointed, impersonal or none. */
+  private clue(sentence: { text: string; head: number }, start: number, end: number): number {
+    const { compiled } = this.allowlist;
+    const read = CLUE_READS_ANY_CASE ? this.lower(sentence) : sentence.text;
+    const firstPerson = CLUE_READS_ANY_CASE ? FIRST_PERSON : FIRST_PERSON_AS_WRITTEN;
+    for (const association of compiled) {
+      let found: boolean;
       if (association.proximity === PROXIMITY_SENTENCE) {
         // Sentence proximity: the answer is the same for every mention in it.
         const key = `${compiled.indexOf(association)}:${sentence.head}:${sentence.text.length}`;
         let near = this.sentenceNear.get(key);
         if (near === undefined) {
-          near = this.namesATerm(association, this.lower(sentence));
+          near = this.namesAClue(association, read);
           this.sentenceNear.set(key, near);
         }
-        if (near) return true;
-      } else if (this.namesATerm(association, this.window(sentence, start, end, association.proximity as number))) {
-        return true;
+        found = near;
+      } else {
+        found = this.namesAClue(association, this.window(sentence, start, end, association.proximity as number));
       }
+      if (found) return firstPerson.test(read) ? POINTED_CLUE : IMPERSONAL_CLUE;
     }
-    return false;
+    return 0;
   }
 
-  /** Whether `span` holds a term of the association that the sources do not use. */
-  private namesATerm(association: (typeof this.allowlist.compiled)[number], span: string): boolean {
+  /** Whether `span` holds a form of one of `association`'s terms that is a clue: neither
+   * the word written nor the term may be the sources' word, and a term whose tail is an
+   * `ignore` phrase is none ("my best friend" with "best friend"). */
+  private namesAClue(association: (typeof this.allowlist.compiled)[number], span: string): boolean {
     const { vocabulary } = this.allowlist;
-    for (const match of span.matchAll(association.near)) {
-      // "my best friend" with "best friend" ignored: the filler words took "best", so
-      // an ignored phrase is checked against the match's tail.
-      const words = match[0].split(/[ \t\r\n\f\v]+/);
-      const ignored = association.ignore.some((entry) => {
-        const tail = words.slice(-entry.length);
-        return tail.length === entry.length && tail.every((word, i) => word === entry[i]);
-      });
-      if (!vocabulary.has(words.at(-1)!) && !ignored) return true;
+    for (const match of span.matchAll(association.clue)) {
+      const written = splitWs(match[0]);
+      if (vocabulary.has(written.at(-1)!)) continue;
+      for (const term of association.forms.get(written.join(" "))!) {
+        const words = [...splitWs(span.slice(0, match.index)), ...term.split(" ")];
+        const ignored = association.ignore.some((entry) => {
+          const tail = words.slice(-entry.length);
+          return tail.length === entry.length && tail.every((word, i) => word === entry[i]);
+        });
+        if (!vocabulary.has(words.at(-1)!) && !ignored) return true;
+      }
     }
     return false;
   }

@@ -15,8 +15,8 @@ class SourceChecksTest < Minitest::Test
   end
 
   def test_a_multi_word_term_is_judged_by_its_last_word
-    assert keeps?(["Thor rode the truck."], "Thor rode a fire truck.", ["fire truck"])
-    refute keeps?(["Thor rode the bus."], "Thor rode a fire truck.", ["fire truck"])
+    assert keeps?(["Thor rode the truck."], "Thor rode our fire truck.", ["fire truck"])
+    refute keeps?(["Thor rode the bus."], "Thor rode our fire truck.", ["fire truck"])
   end
 
   def test_a_sentence_mark_ends_the_sentence_before_the_name

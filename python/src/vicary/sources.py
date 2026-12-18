@@ -114,10 +114,32 @@ ACTIONS_ON_WRITER = (
     "understands", "understood",
 )
 
+#: Terms that are no clue by default: fit on 350 essays plus 40 tuning sentences,
+#: each masked more source names than classmates it saved. A role cue beside the name
+#: ("my friend Thor") still reads them. Each type's default ``ignore`` holds its own.
+PRUNED_TERMS = (
+    "job", "test", "crew", "birthday", "friends", "teachers", "friend", "games", "shift",
+    "wife", "teacher",
+)
+#: A clue's weight: a term in the name's sentence, pointed when the sentence has a
+#: first-person word ("Thor was my team's hero"), impersonal when not ("Thor was the
+#: team's hero"). Each sentence counts once; a name masks once its essay's clues sum
+#: to :data:`TIE_SCORE`.
+POINTED_CLUE = 2
+IMPERSONAL_CLUE = 1
+TIE_SCORE = 2
+#: Endings a term's last word may take: -s, -es, -ed, -d, -ing, and -ing for a final e.
+INFLECTIONS = ("s", "es", "ed", "d", "ing")
+
 #: Each type's settings: ``terms``, ``cue``, ``proximity`` and ``ignore``.
 #: Read-only, so a host that mutates what it reads cannot change every later call.
 DEFAULT_ASSOCIATION_SETTINGS: Mapping[str, Mapping[str, object]] = MappingProxyType({
-    name: MappingProxyType({**given, "proximity": PROXIMITY_SENTENCE, "ignore": ()})
+    name: MappingProxyType({
+        **given, "proximity": PROXIMITY_SENTENCE,
+        "ignore": tuple(
+            term for term in cast("tuple[str, ...]", given["terms"]) if term in PRUNED_TERMS
+        ),
+    })
     for name, given in {
         FAMILIAL: {"terms": FAMILIAL_TERMS, "cue": CUE_ROLE},
         SOCIAL: {"terms": SOCIAL_TERMS, "cue": CUE_ROLE},
@@ -157,6 +179,18 @@ _WRITERS_HOME = re.compile(
     r"|hometown(?: of| is|,)?)|'(?:m|re) from) \Z"
 )
 _CONTEXT = 90
+#: Whether a clue's sentence is read in any case ("My cousin", "I'm", "Mom"), or as
+#: written and lower case only, as the measured prototype read it (no capital "I",
+#: sentence-initial "My" or "We", or capitalised term, and no "I'm"). Open, for Blake.
+CLUE_READS_ANY_CASE = True
+#: "I", "my", "we", ...: a sentence with one makes its clue pointed.
+_FIRST_PERSON = re.compile(r"(?<![a-z])(?:i|me|my|mine|myself|we|us|our|ours|ourselves)(?![a-z])")
+#: The prototype's reading: as written, and "I'm" or "we're" is none.
+_FIRST_PERSON_AS_WRITTEN = re.compile(
+    r"(?<![a-z])(?:i|me|my|mine|myself|we|us|our|ours|ourselves)(?![a-z'])"
+)
+#: What may stand between a sentence's head and its first word.
+_OPENING = re.compile(r"[ \t\r\n\f\v\"“‘'(\[]*")
 
 
 #: Spelled out rather than ``\\s``/``\\w`` so the three ports read the same characters.
@@ -283,8 +317,21 @@ def check_association_settings(
 
 
 def _alternation(terms: Iterable[str]) -> str:
-    """Longest first, so "best friend" is tried before "friend"."""
-    return "|".join(f"{_G}+".join(term.split()) for term in sorted(terms, key=len, reverse=True))
+    """Longest first, so "best friend" is tried before "friend"; ties in code-point order."""
+    return "|".join(
+        f"{_G}+".join(term.split()) for term in sorted(terms, key=lambda t: (-len(t), t))
+    )
+
+
+def _inflections(term: str) -> list[str]:
+    """``term`` and, when its last word has three letters or more, that word's endings."""
+    *head, last = term.split(" ")
+    forms = [last]
+    if len(last) >= 3:
+        forms += [last + ending for ending in INFLECTIONS]
+        if last.endswith("e"):
+            forms.append(last[:-1] + "ing")
+    return [" ".join([*head, form]) for form in forms]
 
 
 class _Association:
@@ -294,13 +341,17 @@ class _Association:
         # check_association_settings has already validated every value's shape.
         self.cue = cast(str, settings["cue"])
         self.proximity = cast("str | int", settings["proximity"])
-        self.ignore = frozenset(cast("tuple[str, ...]", settings["ignore"]))
-        terms = _alternation(cast("tuple[str, ...]", settings["terms"]))
-        #: The term is group 1.
+        self.ignore = tuple(cast("tuple[str, ...]", settings["ignore"]))
+        listed = cast("tuple[str, ...]", settings["terms"])
+        terms = _alternation(listed)
+        #: Each written form of a term -> the terms it may be ("games" is "games" or "game").
+        self.forms: dict[str, list[str]] = {}
+        for term in listed:
+            for form in _inflections(term):
+                self.forms.setdefault(form, []).append(term)
+        #: A clue: any form of a term, anywhere in the span read.
+        self.clue = re.compile(rf"(?<![a-z])(?:{_alternation(self.forms)})(?![a-z])")
         if self.cue == CUE_ROLE:
-            self.near = re.compile(
-                rf"(?<![a-z])(?:my|our){_G}+(?:{_GAP}){{0,2}}({terms})(?![a-z])"
-            )
             #: "my cousin Luke", "Luke, my coach": a term right beside the name
             #: fires whatever the sources say.
             self.before = re.compile(
@@ -319,8 +370,6 @@ class _Association:
                 rf"([A-Z][a-z]+)(?![a-zA-Z'’])"
                 rf"|(?<![a-zA-Z])([A-Z][a-z]+),?{_S}+(?i:his|her|their){_S}+(?i:{role})(?![a-z])"
             )
-        else:
-            self.near = re.compile(rf"(?<![a-z])({terms})(?![a-z])")
 
 
 class _InteractionPatterns:
@@ -539,32 +588,53 @@ class DocumentSources:
         return self._answers[key]
 
     def _is_tied_to_the_writer(self, key: str) -> bool:
-        from vicary.name_candidates import names_someone_the_writer_knows
-
-        # Only a capitalised mention ties: the first letter upper case, the rest either case.
-        first, rest = key[0], key[1:]
-        upper = first.upper()
-        head = f"[{upper}]" if len(upper) == 1 and upper != first and upper.lower() == first \
-            else re.escape(first)
-        mention = re.compile(
-            rf"(?<![{_LETTER}]){head}{''.join(_two_case(c) for c in rest)}(?![{_LETTER}])"
+        from vicary.name_candidates import (
+            is_a_common_lower_case_word,
+            names_someone_the_writer_knows,
         )
+
+        # A strong tie reads a mention in any case ("my friend thor"); a clue only a
+        # capitalised one. A word English writes lower case ("will", "hope") ties only
+        # capitalised mid-sentence, whatever stands beside it.
+        common = " " not in key and is_a_common_lower_case_word(key)
+        cased = _two_case(key[0]).startswith("[")
+        mention = re.compile(
+            rf"(?<![{_LETTER}]){''.join(_two_case(c) for c in key)}(?![{_LETTER}])"
+        )
+        score = 0
+        weights: dict[int, int] = {}
         for match in mention.finditer(self._text):
             start, end = match.span()
+            capital = not cased or self._text[start] != key[0]
+            if common and not (capital and not self._opens_a_sentence(start, end)):
+                continue
             before = self._text[max(0, start - _CONTEXT):start].lower().replace("’", "'")
             after = self._text[end:end + _CONTEXT].lower()
             if (_WITH_WRITER_BEFORE.search(before) or _WITH_WRITER_AFTER.match(after)
                     or _WRITERS_HOME.search(before)
-                    or names_someone_the_writer_knows(self._text, start, end)):
+                    or names_someone_the_writer_knows(self._text, start, end)
+                    or self._is_decisive(start, end, before, after)):
                 return True
-            if self._is_associated(start, end, before, after):
-                return True
+            # A full name ("Jim Garvin") is the source's; only a cue beside it ties it.
+            if not capital or " " in _ws.strip(self._text[start:end]):
+                continue
+            sentence = self._sentence(start, end)
+            weight = self._clue(sentence, start, end)
+            if weight > weights.get(sentence[1], 0):
+                score += weight - weights.get(sentence[1], 0)
+                weights[sentence[1]] = weight
+                if score >= TIE_SCORE:
+                    return True
         return False
 
-    def _is_associated(self, start: int, end: int, before: str, after: str) -> bool:
-        """Whether an association type on for this allowlist ties ``start:end`` to the writer."""
+    def _opens_a_sentence(self, start: int, end: int) -> bool:
+        """Whether only spaces, quotes and brackets precede ``start`` in its sentence."""
+        head = self._sentence(start, end)[1]
+        return _OPENING.fullmatch(self._text[head:start]) is not None
+
+    def _is_decisive(self, start: int, end: int, before: str, after: str) -> bool:
+        """Whether a role cue beside ``start:end`` or a writer-action cue ties it to the writer."""
         allowlist = self._allowlist
-        sentence = None
         interaction = allowlist._interaction
         if interaction is not None:
             if interaction.writer_acts.search(_whole_words(before, 70)):
@@ -578,8 +648,6 @@ class DocumentSources:
                 sentence = self._sentence(start, end)
                 if not echo & set(re.findall(rf"[{_LETTER}]+", sentence[0].lower())):
                     return True
-        # A full name ("Jim Garvin") is the source's; only a cue beside it ties it to the writer.
-        full_name = " " in _ws.strip(self._text[start:end])
         for association in allowlist._types.values():
             if association.cue == CUE_ROLE:
                 if association.before.search(before):
@@ -588,34 +656,45 @@ class DocumentSources:
                 # "Venus, our sister planet": a source word after the term makes it a description.
                 if role and not self._describes(after[role.end():]):
                     return True
-            if full_name:
-                continue
-            if sentence is None:
-                sentence = self._sentence(start, end)
+        return False
+
+    def _clue(self, sentence: tuple[str, int], start: int, end: int) -> int:
+        """The weight of the clue ``start:end``'s sentence carries: pointed, impersonal or none."""
+        read = self._lower(sentence) if CLUE_READS_ANY_CASE else sentence[0]
+        first_person = _FIRST_PERSON if CLUE_READS_ANY_CASE else _FIRST_PERSON_AS_WRITTEN
+        for association in self._allowlist._types.values():
             proximity = association.proximity
             if isinstance(proximity, str):
                 # Sentence proximity: the answer is the same for every mention in it.
                 key = (id(association), sentence[1], len(sentence[0]))
                 if key not in self._sentence_near:
-                    self._sentence_near[key] = self._near(association, self._lower(sentence))
-                if self._sentence_near[key]:
-                    return True
-            elif self._near(association, self._window(sentence, start, end, proximity)):
-                return True
-        return False
+                    self._sentence_near[key] = self._names_a_clue(association, read)
+                found = self._sentence_near[key]
+            else:
+                window = self._window(sentence, start, end, proximity)
+                found = self._names_a_clue(association, window)
+            if found:
+                return POINTED_CLUE if first_person.search(read) else IMPERSONAL_CLUE
+        return 0
 
-    def _near(self, association: _Association, span: str) -> bool:
-        """Whether ``association``'s near-pattern finds a source-vocabulary word in ``span``."""
-        allowlist = self._allowlist
-        for match in association.near.finditer(span):
-            # "my best friend" with "best friend" ignored: the filler words took
-            # "best", so an ignored phrase is checked against the match's tail.
-            words = _ws.split(match.group(0))
-            if words[-1] not in allowlist.vocabulary and not any(
-                words[-len(_ws.split(phrase)):] == _ws.split(phrase)
-                for phrase in association.ignore
-            ):
-                return True
+    def _names_a_clue(self, association: _Association, span: str) -> bool:
+        """Whether ``span`` holds a form of one of ``association``'s terms that is a clue.
+
+        Neither the word written nor the term may be the sources' word, and a term
+        whose tail is an ``ignore`` phrase is none ("my best friend" with "best friend").
+        """
+        vocabulary = self._allowlist.vocabulary
+        for match in association.clue.finditer(span):
+            written = _ws.split(match.group(0))
+            if written[-1] in vocabulary:
+                continue
+            for term in association.forms[" ".join(written)]:
+                words = _ws.split(span[:match.start()]) + term.split(" ")
+                if words[-1] not in vocabulary and not any(
+                    words[-len(phrase.split(" ")):] == phrase.split(" ")
+                    for phrase in association.ignore
+                ):
+                    return True
         return False
 
     def _describes(self, rest: str) -> bool:

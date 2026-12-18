@@ -436,7 +436,7 @@ test("an assignment's sources give the reference's list and answers", () => {
   assert.deepEqual([...allowlist.frontOnly].sort(), frontOnly);
   for (const row of cases) {
     const document = new DocumentSources(
-      new SourceAllowlist(sources, row.rule, row.associations, row.settings), row.text, namesSomeoneTheWriterKnows,
+      new SourceAllowlist(sources, row.rule, row.associations, row.settings), row.text, namesSomeoneTheWriterKnows, isACommonLowerCaseWord,
     );
     assert.equal(document.keeps(row.name), row.keeps, JSON.stringify(row));
   }

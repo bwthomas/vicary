@@ -100,6 +100,22 @@ module Vicary
       thanked saved drove picked walked ignored bugs annoys understands understood
     ].freeze
 
+    # Terms that are no clue by default: fit on 350 essays plus 40 tuning sentences,
+    # each masked more source names than classmates it saved. A role cue beside the name
+    # ("my friend Thor") still reads them. Each type's default "ignore" holds its own.
+    PRUNED_TERMS = %w[
+      job test crew birthday friends teachers friend games shift wife teacher
+    ].freeze
+    # A clue's weight: a term in the name's sentence, pointed when the sentence has a
+    # first-person word ("Thor was my team's hero"), impersonal when not ("Thor was the
+    # team's hero"). Each sentence counts once; a name masks once its essay's clues sum
+    # to TIE_SCORE.
+    POINTED_CLUE = 2
+    IMPERSONAL_CLUE = 1
+    TIE_SCORE = 2
+    # Endings a term's last word may take: -s, -es, -ed, -d, -ing, and -ing for a final e.
+    INFLECTIONS = %w[s es ed d ing].freeze
+
     # Each type's settings: "terms", "cue", "proximity" and "ignore".
     DEFAULT_ASSOCIATION_SETTINGS = {
       FAMILIAL => { "terms" => FAMILIAL_TERMS, "cue" => CUE_ROLE },
@@ -108,7 +124,11 @@ module Vicary
       PROFESSIONAL => { "terms" => PROFESSIONAL_TERMS, "cue" => CUE_ROLE },
       ORGANIZATIONAL => { "terms" => ORGANIZATIONAL_TERMS, "cue" => CUE_CONTEXT },
       SETTING => { "terms" => SETTING_TERMS, "cue" => CUE_CONTEXT }
-    }.each_value { |settings| settings.merge!("proximity" => PROXIMITY_SENTENCE, "ignore" => [].freeze).freeze }.freeze
+    }.each_value do |settings|
+      settings.merge!(
+        "proximity" => PROXIMITY_SENTENCE, "ignore" => (settings["terms"] & PRUNED_TERMS).freeze
+      ).freeze
+    end.freeze
     DEFAULT_INTERACTION = {
       "writer_actions" => WRITER_ACTIONS, "actions_on_writer" => ACTIONS_ON_WRITER
     }.freeze
@@ -131,6 +151,16 @@ module Vicary
     # "I live in Akron", "my family moved to Akron", "we're from Akron".
     WRITERS_HOME = /(?<![a-z])(?:i|we|my|our)(?![a-z])[^.!?\n]{0,40}(?:(?<![a-z])(?:(?:live|lives|lived|living|born|raised|grew\ up|moved|moving|stay|stayed)\ (?:in|to|near|from|around)|(?:am|are|is|was|were|come|comes|came)\ from|hometown(?:\ of|\ is|,)?)|'(?:m|re)\ from)\ \z/.freeze
     CONTEXT = 90
+    # Whether a clue's sentence is read in any case ("My cousin", "I'm", "Mom"), or as
+    # written and lower case only, as the measured prototype read it (no capital "I",
+    # sentence-initial "My" or "We", or capitalised term, and no "I'm"). Open, for Blake.
+    CLUE_READS_ANY_CASE = true
+    # "I", "my", "we", ...: a sentence with one makes its clue pointed.
+    FIRST_PERSON = /(?<![a-z])(?:i|me|my|mine|myself|we|us|our|ours|ourselves)(?![a-z])/.freeze
+    # The prototype's reading: as written, and "I'm" or "we're" is none.
+    FIRST_PERSON_AS_WRITTEN = /(?<![a-z])(?:i|me|my|mine|myself|we|us|our|ours|ourselves)(?![a-z'])/.freeze
+    # What may stand between a sentence's head and its first word.
+    OPENING = /\A[ \t\r\n\f\v"“‘'(\[]*\z/.freeze
     # Spelled out rather than \s / \w so the three ports read the same characters.
     S = "[ \\t\\r\\n\\f\\v]"
     W = "[a-z0-9_]"
@@ -167,10 +197,33 @@ module Vicary
     # Not evidence that an essay sentence retells a source one.
     PRONOUNS = Set.new(%w[i me my mine you your he him his she her hers we us our they them their it its up s]).freeze
 
-    # One type's settings, compiled. The term is group 1 of `near`.
-    Association = Struct.new(:cue, :proximity, :ignore, :near, :before, :after, :companion) do
+    # Longest first, so "best friend" is tried before "friend"; ties in code-point order.
+    def self.alternation(terms)
+      terms.sort_by { |term| [-term.length, term] }.map(&SPACED).join("|")
+    end
+
+    # term and, when its last word has three letters or more, that word's endings.
+    def self.inflections(term)
+      *head, last = term.split(" ")
+      forms = [last]
+      if last.length >= 3
+        forms += INFLECTIONS.map { |ending| last + ending }
+        forms << "#{last[0...-1]}ing" if last.end_with?("e")
+      end
+      forms.map { |form| [*head, form].join(" ") }
+    end
+
+    # One type's settings, compiled. `forms` maps each written form of a term to the
+    # terms it may be ("games" is "games" or "game"); `clue` finds any form anywhere.
+    Association = Struct.new(:cue, :proximity, :ignore, :forms, :clue, :before, :after, :companion) do
       def self.build(settings)
-        terms = settings["terms"].sort_by.with_index { |term, i| [-term.length, i] }.map(&SPACED).join("|")
+        listed = settings["terms"]
+        terms = Sources.alternation(listed)
+        forms = {}
+        listed.each do |term|
+          Sources.inflections(term).each { |form| (forms[form] ||= []) << term }
+        end
+        clue = /(?<![a-z])(?:#{Sources.alternation(forms.keys)})(?![a-z])/
         if settings["cue"] == CUE_ROLE
           # "my cousin Luke", "Luke, my coach": a term right beside the name fires
           # whatever the sources say.
@@ -178,14 +231,13 @@ module Vicary
           # names (group 1 or 2), not an owner ("his aunt Katie's farm").
           role = "(?:#{W}+#{S}+){0,2}(?:#{terms})"
           new(
-            settings["cue"], settings["proximity"], settings["ignore"].to_set,
-            /(?<![a-z])(?:my|our)#{G}+(?:#{GAP}){0,2}(#{terms})(?![a-z])/,
+            settings["cue"], settings["proximity"], settings["ignore"].to_a, forms, clue,
             /(?<![a-z])(?:my|our)#{G}+(?:#{GAP}){0,2}(?:#{terms})#{G}*,?#{G}*(?:named#{G}+)?\z/,
             /\A#{G}*(?:,#{G}*)?(?:who#{G}+is#{G}+|was#{G}+)?(?:my|our)#{G}+(?:#{GAP}){0,2}(?:#{terms})(?![a-z])/,
             /(?<![a-zA-Z])(?i:his|her|their|my|our)#{S}+(?i:#{role})(?![a-z])#{S}*,?#{S}*([A-Z][a-z]+)(?![a-zA-Z'’])|(?<![a-zA-Z])([A-Z][a-z]+),?#{S}+(?i:his|her|their)#{S}+(?i:#{role})(?![a-z])/
           )
         else
-          new(settings["cue"], settings["proximity"], settings["ignore"].to_set, /(?<![a-z])(#{terms})(?![a-z])/)
+          new(settings["cue"], settings["proximity"], settings["ignore"].to_a, forms, clue)
         end
       end
     end
@@ -429,26 +481,49 @@ module Vicary
       private
 
       def tied_to_the_writer?(key)
-        # Only a capitalised mention ties: the first letter upper case, the rest either case.
-        first, rest = key[0], key[1..]
-        upper = first.upcase
-        head = upper.length == 1 && upper != first && upper.downcase == first ? Regexp.escape(upper) : Regexp.escape(first)
-        mention = /(?<![#{LETTER}])#{head}#{rest.chars.map(&TWO_CASE).join}(?![#{LETTER}])/
-        @text.to_enum(:scan, mention).any? do
+        # A strong tie reads a mention in any case ("my friend thor"); a clue only a
+        # capitalised one. A word English writes lower case ("will", "hope") ties only
+        # capitalised mid-sentence, whatever stands beside it.
+        common = !key.include?(" ") && Candidates.common_lower_case_word?(key)
+        cased = TWO_CASE.(key[0]).start_with?("(?:")
+        mention = /(?<![#{LETTER}])#{key.chars.map(&TWO_CASE).join}(?![#{LETTER}])/
+        score = 0
+        weights = {}
+        @text.to_enum(:scan, mention).each do
           start, finish = Regexp.last_match.offset(0)
+          capital = !cased || @text[start] != key[0]
+          next if common && !(capital && !opens_a_sentence?(start, finish))
+
           before = @text[[0, start - CONTEXT].max...start].downcase.tr("’", "'")
           after = @text[finish, CONTEXT].downcase
-          before.match?(WITH_WRITER_BEFORE) || after.match?(WITH_WRITER_AFTER) ||
-            before.match?(WRITERS_HOME) ||
-            Candidates.names_someone_the_writer_knows?(@text, start, finish) ||
-            associated?(start, finish, before, after)
+          return true if before.match?(WITH_WRITER_BEFORE) || after.match?(WITH_WRITER_AFTER) ||
+                         before.match?(WRITERS_HOME) ||
+                         Candidates.names_someone_the_writer_knows?(@text, start, finish) ||
+                         decisive?(start, finish, before, after)
+          # A full name ("Jim Garvin") is the source's; only a cue beside it ties it.
+          next if !capital || Whitespace.strip(@text[start...finish]).include?(" ")
+
+          sentence = sentence_around(start, finish)
+          weight = clue(sentence, start, finish)
+          held = weights.fetch(sentence[1], 0)
+          next unless weight > held
+
+          score += weight - held
+          weights[sentence[1]] = weight
+          return true if score >= TIE_SCORE
         end
+        false
       end
 
-      # Whether an association type on for this allowlist ties start...finish to the writer.
-      def associated?(start, finish, before, after)
+      # Whether only spaces, quotes and brackets stand between the sentence head and start.
+      def opens_a_sentence?(start, finish)
+        head = sentence_around(start, finish)[1]
+        @text[head...start].match?(OPENING)
+      end
+
+      # Whether a role cue beside start...finish or a writer-action cue ties it to the writer.
+      def decisive?(start, finish, before, after)
         patterns = @allowlist.interaction_patterns
-        sentence = nil
         if patterns
           recent = Sources.whole_words(before, 70)
           return true if recent.match?(patterns.writer_acts)
@@ -463,39 +538,52 @@ module Vicary
             return true unless echo.intersect?(Set.new(sentence[0].downcase.scan(/[#{LETTER}]+/)))
           end
         end
-        # A full name ("Jim Garvin") is the source's; only a cue beside it ties it to the writer.
-        full_name = Whitespace.strip(@text[start...finish]).include?(" ")
         @allowlist.types.each_value do |type|
-          if type.cue == CUE_ROLE
-            return true if before.match?(type.before)
+          next unless type.cue == CUE_ROLE
+          return true if before.match?(type.before)
 
-            role = type.after.match(after)
-            # "Venus, our sister planet": a source word after the term makes it a description.
-            return true if role && !describes?(after[role.end(0)..])
-          end
-          next if full_name
-
-          sentence ||= sentence_around(start, finish)
-          if type.proximity == PROXIMITY_SENTENCE
-            # Sentence proximity: the answer is the same for every mention in it.
-            key = [type.object_id, sentence[1], sentence[0].length]
-            @sentence_near[key] = names_a_term?(type, lowered(sentence)) unless @sentence_near.key?(key)
-            return true if @sentence_near[key]
-          else
-            return true if names_a_term?(type, window(sentence, start, finish, type.proximity))
-          end
+          role = type.after.match(after)
+          # "Venus, our sister planet": a source word after the term makes it a description.
+          return true if role && !describes?(after[role.end(0)..])
         end
         false
       end
 
-      # Whether span holds a term of type that the sources do not use.
-      def names_a_term?(type, span)
-        span.to_enum(:scan, type.near).any? do
-          # "my best friend" with "best friend" ignored: the filler words took "best",
-          # so an ignored phrase is checked against the match's tail.
-          words = Whitespace.split(Regexp.last_match[0])
-          !@allowlist.vocabulary.include?(words.last) &&
-            type.ignore.none? { |phrase| (parts = Whitespace.split(phrase)) && words.last(parts.length) == parts }
+      # The weight of the clue start...finish's sentence carries: pointed, impersonal or none.
+      def clue(sentence, start, finish)
+        read = CLUE_READS_ANY_CASE ? lowered(sentence) : sentence[0]
+        first_person = CLUE_READS_ANY_CASE ? FIRST_PERSON : FIRST_PERSON_AS_WRITTEN
+        @allowlist.types.each_value do |type|
+          found =
+            if type.proximity == PROXIMITY_SENTENCE
+              # Sentence proximity: the answer is the same for every mention in it.
+              key = [type.object_id, sentence[1], sentence[0].length]
+              @sentence_near[key] = names_a_clue?(type, read) unless @sentence_near.key?(key)
+              @sentence_near[key]
+            else
+              names_a_clue?(type, window(sentence, start, finish, type.proximity))
+            end
+          return read.match?(first_person) ? POINTED_CLUE : IMPERSONAL_CLUE if found
+        end
+        0
+      end
+
+      # Whether span holds a form of one of type's terms that is a clue. Neither the word
+      # written nor the term may be the sources' word, and a term whose tail is an
+      # "ignore" phrase is none ("my best friend" with "best friend").
+      def names_a_clue?(type, span)
+        vocabulary = @allowlist.vocabulary
+        span.to_enum(:scan, type.clue).any? do
+          match = Regexp.last_match
+          written = Whitespace.split(match[0])
+          next false if vocabulary.include?(written.last)
+
+          words_before = Whitespace.split(span[0...match.begin(0)])
+          type.forms[written.join(" ")].any? do |term|
+            words = words_before + term.split(" ")
+            !vocabulary.include?(words.last) &&
+              type.ignore.none? { |phrase| words.last(phrase.split(" ").length) == phrase.split(" ") }
+          end
         end
       end
 
