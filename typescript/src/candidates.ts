@@ -2789,27 +2789,22 @@ export interface MaskOptions extends CandidateOptions {
 }
 
 /**
- * Mask every candidate the notability filter does not keep.
+ * The candidates {@link maskCandidates} would mask, right to left.
  *
- * Returns the masked text and how many spans were replaced.
- *
- * The order of the four gates is the policy, and each one is the exception to the
- * one before it: the prompt's own keeps win outright, then the precedence table
- * decides mask-or-keep, then the notability oracle keeps a public figure *unless*
- * a first-person relation is attached to the name, then a document-established
- * surname keeps *unless* the sentence says this one is somebody the writer knows.
+ * Reads `text` and never rewrites it, so a caller can resolve these spans
+ * against other detectors' before rendering once. Arguments are as for
+ * {@link maskCandidates}.
  */
-export function maskCandidates(
+export function candidatesToMask(
   text: string,
   options: MaskOptions = {},
-): { text: string; count: number } {
+): Candidate[] {
   const {
     notable,
     keep = new Set<string>(),
     settlement,
     corroborate = true,
     notabilityTier,
-    minter,
     relationRefusal = true,
     titleRelationRefusal = true,
     literaryCueWindow = DEFAULT_LITERARY_CUE_WINDOW,
@@ -2829,11 +2824,10 @@ export function maskCandidates(
       ? corroboratedSurnames(candidates, notable, keep, notabilityTier)
       : new Set<string>();
 
-  let out = text;
-  let count = 0;
-  // Right to left so earlier offsets stay valid as the text shrinks. The sort is
-  // stable in both languages and ties are NOT reversed, which is what keeps the
-  // minter handing out the same indices as the reference.
+  const masked: Candidate[] = [];
+  // Right to left: the order maskCandidates mints in. The sort is stable in both
+  // languages and ties are NOT reversed, which is what keeps the minter handing
+  // out the same indices as the reference.
   const ordered = [...candidates].sort((a, b) => b.start - a.start);
   const fromSources =
     sources && new DocumentSources(sources, text, namesSomeoneTheWriterKnows);
@@ -2896,12 +2890,48 @@ export function maskCandidates(
         continue;
       }
     }
+    masked.push(candidate);
+  }
+  // Generation can emit a span twice, or one inside another ("TEENAGE GIRL" and
+  // "AGE"). The widest wins, so no fragment of a masked span is left showing and
+  // no placeholder is spliced into another.
+  const kept: Candidate[] = [];
+  const widest = [...masked].sort(
+    (a, b) => a.start - a.end - (b.start - b.end) || a.start - b.start,
+  );
+  for (const candidate of widest) {
+    if (!kept.some((k) => candidate.start < k.end && k.start < candidate.end)) {
+      kept.push(candidate);
+    }
+  }
+  return kept.sort((a, b) => b.start - a.start);
+}
+
+/**
+ * Mask every candidate the notability filter does not keep.
+ *
+ * Returns the masked text and how many spans were replaced.
+ *
+ * The order of the four gates is the policy, and each one is the exception to the
+ * one before it: the prompt's own keeps win outright, then the precedence table
+ * decides mask-or-keep, then the notability oracle keeps a public figure *unless*
+ * a first-person relation is attached to the name, then a document-established
+ * surname keeps *unless* the sentence says this one is somebody the writer knows.
+ */
+export function maskCandidates(
+  text: string,
+  options: MaskOptions = {},
+): { text: string; count: number } {
+  const { minter } = options;
+  const masked = candidatesToMask(text, options);
+  let out = text;
+  // Right to left so earlier offsets stay valid as the text shrinks.
+  for (const candidate of masked) {
     const placeholder =
       minter === undefined
         ? placeholderFor(candidate.kind)
-        : minter.mint(candidate.kind, name);
+        : minter.mint(candidate.kind, candidate.text);
     out = out.slice(0, candidate.start) + placeholder + out.slice(candidate.end);
-    count += 1;
   }
-  return { text: out, count };
+  return { text: out, count: masked.length };
 }

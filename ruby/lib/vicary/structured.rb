@@ -355,54 +355,64 @@ module Vicary
       def mask(text, identity, minter)
         return [text, 0] if text.nil? || text.empty?
 
-        masked = text
-        n = 0
+        # The structured detectors read the writer's text and report spans; an
+        # overlap goes to whichever pass is listed first. Pass order is
+        # precedence, not sequencing: no pattern reads another's placeholder.
+        spans = []
+        claim = lambda do |start, finish, kind|
+          spans << [start, finish, kind] unless spans.any? { |s, e, _| start < e && s < finish }
+        end
 
         # Identity patterns run early: a name is the span most likely to be
-        # partially consumed by a looser pattern (an address line can swallow a
-        # surname), and masking it first makes that impossible.
-        #
-        # Early, not first. Email and URL precede it, because those two are the
-        # patterns whose own match text contains a name — see
-        # STRUCTURED_BEFORE_IDENTITY for why that direction is the safe one.
+        # partially claimed by a looser pattern (an address line can swallow a
+        # surname). Email and URL precede it — see STRUCTURED_BEFORE_IDENTITY.
         patterns = STRUCTURED_BEFORE_IDENTITY + identity_patterns(identity) + STRUCTURED
         patterns.each do |kind, pattern|
-          masked, count = minter.substitute(kind, pattern, masked)
-          n += count
+          scan_spans(text, pattern) { |m| claim.call(m.begin(0), m.end(0), kind) }
         end
 
-        # Cards need the Luhn gate, so they can't go through a plain
-        # substitution.
-        masked = masked.gsub(CARD_CANDIDATE) do |match|
-          digits = match.gsub(/\D/, "")
-          if luhn_ok?(digits)
-            n += 1
-            minter.mint("CREDIT_DEBIT_CARD_NUMBER", match)
-          else
-            match
-          end
+        # Cards need the Luhn gate.
+        scan_spans(text, CARD_CANDIDATE) do |m|
+          claim.call(m.begin(0), m.end(0), "CREDIT_DEBIT_CARD_NUMBER") if luhn_ok?(m[0].gsub(/\D/, ""))
         end
 
-        masked, zip_count = minter.substitute("ZIP_CODE", ZIP, masked)
-        n += zip_count
+        # ZIP and AGE come last: both are bare digits and would otherwise claim
+        # characters belonging to a phone, SSN, card or street address.
+        scan_spans(text, ZIP) { |m| claim.call(m.begin(0), m.end(0), "ZIP_CODE") }
 
-        masked = masked.gsub(AGE) do |match|
-          n += 1
-          # Only the digits are the age; the surrounding "I am … years old" is
-          # the student's prose and has to survive, so this mints against the
-          # digit run rather than the whole match.
-          digits = /\d{1,2}/.match(match)
-          if digits.nil?
-            match
-          else
-            "#{match[0, digits.begin(0)]}#{minter.mint('AGE', digits[0])}#{match[(digits.begin(0) + digits[0].length)..]}"
-          end
+        # Only the digits are the age; "I am ... years old" is the student's prose.
+        scan_spans(text, AGE) do |m|
+          digits = /\d{1,2}/.match(m[0])
+          claim.call(m.begin(0) + digits.begin(0), m.begin(0) + digits.end(0), "AGE") unless digits.nil?
         end
+
+        # Minting in claim order (pass by pass, left to right within a pass)
+        # keeps every index where it was.
+        rendered = spans.to_h { |s, e, kind| [s, minter.mint(kind, text[s...e])] }
+        pieces = []
+        cursor = 0
+        spans.sort.each do |s, e, _|
+          pieces << text[cursor...s] << rendered[s]
+          cursor = e
+        end
+        pieces << text[cursor..].to_s
+        masked = pieces.join
+        n = spans.length
 
         [masked, n]
       end
 
       private
+
+      # Yield each match of `pattern` over `text`, left to right.
+      def scan_spans(text, pattern)
+        pos = 0
+        while (m = pattern.match(text, pos))
+          yield m
+          pos = m.end(0) > m.begin(0) ? m.end(0) : m.end(0) + 1
+          break if pos > text.length
+        end
+      end
 
       def identity_field(identity, name)
         return "" unless identity.respond_to?(name)

@@ -1018,4 +1018,25 @@ class CaseVarianceTest < Minitest::Test
       assert_equal spans, found.map(&:text), text
     end
   end
+
+  # The Python twin is test_widest_wins_whichever_starts_first_and_ties_go_left.
+  def test_widest_wins_whichever_span_starts_first_and_equal_widths_go_left
+    text = "Lopez Maria Garcia hired me at Acme Corp."
+    kept = lambda do |*spans|
+      found = spans.map { |s, e| Vicary::Candidates::Candidate.new(text[s...e], s, e, "ORGANIZATION") }
+      original = Vicary::Candidates.method(:find_candidates)
+      Vicary::Candidates.define_singleton_method(:find_candidates) { |*_args| found }
+      begin
+        Vicary::Candidates.candidates_to_mask(text).map { |c| [c.start, c.end] }
+      ensure
+        Vicary::Candidates.define_singleton_method(:find_candidates, original)
+      end
+    end
+    # A wider span that starts later beats the narrower earlier one.
+    assert_equal [[2, 10]], kept.call([0, 4], [2, 10])
+    # A partial overlap keeps only the wider; a disjoint span survives beside it.
+    assert_equal [[12, 14], [0, 6]], kept.call([0, 6], [4, 8], [12, 14])
+    # Equal widths: the leftmost wins.
+    assert_equal [[1, 5]], kept.call([3, 7], [1, 5])
+  end
 end

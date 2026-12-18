@@ -68,6 +68,8 @@ import {
   suppressedAsAnUnevidencedCapital,
   trim,
   withoutClitic,
+  candidatesToMask,
+  type Candidate,
   type CapitalisationHabit,
   type Span,
   findTitledLowercaseCandidates,
@@ -1190,4 +1192,21 @@ test("a title makes the lowercase word after it a name", () => {
     const found = findTitledLowercaseCandidates(text, () => false);
     assert.deepEqual(found.map((c) => c.text), spans, text);
   }
+});
+
+test("widest wins whichever span starts first, and equal widths go left", () => {
+  // The Python twin is test_widest_wins_whichever_starts_first_and_ties_go_left.
+  const text = "Lopez Maria Garcia hired me at Acme Corp.";
+  const kept = (...spans: [number, number][]): [number, number][] => {
+    const found = spans.map(([start, end]): Candidate => (
+      { text: text.slice(start, end), start, end, kind: "ORGANIZATION" }
+    ));
+    return candidatesToMask(text, { generate: () => found }).map((c) => [c.start, c.end]);
+  };
+  // A wider span that starts later beats the narrower earlier one.
+  assert.deepEqual(kept([0, 4], [2, 10]), [[2, 10]]);
+  // A partial overlap keeps only the wider; a disjoint span survives beside it.
+  assert.deepEqual(kept([0, 6], [4, 8], [12, 14]), [[12, 14], [0, 6]]);
+  // Equal widths: the leftmost wins.
+  assert.deepEqual(kept([3, 7], [1, 5]), [[1, 5]]);
 });

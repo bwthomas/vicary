@@ -57,6 +57,15 @@ One capitalised "The" in mid-sentence ("In The United States") marks a writer wh
 - Probe: the sentence placed in 300 ASAP 2.0 essays leaked Akron in 51 before and in none after. 0.3.2 has the leak.
 - Cost: 0.11 more masked spans per essay over 1,000 ASAP 2.0 essays (5.76 to 5.87), about half of them "Earth", which essays without a stray capital already masked.
 
+### A name that overlaps another no longer corrupts the mask
+
+Two name candidates could cover the same characters, either the same span twice ("SNAKE") or one inside another ("TEENAGE GIRL" and "AGE"). Both were masked one after the other, and the second wrote over the first's placeholder. That left text like `{NAME_7}_7}` or `{LOCATION_1}AME_3}`, and a restore map that no longer round-trips. It happened in 5 of 12,976 ASAP essays, all written in capitals. Now the widest candidate wins, and those 5 essays mask cleanly.
+
+- Structured detectors (email, URL, identity, phone, address, card, ZIP, age and the rest) now all read the writer's original text. An overlap goes to the detector listed first, and the text is written once. This is the seam category toggles will filter on. The order of the detectors still decides precedence, as before.
+- Names still read the text with those spans replaced, so a URL or email is never counted as prose: "www.Google.com" does not make a later "Google" a name.
+- Output is unchanged on the other 12,971 ASAP essays, all 63 fixture frames and all 14 earlier redaction probes, placeholder numbers included. Three new probes pin the overlap, the URL rule and the numbering order across detectors in every port.
+- An inbound-only call no longer works out the names an essay carries to the feedback, since only an outbound pass reads them. On 700 ASAP essays, inbound-only went from 2.63 s to 1.77 s, median of 3 interleaved runs.
+
 ## 0.3.2 — 2026-12-15
 
 ### Figures, works and places of literature and myth are no longer read as names

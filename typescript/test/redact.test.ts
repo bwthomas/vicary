@@ -27,6 +27,8 @@ import {
 } from "../src/redact.js";
 import { SourceAllowlist } from "../src/sources.js";
 
+const NO_IDENTITY = { firstName: "", lastName: "", schoolName: "" };
+
 const IDENTITY = {
   firstName: "Marguerite",
   lastName: "Delacroix-Whitfield",
@@ -340,4 +342,45 @@ test("the caller sets how near a genre word must be", () => {
   const near = "The god Thor carried a hammer.";
   assert.ok(redact(near, IDENTITY).includes("Thor"));
   assert.ok(!redact(near, IDENTITY, { literaryCueWindow: 0 }).includes("Thor"));
+});
+
+// ---------------------------------------------------------------------------
+// D4 (0.4.0): collect structured spans, then names on the rendered text
+// ---------------------------------------------------------------------------
+
+test("a candidate inside another is masked whole, not spliced twice", () => {
+  // Generation emits "TEENAGE GIRL" and "AGE" inside it. Sequential splicing
+  // wrote the second over the first's placeholder.
+  const text =
+    "SOME BOOKS TALK ABOUT THE REAL DEAL. LIKE HOW TEENAGE GIRL BEING A " +
+    "MOTHER AT A YOUNG AGE IS HARD.";
+  const report = redactWithReport(text, NO_IDENTITY);
+  assert.ok(!report.text.includes("TEEN"), report.text);
+  assert.ok(!/\}[A-Z_0-9]*\}|\w\{|\}\w/.test(report.text), report.text);
+  assert.equal(restore(report.text, report.restoreMap), text);
+});
+
+test("a URL is not evidence for a name in the prose", () => {
+  // Read raw, the capitalised "Google" inside the URL corroborates the
+  // sentence-initial one; names read the text with the URL already replaced.
+  const text =
+    "Do you ever have a question? www.Google.com has the answer! It finds " +
+    "videos, pictures, translators, etc. Google is not the only search engine.";
+  const out = redactWithReport(text, NO_IDENTITY).text;
+  assert.ok(out.includes("{URL_1}"), out);
+  assert.ok(out.includes("etc. Google is"), out);
+});
+
+test("overlapping structured spans go to the earlier pass", () => {
+  // The email's local part is also a name; EMAIL is listed first and wins.
+  const report = redactWithReport("Write to maya.lopez@example.com or Maya Lopez.", {
+    schoolName: "",
+    firstName: "Maya",
+    lastName: "Lopez",
+  });
+  assert.equal(report.text, "Write to {EMAIL_1} or {NAME_1}.");
+  assert.deepEqual([...report.restoreMap.entries()], [
+    ["{EMAIL_1}", "maya.lopez@example.com"],
+    ["{NAME_1}", "Maya Lopez"],
+  ]);
 });

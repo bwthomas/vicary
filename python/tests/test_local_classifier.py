@@ -17,6 +17,7 @@ invariants live in ``test_fixture.py``.
 from __future__ import annotations
 
 import re
+from typing import Any
 
 import pytest
 
@@ -344,3 +345,64 @@ def test_empty_text_is_handled() -> None:
     result = LocalNameClassifier().mask("")
     assert result.text == ""
     assert not result.intervened
+
+
+# --- D4 (0.4.0): collect structured spans, then names on the rendered text ---
+
+
+def _default_classifier() -> LocalNameClassifier:
+    from vicary.redaction import Redactor, _gazetteer_oracles, name_detection
+
+    redactor = Redactor(local=True, **_gazetteer_oracles(name_detection(None)))
+    assert redactor._classifier is not None
+    return redactor._classifier
+
+
+def test_a_candidate_inside_another_is_masked_whole_not_spliced_twice() -> None:
+    # Generation emits "TEENAGE GIRL" and "AGE" inside it. Sequential splicing
+    # wrote the second over the first's placeholder.
+    text = ("SOME BOOKS TALK ABOUT THE REAL DEAL. LIKE HOW TEENAGE GIRL BEING A "
+            "MOTHER AT A YOUNG AGE IS HARD.")
+    result = _default_classifier().mask(text)
+    assert "TEEN" not in result.text
+    assert not re.search(r"\}[A-Z_0-9]*\}|\w\{|\}\w", result.text), result.text
+    assert result.restore(result.text) == text
+
+
+def test_a_url_is_not_evidence_for_a_name_in_the_prose() -> None:
+    # Read raw, the capitalised "Google" inside the URL corroborates the
+    # sentence-initial one; names read the text with the URL already replaced.
+    text = ("Do you ever have a question? www.Google.com has the answer! It finds "
+            "videos, pictures, translators, etc. Google is not the only search engine.")
+    out = _default_classifier().mask(text).text
+    assert "{URL_1}" in out
+    assert "etc. Google is" in out
+
+
+def test_overlapping_structured_spans_go_to_the_earlier_pass() -> None:
+    # The email's local part is also a name; EMAIL is listed first and wins.
+    clf = LocalNameClassifier(StudentIdentity(first_name="Maya", last_name="Lopez"))
+    result = clf.mask("Write to maya.lopez@example.com or Maya Lopez.")
+    assert result.text == "Write to {EMAIL_1} or {NAME_1}."
+    assert result.restore_map == {"{EMAIL_1}": "maya.lopez@example.com",
+                                  "{NAME_1}": "Maya Lopez"}
+
+
+def _span(start: int, end: int) -> Any:
+    from vicary.name_candidates import Candidate
+
+    return Candidate(text="x" * (end - start), start=start, end=end, kind="NAME")
+
+
+def test_widest_wins_whichever_starts_first_and_ties_go_left() -> None:
+    from vicary.name_candidates import _widest_first
+
+    def spans(kept: list[Any]) -> list[tuple[int, int]]:
+        return [(c.start, c.end) for c in kept]
+
+    # A wider span that starts later beats the narrower earlier one.
+    assert spans(_widest_first([_span(0, 4), _span(2, 10)])) == [(2, 10)]
+    # A partial overlap keeps only the wider; a disjoint span survives beside it.
+    assert spans(_widest_first([_span(0, 6), _span(4, 8), _span(12, 14)])) == [(12, 14), (0, 6)]
+    # Equal widths: the leftmost wins.
+    assert spans(_widest_first([_span(3, 7), _span(1, 5)])) == [(1, 5)]

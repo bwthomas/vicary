@@ -331,4 +331,38 @@ class RedactTest < Minitest::Test
     assert_includes Vicary.redact(near, IDENTITY), "Thor"
     refute_includes Vicary.redact(near, IDENTITY, literary_cue_window: 0), "Thor"
   end
+
+  # --- D4 (0.4.0): collect structured spans, then names on the rendered text ---
+
+  def test_a_candidate_inside_another_is_masked_whole_not_spliced_twice
+    # Generation emits "TEENAGE GIRL" and "AGE" inside it. Sequential splicing
+    # wrote the second over the first's placeholder.
+    text = "SOME BOOKS TALK ABOUT THE REAL DEAL. LIKE HOW TEENAGE GIRL BEING A " \
+           "MOTHER AT A YOUNG AGE IS HARD."
+    masked, _n, restore_map = Vicary.redact_with_report(text, Person.new)
+    refute_includes masked, "TEEN"
+    refute_match(/\}[A-Z_0-9]*\}|\w\{|\}\w/, masked)
+    assert_equal text, Vicary.restore(masked, restore_map)
+  end
+
+  def test_a_url_is_not_evidence_for_a_name_in_the_prose
+    # Read raw, the capitalised "Google" inside the URL corroborates the
+    # sentence-initial one; names read the text with the URL already replaced.
+    text = "Do you ever have a question? www.Google.com has the answer! It finds " \
+           "videos, pictures, translators, etc. Google is not the only search engine."
+    masked, _n, _map = Vicary.redact_with_report(text, Person.new)
+    assert_includes masked, "{URL_1}"
+    assert_includes masked, "etc. Google is"
+  end
+
+  def test_overlapping_structured_spans_go_to_the_earlier_pass
+    # The email's local part is also a name; EMAIL is listed first and wins.
+    identity = Person.new(first_name: "Maya", last_name: "Lopez")
+    masked, _n, restore_map = Vicary.redact_with_report(
+      "Write to maya.lopez@example.com or Maya Lopez.", identity, names: "none"
+    )
+    assert_equal "Write to {EMAIL_1} or {NAME_1}.", masked
+    assert_equal({ "{EMAIL_1}" => "maya.lopez@example.com", "{NAME_1}" => "Maya Lopez" },
+                 restore_map.to_h)
+  end
 end

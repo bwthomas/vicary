@@ -838,12 +838,17 @@ output bytes even where it changes no verdict:
    `{NAME_2}.{NAME_1}{USERNAME_1}.k12.oh.us`. Then the student's own name, school
    and acronym. Then every remaining syntactic entity: SSN, IP, phone, street
    address, date of birth, `@handle`, payment card behind a Luhn gate, ZIP and age.
+   Every one of these reads the writer's original text, and where two claim the
+   same characters the one listed first wins. The text is written once, after all
+   of them have run.
 2. **Candidate generation.** The third-party names nothing hands over — the
    classmate, the teacher, the relative, the neighbour. High recall by
    construction, filtered by the offline notability oracle so the public figures a
    student writes *about* survive. It runs last, because a broad capitalised-word
    match run early would swallow the first token of an address, and a name
-   half-eaten by another pattern leaks the remainder.
+   half-eaten by another pattern leaks the remainder. It reads the text with the
+   first pass's spans already replaced, so a URL or email never counts as prose
+   evidence for a name. Where two candidates overlap, the widest is masked.
 
 **One minter for the whole document.** Placeholder indices follow mint order
 across both passes, so `{NAME_1}` means one person from the first line to the

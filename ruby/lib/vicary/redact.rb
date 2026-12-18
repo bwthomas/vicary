@@ -177,16 +177,17 @@ module Vicary
 
       masked, n = Structured.mask(text, identity, minter)
 
-      # Candidate generation runs LAST, so every exact pattern has already
-      # claimed its span.
+      # Names read the text with structured spans already replaced: a URL or
+      # email is not prose, and "www.Google.com" must not corroborate "Google"
+      # as a name. Running last also means a broad capitalised-word match can
+      # never claim part of an address or an email's local part.
       oracles = gazetteer_oracles(name_detection(names))
       if oracles.delete(:candidates)
-        masked, count = Candidates.mask_candidates(
+        names_to_mask = Candidates.candidates_to_mask(
           masked,
           oracles.merge(
             keep: keep,
             corroborate: corroborate,
-            minter: minter,
             headings_are_orthographic: headings_are_orthographic,
             relation_refusal: relation_refusal,
             title_relation_refusal: title_relation_refusal,
@@ -194,7 +195,12 @@ module Vicary
             sources: sources,
           ),
         )
-        n += count
+        # Right to left, non-overlapping: the order names are numbered in, and
+        # earlier offsets stay valid as the text changes length.
+        names_to_mask.each do |c|
+          masked = masked[0, c.start] + minter.mint(c.kind, c.text) + masked[c.end..].to_s
+        end
+        n += names_to_mask.length
       end
 
       if rendering == RENDER_ADLIB

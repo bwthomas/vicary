@@ -31,7 +31,7 @@
 
 import {
   DEFAULT_LITERARY_CUE_WINDOW,
-  maskCandidates,
+  candidatesToMask,
   type GivenNameOracle,
   type NotabilityOracle,
   type NotabilityTierOracle,
@@ -353,23 +353,28 @@ function redactPlaceholders(
   let masked = structured.text;
   let n = structured.nMasked;
 
-  // Candidate generation runs LAST, so every exact pattern has already claimed
-  // its span.
+  // Names read the text with structured spans already replaced: a URL or email
+  // is not prose, and "www.Google.com" must not corroborate "Google" as a name.
+  // Running last also means a broad capitalised-word match can never claim part
+  // of an address or an email's local part.
   const { candidates, ...oracles } = gazetteerOracles(nameDetection(names));
   if (candidates) {
-    const found = maskCandidates(masked, {
+    const found = candidatesToMask(masked, {
       ...oracles,
       keep,
       corroborate,
-      minter,
       headingsAreOrthographic,
       relationRefusal,
       titleRelationRefusal,
       literaryCueWindow,
       sources,
     });
-    masked = found.text;
-    n += found.count;
+    // Right to left, non-overlapping: the order names are numbered in, and
+    // earlier offsets stay valid as the text changes length.
+    for (const c of found) {
+      masked = masked.slice(0, c.start) + minter.mint(c.kind, c.text) + masked.slice(c.end);
+    }
+    n += found.length;
   }
 
   return { text: masked, nMasked: n, restoreMap: minter.assigned };

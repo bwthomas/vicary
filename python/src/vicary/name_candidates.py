@@ -2672,6 +2672,130 @@ def corroborated_surnames(
     return frozenset(out)
 
 
+def candidates_to_mask(
+    text: str,
+    *,
+    notable: NotabilityOracle | None = None,
+    keep: frozenset[str] = frozenset(),
+    given_name: GivenNameOracle | None = None,
+    given_name_corroboration: GivenNameOracle | None = None,
+    title: TitleOracle | None = None,
+    title_prefix: TitleOracle | None = None,
+    settlement: SettlementOracle | None = None,
+    corroborate: bool = True,
+    notability_tier: NotabilityTierOracle | None = None,
+    relation_refusal: bool = True,
+    title_relation_refusal: bool = True,
+    literary_cue_window: int | None = DEFAULT_LITERARY_CUE_WINDOW,
+    sources: SourceAllowlist | None = None,
+    headings_are_orthographic: bool = True,
+    mid_sentence_corroboration: bool = True,
+) -> list[Candidate]:
+    """The candidates :func:`mask_candidates` would mask, right to left.
+
+    Reads ``text`` and never rewrites it, so a caller can resolve these spans
+    against other detectors' before rendering once. Arguments are as for
+    :func:`mask_candidates`.
+    """
+    check_literary_cue_window(literary_cue_window)
+    lowered_keep = {k.lower() for k in keep}
+    candidates = find_candidates(
+        text, given_name=given_name,
+        given_name_corroboration=given_name_corroboration,
+        title=title, title_prefix=title_prefix,
+        settlement=settlement,
+        headings_are_orthographic=headings_are_orthographic,
+        title_relation_refusal=title_relation_refusal,
+        mid_sentence_corroboration=mid_sentence_corroboration,
+    )
+    established: frozenset[str] = frozenset()
+    if corroborate and notable is not None:
+        established = corroborated_surnames(
+            candidates, notable, keep, tier=notability_tier
+        )
+    # Built on the writer's text, before any of it is masked.
+    literary = (
+        LiteraryEvidence(text, notability_tier, literary_cue_window)
+        if notability_tier is not None else None
+    )
+    from_sources = DocumentSources(sources, text) if sources is not None else None
+    masked: list[Candidate] = []
+    # Right to left: the order mask_candidates mints in.
+    for candidate in sorted(candidates, key=lambda c: c.start, reverse=True):
+        name = candidate.text
+        # The possessive folds into the keep, for the same reason it folds into
+        # corroboration: literary analysis writes "Wright's" far more often than
+        # "Wright", and a keep list that only matched the citation form would miss
+        # the shape students actually use. On the Stage-5 corpus "Narciso's" was a
+        # *separate* over-fire span from "Narciso", surviving the keep that had
+        # already rescued its bare neighbour two sentences earlier.
+        if (name.lower() in lowered_keep
+                or " ".join(_surname_tokens(name)) in lowered_keep):
+            continue
+        if from_sources is not None and from_sources.keeps(name):
+            continue
+        # The table decides keep-or-mask, and it is the only thing that does.
+        # Before 2026-08-11 this line was a bare `is_public_landmark(name)`, which
+        # kept a span on a word ending alone and so kept 383 real settlements —
+        # a student's hometown leaked whenever it was named after a park, lake,
+        # valley or falls. The settlement tier now outranks the suffix; see
+        # :data:`_PRECEDENCE` for why that row sits where it does.
+        if not _resolve(classify_tags(name.split(), settlement)).mask:
+            continue
+        if notable is not None and notable(name):
+            # A bare literary token keeps only where the document vouches for it.
+            uncued_literary = (
+                literary is not None
+                and notability_tier is not None
+                and " " not in name
+                and notability_tier(name) == "literary"
+                and not literary.vouches_for(name)
+            )
+            # ...unless a work title is standing in for a person the writer
+            # knows. "Alice Adams" is a 1921 novel and also 589 real people's
+            # names in this tier alone; no threshold separates them from the
+            # curriculum (Atticus Finch sits BELOW the hole in sitelinks), so the
+            # separation has to come from the sentence.
+            if not uncued_literary and not (
+                title_relation_refusal
+                and notability_tier is not None
+                and notability_tier(name) in OVERRIDABLE_TIERS
+                and names_someone_the_writer_knows(
+                    text, candidate.start, candidate.end
+                )
+            ):
+                continue
+        # Only the bare form corroborates. "Coach Wright" and "Priya Wright" stay
+        # masked even where "Wright" is established — the whole-candidate rule
+        # that keeps "Priya Lincoln" out of the short tier applies here too.
+        if established and _bare_surname_key(name) in established:
+            # ...unless the local context says this one is someone in the
+            # writer's life who happens to share the surname. Corroboration is a
+            # document-level inference and this is the sentence-level exception to
+            # it; without it a neighbour named Robinson is protected by Jackie
+            # Robinson's fame.
+            if not (relation_refusal and names_someone_in_the_writers_life(
+                text, candidate.start, candidate.end
+            )):
+                continue
+        masked.append(candidate)
+    return _widest_first(masked)
+
+
+def _widest_first(masked: list[Candidate]) -> list[Candidate]:
+    """Overlapping spans resolved widest first, then leftmost; returned right to left.
+
+    Generation can emit a span twice, or one inside another ("TEENAGE GIRL" and
+    "AGE"). The widest wins, so no fragment of a masked span is left showing and no
+    placeholder is spliced into another.
+    """
+    kept: list[Candidate] = []
+    for candidate in sorted(masked, key=lambda c: (c.start - c.end, c.start)):
+        if not any(candidate.start < k.end and k.start < candidate.end for k in kept):
+            kept.append(candidate)
+    return sorted(kept, key=lambda c: c.start, reverse=True)
+
+
 def mask_candidates(
     text: str,
     *,
@@ -2745,91 +2869,29 @@ def mask_candidates(
     Returns:
         ``(masked_text, spans_masked)``.
     """
-    check_literary_cue_window(literary_cue_window)
-    lowered_keep = {k.lower() for k in keep}
-    candidates = find_candidates(
-        text, given_name=given_name,
+    masked = candidates_to_mask(
+        text,
+        notable=notable,
+        keep=keep,
+        given_name=given_name,
         given_name_corroboration=given_name_corroboration,
-        title=title, title_prefix=title_prefix,
+        title=title,
+        title_prefix=title_prefix,
         settlement=settlement,
-        headings_are_orthographic=headings_are_orthographic,
+        corroborate=corroborate,
+        notability_tier=notability_tier,
+        relation_refusal=relation_refusal,
         title_relation_refusal=title_relation_refusal,
+        literary_cue_window=literary_cue_window,
+        sources=sources,
+        headings_are_orthographic=headings_are_orthographic,
         mid_sentence_corroboration=mid_sentence_corroboration,
     )
-    established: frozenset[str] = frozenset()
-    if corroborate and notable is not None:
-        established = corroborated_surnames(
-            candidates, notable, keep, tier=notability_tier
-        )
-    n = 0
-    # Built on the writer's text, before any of it is masked.
-    literary = (
-        LiteraryEvidence(text, notability_tier, literary_cue_window)
-        if notability_tier is not None else None
-    )
-    from_sources = DocumentSources(sources, text) if sources is not None else None
     # Right to left so earlier offsets stay valid as the text shrinks.
-    for candidate in sorted(candidates, key=lambda c: c.start, reverse=True):
-        name = candidate.text
-        # The possessive folds into the keep, for the same reason it folds into
-        # corroboration: literary analysis writes "Wright's" far more often than
-        # "Wright", and a keep list that only matched the citation form would miss
-        # the shape students actually use. On the Stage-5 corpus "Narciso's" was a
-        # *separate* over-fire span from "Narciso", surviving the keep that had
-        # already rescued its bare neighbour two sentences earlier.
-        if (name.lower() in lowered_keep
-                or " ".join(_surname_tokens(name)) in lowered_keep):
-            continue
-        if from_sources is not None and from_sources.keeps(name):
-            continue
-        # The table decides keep-or-mask, and it is the only thing that does.
-        # Before 2026-08-11 this line was a bare `is_public_landmark(name)`, which
-        # kept a span on a word ending alone and so kept 383 real settlements —
-        # a student's hometown leaked whenever it was named after a park, lake,
-        # valley or falls. The settlement tier now outranks the suffix; see
-        # :data:`_PRECEDENCE` for why that row sits where it does.
-        if not _resolve(classify_tags(name.split(), settlement)).mask:
-            continue
-        if notable is not None and notable(name):
-            # A bare literary token keeps only where the document vouches for it.
-            uncued_literary = (
-                literary is not None
-                and notability_tier is not None
-                and " " not in name
-                and notability_tier(name) == "literary"
-                and not literary.vouches_for(name)
-            )
-            # ...unless a work title is standing in for a person the writer
-            # knows. "Alice Adams" is a 1921 novel and also 589 real people's
-            # names in this tier alone; no threshold separates them from the
-            # curriculum (Atticus Finch sits BELOW the hole in sitelinks), so the
-            # separation has to come from the sentence.
-            if not uncued_literary and not (
-                title_relation_refusal
-                and notability_tier is not None
-                and notability_tier(name) in OVERRIDABLE_TIERS
-                and names_someone_the_writer_knows(
-                    text, candidate.start, candidate.end
-                )
-            ):
-                continue
-        # Only the bare form corroborates. "Coach Wright" and "Priya Wright" stay
-        # masked even where "Wright" is established — the whole-candidate rule
-        # that keeps "Priya Lincoln" out of the short tier applies here too.
-        if established and _bare_surname_key(name) in established:
-            # ...unless the local context says this one is someone in the
-            # writer's life who happens to share the surname. Corroboration is a
-            # document-level inference and this is the sentence-level exception to
-            # it; without it a neighbour named Robinson is protected by Jackie
-            # Robinson's fame.
-            if not (relation_refusal and names_someone_in_the_writers_life(
-                text, candidate.start, candidate.end
-            )):
-                continue
+    for candidate in masked:
         placeholder = (
             candidate.placeholder if minter is None
-            else minter.mint(candidate.kind, name)
+            else minter.mint(candidate.kind, candidate.text)
         )
         text = text[: candidate.start] + placeholder + text[candidate.end :]
-        n += 1
-    return text, n
+    return text, len(masked)

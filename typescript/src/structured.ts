@@ -37,7 +37,7 @@
  *   source produces and buys nothing on a pattern that is ASCII by construction.
  */
 
-import { PlaceholderMinter } from "./minter.js";
+import { global, PlaceholderMinter } from "./minter.js";
 
 // ---------------------------------------------------------------------------
 // Structured entities
@@ -454,51 +454,57 @@ export function maskStructured(
 ): StructuredResult {
   if (!text) return { text, nMasked: 0 };
 
-  let masked = text;
-  let n = 0;
+  // The detectors read the writer's text and report spans; an overlap goes to
+  // whichever pass is listed first. Pass order is precedence, not sequencing: no
+  // pattern reads another's placeholder.
+  const spans: Array<[number, number, string]> = [];
+  const claim = (start: number, end: number, kind: string): void => {
+    if (!spans.some(([s, e]) => start < e && s < end)) spans.push([start, end, kind]);
+  };
 
   // Identity patterns run early: a name is the span most likely to be partially
-  // consumed by a looser pattern (an address line can swallow a surname), and
-  // masking it first makes that impossible.
-  //
-  // Early, not first. Email and URL precede it, because those two are the
-  // patterns whose own match text contains a name — see
-  // STRUCTURED_BEFORE_IDENTITY for why that direction is the safe one.
+  // claimed by a looser pattern (an address line can swallow a surname). Email
+  // and URL precede it — see STRUCTURED_BEFORE_IDENTITY.
   for (const [kind, pattern] of [
     ...STRUCTURED_BEFORE_IDENTITY,
     ...identityPatterns(identity),
     ...STRUCTURED,
   ]) {
-    const result = minter.substitute(kind, pattern, masked);
-    masked = result.text;
-    n += result.count;
+    for (const m of text.matchAll(global(pattern))) {
+      claim(m.index, m.index + m[0].length, kind);
+    }
   }
 
-  // Cards need the Luhn gate, so they can't go through a plain substitution.
-  masked = masked.replace(CARD_CANDIDATE, (match) => {
-    const digits = match.replace(/\D/g, "");
-    if (!luhnOk(digits)) return match;
-    n += 1;
-    return minter.mint("CREDIT_DEBIT_CARD_NUMBER", match);
-  });
+  // Cards need the Luhn gate.
+  for (const m of text.matchAll(CARD_CANDIDATE)) {
+    if (luhnOk(m[0].replace(/\D/g, ""))) {
+      claim(m.index, m.index + m[0].length, "CREDIT_DEBIT_CARD_NUMBER");
+    }
+  }
 
-  const zip = minter.substitute("ZIP_CODE", ZIP, masked);
-  masked = zip.text;
-  n += zip.count;
+  // ZIP and AGE come last: both are bare digits and would otherwise claim
+  // characters belonging to a phone, SSN, card or street address.
+  for (const m of text.matchAll(ZIP)) claim(m.index, m.index + m[0].length, "ZIP_CODE");
 
-  masked = masked.replace(AGE, (match) => {
-    n += 1;
-    // Only the digits are the age; the surrounding "I am … years old" is the
-    // student's prose and has to survive, so this mints against the digit run
-    // rather than the whole match.
-    const digits = /\d{1,2}/.exec(match);
-    if (digits === null) return match;
-    return (
-      match.slice(0, digits.index) +
-      minter.mint("AGE", digits[0]) +
-      match.slice(digits.index + digits[0].length)
-    );
-  });
+  // Only the digits are the age; "I am … years old" is the student's prose.
+  for (const m of text.matchAll(AGE)) {
+    const digits = /\d{1,2}/.exec(m[0]);
+    if (digits !== null) {
+      claim(m.index + digits.index, m.index + digits.index + digits[0].length, "AGE");
+    }
+  }
 
-  return { text: masked, nMasked: n };
+  // Minting in claim order (pass by pass, left to right within a pass) keeps
+  // every index where it was; the text is then spliced once, in position order.
+  const rendered = new Map<number, string>();
+  for (const [s, e, kind] of spans) rendered.set(s, minter.mint(kind, text.slice(s, e)));
+  let masked = "";
+  let cursor = 0;
+  for (const [s, e] of [...spans].sort((x, y) => x[0] - y[0] || x[1] - y[1])) {
+    masked += text.slice(cursor, s) + rendered.get(s)!;
+    cursor = e;
+  }
+  masked += text.slice(cursor);
+
+  return { text: masked, nMasked: spans.length };
 }

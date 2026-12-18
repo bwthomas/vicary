@@ -2362,12 +2362,28 @@ module Vicary
       #   local context marks it as someone in the writer's life.
       # * `:sources` — a {Sources::Allowlist} of the names the assignment's sources use.
       def mask_candidates(text, options = {})
+        minter = options[:minter]
+        masked = candidates_to_mask(text, options)
+        out = text
+        # Right to left so earlier offsets stay valid as the text shrinks.
+        masked.each do |candidate|
+          placeholder = minter.nil? ? placeholder_for(candidate.kind) : minter.mint(candidate.kind, candidate.text)
+          out = out[0, candidate.start] + placeholder + out[candidate.end..].to_s
+        end
+        [out, masked.length]
+      end
+
+      # The candidates {.mask_candidates} would mask, right to left.
+      #
+      # Reads `text` and never rewrites it, so a caller can resolve these spans
+      # against other detectors' before rendering once. Options are as for
+      # {.mask_candidates}.
+      def candidates_to_mask(text, options = {})
         notable = options[:notable]
         keep = options[:keep] || Set.new
         settlement = options[:settlement]
         corroborate = options.fetch(:corroborate, true)
         notability_tier = options[:notability_tier]
-        minter = options[:minter]
         relation_refusal = options.fetch(:relation_refusal, true)
         title_relation_refusal = options.fetch(:title_relation_refusal, true)
         literary_cue_window = check_literary_cue_window(
@@ -2385,10 +2401,8 @@ module Vicary
             Set.new
           end
 
-        out = text
-        count = 0
-        # Right to left so earlier offsets stay valid as the text shrinks. The
-        # sort must be STABLE and ties must NOT be reversed, which is what keeps
+        masked = []
+        # The sort must be STABLE and ties must NOT be reversed, which is what keeps
         # the minter handing out the same indices as the reference — Ruby's
         # `sort_by` is not stable, so the original position rides along as the
         # tiebreaker.
@@ -2439,11 +2453,16 @@ module Vicary
             next unless refused
           end
 
-          placeholder = minter.nil? ? placeholder_for(candidate.kind) : minter.mint(candidate.kind, name)
-          out = out[0, candidate.start] + placeholder + out[candidate.end..].to_s
-          count += 1
+          masked << candidate
         end
-        [out, count]
+        # Generation can emit a span twice, or one inside another ("TEENAGE GIRL"
+        # and "AGE"). The widest wins, so no fragment of a masked span is left
+        # showing and no placeholder is spliced into another.
+        kept = []
+        masked.each_with_index.sort_by { |c, i| [c.start - c.end, c.start, i] }.map(&:first).each do |candidate|
+          kept << candidate unless kept.any? { |k| candidate.start < k.end && k.start < candidate.end }
+        end
+        kept.sort_by { |c| -c.start }
       end
     end
   end

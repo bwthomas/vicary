@@ -40,14 +40,15 @@ from dataclasses import dataclass, field
 
 from vicary.name_candidates import (
     DEFAULT_LITERARY_CUE_WINDOW,
+    Candidate,
     GivenNameOracle,
     NotabilityOracle,
     NotabilityTierOracle,
     PlaceholderMinter,
     SettlementOracle,
     TitleOracle,
+    candidates_to_mask,
     check_literary_cue_window,
-    mask_candidates,
 )
 from vicary.sources import SourceAllowlist
 
@@ -513,59 +514,58 @@ class LocalNameClassifier:
         if not text:
             return LocalRedactionResult(text=text, n_masked=0)
 
-        masked = text
-        n = 0
-        # ONE minter for the whole document, shared by every pass below and by
-        # candidate generation. Per-pass minters would restart each counter and
-        # emit {NAME_1} twice for two different people, which is the bug numbering
-        # exists to remove.
-        minter = PlaceholderMinter(number=self.number_placeholders)
+        # The structured detectors read the writer's text and report spans; an
+        # overlap goes to whichever pass is listed first. Pass order is
+        # precedence, not sequencing: no pattern reads another's placeholder.
+        spans: list[tuple[int, int, str]] = []
 
+        def _claim(start: int, end: int, kind: str) -> None:
+            if not any(start < e and s < end for s, e, _ in spans):
+                spans.append((start, end, kind))
+
+        # Identity patterns run early: a name is the span most likely to be
+        # partially claimed by a looser pattern (an address line can swallow a
+        # surname). Email and URL precede it — see _STRUCTURED_BEFORE_IDENTITY.
         for placeholder, pattern in self._patterns:
-            masked, count = minter.substitute(
-                self._kind(placeholder), pattern, masked
-            )
-            n += count
+            for m in pattern.finditer(text):
+                _claim(m.start(), m.end(), self._kind(placeholder))
 
-        # Cards need the Luhn gate, so they can't go through subn directly.
-        def _card(match: re.Match[str]) -> str:
-            nonlocal n
-            digits = re.sub(r"\D", "", match.group(0))
-            if _luhn_ok(digits):
-                n += 1
-                return minter.mint("CREDIT_DEBIT_CARD_NUMBER", match.group(0))
-            return match.group(0)
+        # Cards need the Luhn gate.
+        for m in _CARD_CANDIDATE.finditer(text):
+            if _luhn_ok(re.sub(r"\D", "", m.group(0))):
+                _claim(m.start(), m.end(), "CREDIT_DEBIT_CARD_NUMBER")
 
-        masked = _CARD_CANDIDATE.sub(_card, masked)
-
-        # ZIP and AGE run last: both are bare digits and would otherwise claim
+        # ZIP and AGE come last: both are bare digits and would otherwise claim
         # characters belonging to a phone, SSN, card or street address.
-        masked, count = minter.substitute("ZIP_CODE", _ZIP, masked)
-        n += count
+        for m in _ZIP.finditer(text):
+            _claim(m.start(), m.end(), "ZIP_CODE")
 
-        def _age(match: re.Match[str]) -> str:
-            nonlocal n
-            n += 1
-            # Only the digits are the age; the surrounding "I am … years old" is
-            # the student's prose and has to survive, so this mints against the
-            # digit run rather than the whole match.
-            digits = re.search(r"\d{1,2}", match.group(0))
-            if digits is None:
-                return match.group(0)
-            return (
-                match.group(0)[: digits.start()]
-                + minter.mint("AGE", digits.group(0))
-                + match.group(0)[digits.end():]
-            )
+        # Only the digits are the age; "I am … years old" is the student's prose.
+        for m in _AGE.finditer(text):
+            digits = re.search(r"\d{1,2}", m.group(0))
+            if digits is not None:
+                _claim(m.start() + digits.start(), m.start() + digits.end(), "AGE")
 
-        masked = _AGE.sub(_age, masked)
+        # ONE minter for the whole document, shared with the name pass, so
+        # {NAME_1} never means two people. Minting in claim order (pass by pass,
+        # left to right within a pass) keeps every index where it was.
+        minter = PlaceholderMinter(number=self.number_placeholders)
+        rendered = {s: minter.mint(kind, text[s:e]) for s, e, kind in spans}
+        pieces: list[str] = []
+        cursor = 0
+        for s, e, _ in sorted(spans):
+            pieces += [text[cursor:s], rendered[s]]
+            cursor = e
+        pieces.append(text[cursor:])
+        masked = "".join(pieces)
 
-        # Candidate generation runs LAST, so every exact pattern has already
-        # claimed its span. Running it earlier would let a broad capitalised-word
-        # match swallow the first token of an address or the local part of an
-        # email, and a name half-eaten by another pattern leaks the remainder.
+        # Names read the text with structured spans already replaced: a URL or
+        # email is not prose, and "www.Google.com" must not corroborate
+        # "Google" as a name. Running last also means a broad capitalised-word
+        # match can never claim part of an address or an email's local part.
+        names: list[Candidate] = []
         if self.candidates:
-            masked, extra = mask_candidates(
+            names = candidates_to_mask(
                 masked,
                 notable=self.notable,
                 keep=self.topical | extra_keep,
@@ -576,14 +576,17 @@ class LocalNameClassifier:
                 settlement=self.settlement,
                 corroborate=self.corroborate,
                 notability_tier=self.notability_tier,
-                minter=minter,
                 headings_are_orthographic=self.headings_are_orthographic,
                 relation_refusal=self.relation_refusal,
                 title_relation_refusal=self.title_relation_refusal,
                 literary_cue_window=self.literary_cue_window,
                 sources=self.sources,
             )
-            n += extra
+            # Right to left, non-overlapping: the order names are numbered in,
+            # and earlier offsets stay valid as the text changes length.
+            for c in names:
+                masked = (masked[: c.start] + minter.mint(c.kind, c.text)
+                          + masked[c.end:])
 
-        return LocalRedactionResult(text=masked, n_masked=n,
+        return LocalRedactionResult(text=masked, n_masked=len(spans) + len(names),
                                     restore_map=minter.assigned)

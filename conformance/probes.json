@@ -77,6 +77,21 @@
       "id": "phonetic-register-clothes",
       "why": "Row 261: a phonetic spelling may not seed a lowercase span (\"mai clos\", \"sai ai\"), and the register needs two distinct spellings — one alone, as in a friend called mai, changes nothing.",
       "text": "i dont laik it wen kids en de skool sai ai smel dey sai it en a min vois an ai shood play wid mai toys insted so ai dont get mai clos dirtier kos ai dont get nu wans.\nafter school i went to the park with mai nguyen and her brother."
+    },
+    {
+      "id": "overlapping-candidates",
+      "why": "D4 (0.4.0): generation can emit one candidate inside another (\"TEENAGE GIRL\" and \"AGE\"). Before 0.4.0 both were spliced and the second wrote over the first's placeholder; now the widest wins and the masked span leaves no fragment.",
+      "text": "I THINK BOOKS SHOULD STAY ON THE SHELF. SOME BOOKS TALK ABOUT THE REAL DEAL. LIKE HOW TEENAGE GIRL BEING A MOTHER AT A YOUNG AGE IS HARD. MY FRIEND JAKE SAID SO TOO."
+    },
+    {
+      "id": "structured-span-is-not-prose",
+      "why": "D4 (0.4.0): structured spans are collected on the writer's text, but names read the text with them already replaced. Read raw, the capitalised \"Google\" inside the URL corroborates the sentence-initial \"Google\" and both are masked.",
+      "text": "Do you ever have a question? www.Google.com has the answer! It finds videos, pictures, translators, etc. Google is not the only search engine though."
+    },
+    {
+      "id": "mint-order-across-passes",
+      "why": "D4 (0.4.0): one minter numbers every pass, structured in pass order left to right, then names right to left. Pins that collect-then-render kept every index where sequential masking put it.",
+      "text": "Email maya.lopez@example.com or call 555-867-5309. Marguerite Delacroix-Whitfield and Maya Lopez met Terrence Okonkwo, and Terrence Okonkwo met Maya Lopez. Write to 12 Elm Street, Springfield, IL 62704. Marguerite is 14 years old."
     }
   ],
   "gazetteer_names": [
