@@ -257,6 +257,13 @@ def test_a_path_extends_and_replace_takes_a_path(tmp_path: Path) -> None:
         lists.resolve({"works": tmp_path / "missing.txt"})
 
 
+def test_entries_sort_by_code_point_so_an_astral_letter_follows_a_fullwidth_one() -> None:
+    # The TS port once sorted by UTF-16 code unit; the canonical key must match across ports.
+    assert lists.parse({"stop_words_never_capitalised": ["\U0001D433", "\uFF5A"]}) == (
+        ("stop_words_never_capitalised", "extend", ("\uFF5A", "\U0001D433")),
+    )
+
+
 def test_comment_lines_are_skipped_not_read_as_entries(tmp_path: Path) -> None:
     # Read as an entry, "# Harry Potter" would fold to "harry potter".
     works = tmp_path / "works.txt"

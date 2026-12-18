@@ -289,6 +289,12 @@ class ListsTest < Minitest::Test
     end
   end
 
+  def test_entries_sort_by_code_point_so_an_astral_letter_follows_a_fullwidth_one
+    # The TS port once sorted by UTF-16 code unit; the canonical key must match across ports.
+    assert_equal [["stop_words_never_capitalised", "extend", ["\uFF5A", "\u{1D433}"]]],
+                 L.parse("stop_words_never_capitalised" => ["\u{1D433}", "\uFF5A"])
+  end
+
   def test_a_list_file_saved_with_a_bom_reads_as_without
     Dir.mktmpdir do |dir|
       File.write(File.join(dir, "plain.txt"), "# reading list\nCrimson Zorblax\n")

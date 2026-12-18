@@ -255,6 +255,13 @@ test("an honorific keys capitalised whatever its case or stop", () => {
   }
 });
 
+test("entries sort by code point, so an astral letter follows a fullwidth one as in Python and Ruby", () => {
+  // UTF-16 order puts U+1D433 (surrogate D835) before U+FF5A; the canonical key must match the other ports'.
+  assert.deepEqual(parse({ stop_words_never_capitalised: ["\u{1D433}", "\uFF5A"] }), [
+    ["stop_words_never_capitalised", "extend", ["\uFF5A", "\u{1D433}"]],
+  ]);
+});
+
 test("a bare Set of entries extends like an array", () => {
   assert.deepEqual(parse({ works: new Set(["Crimson Zorblax"]) }), parse({ works: ["Crimson Zorblax"] }));
   // A Map is the operation form's mistake, not an operation: its values are the entries, and must be strings.
