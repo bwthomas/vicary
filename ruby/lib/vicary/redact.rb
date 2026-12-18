@@ -147,6 +147,19 @@ module Vicary
     #
     # `options[:lists]` (a Hash or a resolved `Lists::ListSet`, else `VICARY_LISTS`) extends or
     # replaces the bundled word lists for this call only; see {Vicary::Lists}.
+    #
+    # `options[:candidate_source]` is a host's own detector: called with the text, it returns
+    # Candidates that then face every name filter; see {Candidates.join_candidates}.
+    # - Offsets are Ruby character indices (`String#index`); Python's are code points and
+    #   TypeScript's UTF-16 code units, so a ported source re-derives them in its own language.
+    # - The text is the name pass's reading text: structured spans (emails, phone numbers,
+    #   addresses) are already placeholders by then.
+    # - It is called once per classifier pass, synchronously, with no timeout or size cap;
+    #   bound a slow source yourself.
+    # - A bad span (wrong kind, offsets that do not hold its text) raises ArgumentError and a
+    #   wrong return shape TypeError, each naming the source, failing the whole redaction
+    #   rather than masking the wrong characters. A host that would rather degrade rescues
+    #   it and retries without the source.
     def redact_with_report(text, identity, options = {})
       # Resolved before the empty-text return, so a bad setting refuses on any input.
       list_set = Lists.resolve(options[:lists])
@@ -216,6 +229,7 @@ module Vicary
             literary_cue_window: literary_cue_window,
             sources: sources,
             skip_kinds: skipped,
+            candidate_source: options[:candidate_source],
           ),
         )
         # A kept kind won its overlaps and stays as written; a candidate inside a kept

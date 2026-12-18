@@ -2408,11 +2408,57 @@ module Vicary
         [out, masked.length]
       end
 
+      SOURCE_KINDS = %w[NAME ORGANIZATION LOCATION].freeze
+
+      # How an error names a candidate source: a Method's name, else its class and source location.
+      def source_name(source)
+        return source.name.to_s if source.respond_to?(:name) && source.is_a?(Method)
+        loc = source.respond_to?(:source_location) ? source.source_location : nil
+        loc ? "#{source.class.name}@#{File.basename(loc[0])}:#{loc[1]}" : source.class.name
+      end
+
+      # `found` plus each contributed candidate that overlaps none kept so far, by start.
+      #
+      # Native wins every overlap, and so does a wider contribution (then a leftmost
+      # one), so a source can
+      # only reach text native left alone. A span whose offsets do not hold its text is
+      # a provider bug and raises rather than masking the wrong characters. Every error
+      # names `source`, the callable that returned `contributed`.
+      def join_candidates(text, found, contributed, source = nil)
+        name = source.nil? ? "candidate source" : "candidate source #{source_name(source)}"
+        unless contributed.respond_to?(:each)
+          raise TypeError, "#{name} returned #{contributed.class.name}; expected an Enumerable of Candidate"
+        end
+        valid = []
+        contributed.each do |c|
+          raise TypeError, "#{name} yielded #{c.inspect}; expected a Candidate" unless c.is_a?(Candidate)
+          # A kind no category setting governs would mask as {KIND_n} past every skip.
+          unless SOURCE_KINDS.include?(c.kind)
+            raise ArgumentError, "#{name} span #{c.to_a.inspect} has a kind other than NAME, ORGANIZATION or LOCATION"
+          end
+          unless c.start >= 0 && c.start < c.end && c.end <= text.length && text[c.start...c.end] == c.text
+            raise ArgumentError, "#{name} span #{c.to_a.inspect} does not match the text"
+          end
+          valid << c
+        end
+        # Widest first, then leftmost, so the order a source returns spans in never
+        # decides which of two overlapping contributions survives.
+        joined = found.dup
+        valid.each_with_index.sort_by { |c, i| [c.start - c.end, c.start, c.kind, i] }.each do |c, _|
+          joined << c unless joined.any? { |j| c.start < j.end && j.start < c.end }
+        end
+        return found.dup if joined.length == found.length
+        # Stable, as the reference's sort is: `sort_by` alone is not.
+        joined.each_with_index.sort_by { |c, i| [c.start, i] }.map(&:first)
+      end
+
       # The candidates {.mask_candidates} would mask, right to left.
       #
       # Reads `text` and never rewrites it, so a caller can resolve these spans
       # against other detectors' before rendering once. Options are as for
-      # {.mask_candidates}.
+      # {.mask_candidates}, plus `:candidate_source`: a caller's own detector, called
+      # with the text, whose Candidates join generation's through {.join_candidates}
+      # and then face every filter here. Unset, nothing changes.
       def candidates_to_mask(text, options = {})
         notable = options[:notable]
         keep = options[:keep] || Set.new
@@ -2432,6 +2478,8 @@ module Vicary
         literary = notability_tier && LiteraryEvidence.new(text, notability_tier, literary_cue_window)
         lowered_keep = Set.new(keep.map(&:downcase))
         candidates = find_candidates(text, options)
+        source = options[:candidate_source]
+        candidates = join_candidates(text, candidates, source.call(text), source) if source
         established =
           if corroborate && !notable.nil?
             corroborated_surnames(candidates, notable, keep, notability_tier)

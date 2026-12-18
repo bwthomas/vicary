@@ -1,0 +1,144 @@
+{
+  "cases": [
+    {
+      "case_id": "empty_source",
+      "contribute": [],
+      "masked": "My friend kowalski and {NAME_1} went to the park.",
+      "text": "My friend kowalski and Maria Lopez went to the park."
+    },
+    {
+      "case_id": "native_missed",
+      "contribute": [
+        {
+          "kind": "NAME",
+          "word": "kowalski"
+        }
+      ],
+      "masked": "My friend {NAME_2} and {NAME_1} went to the park.",
+      "text": "My friend kowalski and Maria Lopez went to the park."
+    },
+    {
+      "case_id": "native_wins_overlap",
+      "contribute": [
+        {
+          "kind": "NAME",
+          "word": "Lopez went"
+        }
+      ],
+      "masked": "My friend kowalski and {NAME_1} went to the park.",
+      "text": "My friend kowalski and Maria Lopez went to the park."
+    },
+    {
+      "case_id": "widest_wins_either_order",
+      "contribute": [
+        {
+          "kind": "NAME",
+          "word": "kowalski"
+        },
+        {
+          "kind": "NAME",
+          "word": "jan kowalski"
+        }
+      ],
+      "masked": "My friend {NAME_1} came over.",
+      "text": "My friend jan kowalski came over."
+    },
+    {
+      "case_id": "location",
+      "contribute": [
+        {
+          "kind": "LOCATION",
+          "word": "springfield"
+        }
+      ],
+      "masked": "We drove to {LOCATION_1} on Sunday.",
+      "text": "We drove to springfield on Sunday."
+    },
+    {
+      "case_id": "organization",
+      "contribute": [
+        {
+          "kind": "ORGANIZATION",
+          "word": "sunnyvale robotics"
+        }
+      ],
+      "masked": "I volunteer at {ORGANIZATION_1} every week.",
+      "text": "I volunteer at sunnyvale robotics every week."
+    },
+    {
+      "case_id": "every_kind",
+      "contribute": [
+        {
+          "kind": "NAME",
+          "word": "kowalski"
+        },
+        {
+          "kind": "LOCATION",
+          "word": "springfield"
+        },
+        {
+          "kind": "ORGANIZATION",
+          "word": "sunnyvale robotics"
+        }
+      ],
+      "masked": "{NAME_1} drove to {LOCATION_1} for {ORGANIZATION_1}.",
+      "text": "kowalski drove to springfield for sunnyvale robotics."
+    },
+    {
+      "case_id": "repeated_name_one_placeholder",
+      "contribute": [
+        {
+          "kind": "NAME",
+          "word": "kowalski"
+        }
+      ],
+      "masked": "{NAME_1} said hi. Later {NAME_1} left.",
+      "text": "kowalski said hi. Later kowalski left."
+    },
+    {
+      "case_id": "astral_before_name",
+      "contribute": [
+        {
+          "kind": "NAME",
+          "word": "kowalski"
+        }
+      ],
+      "masked": "🎉🎉 My friend {NAME_1} came over.",
+      "text": "🎉🎉 My friend kowalski came over."
+    },
+    {
+      "case_id": "notable_lowercase",
+      "contribute": [
+        {
+          "kind": "NAME",
+          "word": "lincoln"
+        }
+      ],
+      "masked": "We studied lincoln and his speeches in class.",
+      "text": "We studied lincoln and his speeches in class."
+    },
+    {
+      "case_id": "writer_named_by_source",
+      "contribute": [
+        {
+          "kind": "NAME",
+          "word": "Marguerite"
+        },
+        {
+          "kind": "NAME",
+          "word": "kowalski"
+        }
+      ],
+      "masked": "{NAME_1} wrote this with {NAME_2}.",
+      "text": "Marguerite wrote this with kowalski."
+    }
+  ],
+  "conventions": "Build the source from `contribute`: every occurrence of each `word`, case-sensitive, found with the port's own string index, as `kind`, in the listed order. Redact `text` with the identity through the port's default redact entry point; the output must equal `masked` byte for byte.",
+  "document_version": 1,
+  "identity": {
+    "first_name": "Marguerite",
+    "last_name": "Delacroix-Whitfield",
+    "school_name": "Westfield High School"
+  },
+  "reference_arm": "local-gazetteer-lowercase"
+}

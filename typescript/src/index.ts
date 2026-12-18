@@ -112,6 +112,7 @@ export type {
   RedactOptions,
   RedactionResult,
 } from "./redact.js";
+export type { Candidate, CandidateKind, CandidateSource } from "./candidates.js";
 
 export {
   PLACEHOLDER,

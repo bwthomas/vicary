@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+### Candidate sources: a host's own detector feeds guard-native's filters
+
+A host can now hand guard-native its own detector (an ONNX model, an LLM, a customer's list) as a candidate source. Its spans join the native candidates and then face every keep, source, notability and relation filter, so the detector adds recall without bypassing them. Native wins every overlap. Candidates carry a kind, so a source can contribute places and organisations as well as names.
+
+- **New option**, `candidate_source` (Python `Redactor` and `build_redactor_if_enabled`, Ruby `redact`), `candidateSource` (TypeScript `redact`). Unset, output is byte-identical to before. No port gains a dependency: the source is the host's callable.
+- A span whose offsets do not hold its text is refused, rather than masking the wrong characters, and so is a kind other than NAME, ORGANIZATION or LOCATION, which no category setting would govern.
+- The source is called with the name pass's reading text, where emails, phone numbers and addresses are already placeholders, once per classifier pass, synchronously and with no timeout. Offsets are each port's own string index: code points in Python, characters in Ruby, UTF-16 code units in TypeScript.
+- Overlapping contributions resolve widest first, then leftmost, so the order a source returns its spans in does not change the output. A source that adds nothing leaves native's candidates exactly as they were.
+- The recall harness refuses a candidate source on an arm that would ignore it, and passes it through on the `path-*` arms.
+- Every refusal names the source. A result that is not an iterable of candidates raises a TypeError rather than failing deep inside the join.
+- In Python a source needs `guard-native` mode. With redaction off it is ignored, as adlib is, so a host can wire it unconditionally. A `Redactor` that is not local refuses one.
+
 ## 0.4.0 — 2026-12-17
 
 ### Word lists: extend or replace any bundled list, per redactor

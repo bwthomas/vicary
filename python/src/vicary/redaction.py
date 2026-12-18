@@ -87,6 +87,7 @@ from vicary.adlib import invent
 from vicary.local_classifier import LocalNameClassifier, StudentIdentity
 from vicary.name_candidates import (
     DEFAULT_LITERARY_CUE_WINDOW,
+    CandidateSource,
     GivenNameOracle,
     NotabilityOracle,
     NotabilityTierOracle,
@@ -748,6 +749,7 @@ class Redactor:
         source_rule: str = DEFAULT_SOURCE_RULE,
         source_associations: Iterable[str] = DEFAULT_SOURCE_ASSOCIATIONS,
         source_association_settings: Mapping[str, Mapping[str, object]] | None = None,
+        candidate_source: CandidateSource | None = None,
         outbound_oracles: dict | None = None,
         carry_notable_keeps: bool = True,
         categories: Mapping[str, str] | str | None = None,
@@ -790,6 +792,11 @@ class Redactor:
                 "word lists apply to guard-native redaction only; guard-bedrock "
                 "detects on AWS's side"
             )
+        if not local and candidate_source is not None:
+            raise ValueError(
+                "a candidate source applies to guard-native redaction only; "
+                "guard-bedrock detects on AWS's side"
+            )
         self.render = render
         self.adlib_seed = adlib_seed
         self.simulate = simulate
@@ -828,6 +835,7 @@ class Redactor:
                 literary_cue_window=literary_cue_window,
                 sources=self.source_allowlist,
                 detector_modes=self.detector_modes,
+                candidate_source=candidate_source,
             )
             if local
             else None
@@ -855,6 +863,7 @@ class Redactor:
                 literary_cue_window=literary_cue_window,
                 sources=self.source_allowlist,
                 detector_modes=self.detector_modes,
+                candidate_source=candidate_source,
                 **{k: v for k, v in outbound_oracles.items()
                    if k != "local_candidates"},
             )
@@ -1351,6 +1360,7 @@ def build_redactor_if_enabled(
     source_association_settings: Mapping[str, Mapping[str, object]] | None = None,
     categories: Mapping[str, str] | str | None = None,
     lists: Mapping[str, Any] | None = None,
+    candidate_source: CandidateSource | None = None,
 ) -> Redactor | None:
     """Return a :class:`Redactor` for the resolved mode, or ``None`` (off).
 
@@ -1398,10 +1408,18 @@ def build_redactor_if_enabled(
     ``lists`` (``VICARY_LISTS``, a path to a JSON file) extends or replaces any of
     the ten bundled word lists for this Redactor — see :mod:`vicary.lists`. Like
     ``categories``, it needs ``guard-native`` mode.
+
+    ``candidate_source`` lets a host's own detector contribute name, place or
+    organisation spans that then face guard-native's filters — see
+    :data:`vicary.name_candidates.CandidateSource`, which states its offset unit, the
+    text it sees, its per-pass cost and how a bad span fails. It needs ``guard-native`` mode;
+    with redaction off it is ignored, like adlib, so a host can wire it always.
     """
     mode = redaction_mode(kwarg_value)
     rendering = render_mode(render)
     seed = resolve_adlib_seed(adlib_seed)
+    if candidate_source is not None and mode not in (MODE_GUARD_NATIVE, MODE_OFF):
+        raise ValueError(f"a candidate source needs guard-native mode, not {mode!r}")
     if rendering == RENDER_ADLIB and mode not in (MODE_GUARD_NATIVE, MODE_OFF):
         raise ValueError(
             f"adlib rendering needs guard-native mode (formerly local), not {mode!r}")
@@ -1422,7 +1440,7 @@ def build_redactor_if_enabled(
             literary_cue_window=literary_cue_window,
             sources=sources, source_rule=source_rule, source_associations=source_associations,
             source_association_settings=source_association_settings,
-            categories=categories, lists=lists,
+            categories=categories, lists=lists, candidate_source=candidate_source,
         )
     if mode == MODE_STUB:
         return Redactor(client=client, simulate=True, categories=categories, lists=lists)

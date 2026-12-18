@@ -479,3 +479,17 @@ def test_every_placeholder_case_answers_its_written_intent() -> None:
         if bool(case["matches"]) is not case["leaks"]
     ]
     assert not wrong, f"cases whose answer contradicts their intent: {wrong}"
+
+
+def test_the_committed_candidate_source_file_is_a_current_export(
+    conformance_directory: Path,
+) -> None:
+    on_disk = (conformance_directory / conformance.CANDIDATE_SOURCE_FILENAME).read_text(
+        "utf-8"
+    )
+    fresh = conformance.dumps(conformance.build_candidate_source_document())
+    assert on_disk == fresh, (
+        "conformance/candidate_source.json is stale — the reference arm's output "
+        "with a candidate source changed. Regenerate with `just sync-conformance` "
+        "and READ THE DIFF before the ports inherit it."
+    )

@@ -85,7 +85,7 @@ import bisect
 import enum
 import re
 import string
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import NamedTuple
 
@@ -159,6 +159,28 @@ GivenNameOracle = Callable[[str], bool]
 #: back as "To {NAME} a {NAME}", so the title has to be matched against the raw
 #: text before generation runs, not against a candidate afterwards.
 TitleOracle = Callable[[str], bool]
+
+#: A caller's own detector (an ONNX model, an LLM, a customer's list): returns
+#: candidates over the text it is given, each carrying its kind. They join native's
+#: candidates and then face every keep, source, notability and relation filter, so
+#: a provider adds recall without bypassing them. Unset, nothing changes.
+#:
+#: * **Offsets are Python ``str`` indices (code points).** Ruby's port uses character
+#:   indices and TypeScript's UTF-16 code units, so a host porting a source re-derives
+#:   offsets with that language's own ``index``; an astral character (an emoji) before
+#:   a name shifts TypeScript's offsets by one per character.
+#: * **The text is the name pass's reading text,** not the writer's raw text: structured
+#:   spans (emails, phone numbers, addresses) are already placeholders by then.
+#: * **It is called once per classifier pass,** synchronously, with no timeout and no
+#:   size cap: once inbound, and once per outbound text when outbound has its own
+#:   classifier. A slow source slows every redaction by that much; bound it yourself.
+#: * **A bad span fails the whole redaction** (``ValueError``, naming the source):
+#:   wrong kind, offsets outside the text, or offsets that do not hold ``text``. So
+#:   does returning something other than an iterable of :class:`Candidate`
+#:   (``TypeError``). Masking the wrong characters would be worse than refusing; a
+#:   host that would rather degrade catches it around ``redact_inbound`` and retries
+#:   without the source.
+CandidateSource = Callable[[str], "Iterable[Candidate]"]
 
 #: How many tokens a title match may span. The tier's longest entry is 36 tokens,
 #: but scanning that far costs 36 lookups per token position for titles nobody
@@ -2705,6 +2727,56 @@ def corroborated_surnames(
     return frozenset(out)
 
 
+_SOURCE_KINDS = frozenset({"NAME", "ORGANIZATION", "LOCATION"})
+
+
+def source_name(source: object) -> str:
+    """How an error names a candidate source: its qualified name, else its type."""
+    return getattr(source, "__qualname__", None) or type(source).__name__
+
+
+def join_candidates(
+    text: str, found: list[Candidate], contributed: Iterable[Candidate],
+    source: object = None,
+) -> list[Candidate]:
+    """``found`` plus each contributed candidate that overlaps none kept so far, by start.
+
+    Contributions are considered widest first, then leftmost. ``found`` comes back
+    unchanged when nothing is added.
+
+    Native wins every overlap, and so does a wider (then leftmost) contribution, so a source can
+    only reach text native left alone. A span whose offsets do not hold its text is
+    a provider bug and raises rather than masking the wrong characters, and so does
+    a kind outside NAME/ORGANIZATION/LOCATION, which no category setting governs.
+    Every error names ``source`` (the callable that returned ``contributed``).
+    """
+    name = f"candidate source {source_name(source)}" if source is not None else "candidate source"
+    try:
+        items = iter(contributed)
+    except TypeError:
+        raise TypeError(f"{name} returned {type(contributed).__name__}; "
+                        f"expected an iterable of Candidate") from None
+    joined = list(found)
+    valid: list[Candidate] = []
+    for c in items:
+        if not isinstance(c, Candidate):
+            raise TypeError(f"{name} yielded {c!r}; expected a Candidate")
+        if c.kind not in _SOURCE_KINDS:
+            raise ValueError(f"{name} span {c!r} has kind {c.kind!r}; "
+                             f"expected one of {sorted(_SOURCE_KINDS)}")
+        if not (0 <= c.start < c.end <= len(text)) or text[c.start:c.end] != c.text:
+            raise ValueError(f"{name} span {c!r} does not match the text")
+        valid.append(c)
+    # Widest first, then leftmost, so the order a source returns spans in never
+    # decides which of two overlapping contributions survives.
+    added = False
+    for c in sorted(valid, key=lambda c: (c.start - c.end, c.start, c.kind)):
+        if not any(c.start < j.end and j.start < c.end for j in joined):
+            joined.append(c)
+            added = True
+    return sorted(joined, key=lambda c: c.start) if added else list(found)
+
+
 def candidates_to_mask(
     text: str,
     *,
@@ -2724,6 +2796,7 @@ def candidates_to_mask(
     headings_are_orthographic: bool = True,
     mid_sentence_corroboration: bool = True,
     skip_kinds: frozenset[str] = frozenset(),
+    candidate_source: CandidateSource | None = None,
 ) -> list[Candidate]:
     """The candidates :func:`mask_candidates` would mask, right to left.
 
@@ -2731,7 +2804,8 @@ def candidates_to_mask(
     against other detectors' before rendering once. Arguments are as for
     :func:`mask_candidates`, plus ``skip_kinds``: kinds whose detector is
     switched off, dropped before overlaps resolve so a name inside a skipped
-    organisation still masks.
+    organisation still masks. ``candidate_source`` contributes spans through
+    :func:`join_candidates` before any filter runs.
     """
     check_literary_cue_window(literary_cue_window)
     lowered_keep = {k.lower() for k in keep}
@@ -2744,6 +2818,8 @@ def candidates_to_mask(
         title_relation_refusal=title_relation_refusal,
         mid_sentence_corroboration=mid_sentence_corroboration,
     )
+    if candidate_source is not None:
+        candidates = join_candidates(text, candidates, candidate_source(text), candidate_source)
     established: frozenset[str] = frozenset()
     if corroborate and notable is not None:
         established = corroborated_surnames(

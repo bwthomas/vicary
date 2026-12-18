@@ -2806,6 +2806,76 @@ export interface MaskOptions extends CandidateOptions {
    * monkeypatched the way the reference's is, and no natural text yet makes
    * generation emit one span inside another of a different kind. */
   readonly generate?: (text: string, options: CandidateOptions) => Candidate[];
+  /** A caller's own detector. Its spans join generation's through
+   * {@link joinCandidates} and then face every filter here. Unset, nothing
+   * changes. */
+  readonly candidateSource?: CandidateSource;
+}
+
+/** A caller's own detector (an ONNX model, an LLM, a customer's list): returns
+ * candidates over the text it is given, each carrying its kind.
+ *
+ * - **Offsets are UTF-16 code units** (`String.prototype.indexOf`). Python's port
+ *   uses code points and Ruby's characters, so an astral character (an emoji)
+ *   before a name shifts these offsets by one per character relative to theirs.
+ * - **The text is the name pass's reading text,** not the writer's raw text:
+ *   structured spans (emails, phone numbers, addresses) are already placeholders.
+ * - **It is called once per classifier pass,** synchronously, with no timeout and
+ *   no size cap. A slow source slows every redaction by that much.
+ * - **A bad span fails the whole redaction** (`RangeError`, naming the source):
+ *   wrong kind, offsets outside the text, or offsets that do not hold `text`. So
+ *   does returning something other than an iterable of candidates (`TypeError`).
+ *   A host that would rather degrade catches it and retries without the source. */
+export type CandidateSource = (text: string) => Iterable<Candidate>;
+
+/**
+ * `found` plus each contributed candidate that overlaps none kept so far, by start.
+ *
+ * Native wins every overlap, and so does a wider (then leftmost) contribution, so a source can
+ * only reach text native left alone. A span whose offsets do not hold its text is
+ * a provider bug and throws rather than masking the wrong characters.
+ */
+const SOURCE_KINDS: ReadonlySet<string> = new Set(["NAME", "ORGANIZATION", "LOCATION"]);
+
+export function joinCandidates(
+  text: string,
+  found: readonly Candidate[],
+  contributed: Iterable<Candidate>,
+  source?: CandidateSource,
+): Candidate[] {
+  // Every error names the source that returned `contributed`.
+  const name = source ? `candidate source ${source.name || "anonymous"}` : "candidate source";
+  const iterable = contributed as unknown;
+  if (iterable == null || typeof (iterable as Iterable<unknown>)[Symbol.iterator] !== "function") {
+    const shape = iterable === null ? "null" : typeof iterable;
+    throw new TypeError(`${name} returned ${shape}; expected an iterable of Candidate`);
+  }
+  const valid: Candidate[] = [];
+  for (const c of contributed) {
+    if (c === null || typeof c !== "object" || typeof c.text !== "string" ||
+        typeof c.start !== "number" || typeof c.end !== "number" || typeof c.kind !== "string") {
+      throw new TypeError(`${name} yielded ${JSON.stringify(c)}; expected a Candidate`);
+    }
+    // A kind no category setting governs would mask as {KIND_n} past every skip.
+    if (!SOURCE_KINDS.has(c.kind)) {
+      throw new RangeError(`${name} span ${JSON.stringify(c)} has a kind other than NAME, ORGANIZATION or LOCATION`);
+    }
+    if (!(0 <= c.start && c.start < c.end && c.end <= text.length) ||
+        text.slice(c.start, c.end) !== c.text) {
+      throw new RangeError(`${name} span ${JSON.stringify(c)} does not match the text`);
+    }
+    valid.push(c);
+  }
+  // Widest first, then leftmost, so the order a source returns spans in never
+  // decides which of two overlapping contributions survives.
+  valid.sort((a, b) => (a.start - a.end) - (b.start - b.end) || a.start - b.start ||
+    (a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : 0));
+  const joined = [...found];
+  for (const c of valid) {
+    if (!joined.some((j) => c.start < j.end && j.start < c.end)) joined.push(c);
+  }
+  if (joined.length === found.length) return [...found];
+  return joined.sort((a, b) => a.start - b.start);
 }
 
 /**
@@ -2831,6 +2901,7 @@ export function candidatesToMask(
     sources,
     skipKinds = new Set<string>(),
     generate = findCandidates,
+    candidateSource,
   } = options;
 
   checkLiteraryCueWindow(literaryCueWindow);
@@ -2840,7 +2911,11 @@ export function candidatesToMask(
       ? undefined
       : new LiteraryEvidence(text, notabilityTier, literaryCueWindow);
   const loweredKeep = new Set([...keep].map((k) => k.toLowerCase()));
-  const candidates = generate(text, options);
+  const generated = generate(text, options);
+  const candidates =
+    candidateSource === undefined
+      ? generated
+      : joinCandidates(text, generated, candidateSource(text), candidateSource);
   const established =
     corroborate && notable !== undefined
       ? corroboratedSurnames(candidates, notable, keep, notabilityTier)

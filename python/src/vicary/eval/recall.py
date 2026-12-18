@@ -535,10 +535,17 @@ def build_redactor(mode: str, guardrail_id: str | None, *,
                    number_placeholders: bool = True,
                    headings_are_orthographic: bool = True,
                    relation_refusal: bool = True,
-                   title_relation_refusal: bool = True):
+                   title_relation_refusal: bool = True,
+                   candidate_source=None):
     from vicary.redaction import Redactor
 
     mode = canonical_arm(mode)
+    # Only arms built on guard-native's filters can take a source; any other arm
+    # would score a run that silently left the caller's detector out.
+    if candidate_source is not None and mode not in PATH_ARMS and mode not in (
+            "guard-native-gazetteer", "guard-native-gazetteer-lowercase"):
+        raise ValueError(f"arm {mode!r} cannot take a candidate_source; use a "
+                         f"guard-native path arm or guard-native-gazetteer[-lowercase]")
     if mode in PATH_ARMS:
         # Deliberately NOT Redactor(...) — the host entry point, with the level
         # passed as a host would pass it. The knobs this harness varies for the
@@ -549,6 +556,7 @@ def build_redactor(mode: str, guardrail_id: str | None, *,
 
         redactor = build_redactor_if_enabled(
             True, identity=fixture_identity(), names=PATH_ARMS[mode],
+            candidate_source=candidate_source,
         )
         assert redactor is not None, "guard-native mode must build a redactor"
         return redactor
@@ -598,6 +606,7 @@ def build_redactor(mode: str, guardrail_id: str | None, *,
             headings_are_orthographic=headings_are_orthographic,
             relation_refusal=relation_refusal,
             title_relation_refusal=title_relation_refusal,
+            candidate_source=candidate_source,
         )
     if mode == "guard-native-candidates" or (mode == "guard-native" and candidates):
         # Candidate generation with NO notability oracle: recall-maximal,

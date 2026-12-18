@@ -184,6 +184,17 @@ module Vicary
       # The placeholder guard's contract: the pattern source, the cases and the
       # reference's answers. Absent is an error, as for `spans.json`: a guard
       # checked against nothing reports the same green as one that agrees.
+      # `conformance/candidate_source.json`: the reference arm's bytes with a
+      # fixture candidate source, per case.
+      def load_candidate_source(dir = nil)
+        path = Pathname.new(dir || directory).join("candidate_source.json")
+        raise SpecError, "no candidate_source.json at #{path}" unless path.file?
+
+        raw = JSON.parse(path.read)
+        require_version(raw["document_version"], "candidate_source.json")
+        raw
+      end
+
       def load_placeholders(dir = nil)
         dir = Pathname.new(dir || directory)
         path = dir.join("placeholders.json")

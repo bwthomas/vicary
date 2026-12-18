@@ -2105,6 +2105,84 @@ def build_placeholders_document() -> dict[str, Any]:
     }
 
 
+# ---------------------------------------------------------------------------
+# Candidate sources — a host detector's spans through the reference arm
+# ---------------------------------------------------------------------------
+#
+# A source is a callable, so the file cannot hold one. It holds what each port
+# builds one from: every occurrence of `word`, found with that port's own string
+# index, as `kind`, in the listed order. Offsets therefore differ by port on an
+# astral character (code points, characters, UTF-16 units) and `masked` must not.
+
+CANDIDATE_SOURCE_FILENAME = "candidate_source.json"
+
+#: ``case_id -> (text, ((word, kind), ...))``.
+CANDIDATE_SOURCE_CASES: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
+    "empty_source": ("My friend kowalski and Maria Lopez went to the park.", ()),
+    "native_missed": ("My friend kowalski and Maria Lopez went to the park.",
+                      (("kowalski", "NAME"),)),
+    "native_wins_overlap": ("My friend kowalski and Maria Lopez went to the park.",
+                            (("Lopez went", "NAME"),)),
+    "widest_wins_either_order": ("My friend jan kowalski came over.",
+                                 (("kowalski", "NAME"), ("jan kowalski", "NAME"))),
+    "location": ("We drove to springfield on Sunday.", (("springfield", "LOCATION"),)),
+    "organization": ("I volunteer at sunnyvale robotics every week.",
+                     (("sunnyvale robotics", "ORGANIZATION"),)),
+    "every_kind": ("kowalski drove to springfield for sunnyvale robotics.",
+                   (("kowalski", "NAME"), ("springfield", "LOCATION"),
+                    ("sunnyvale robotics", "ORGANIZATION"))),
+    "repeated_name_one_placeholder": ("kowalski said hi. Later kowalski left.",
+                                      (("kowalski", "NAME"),)),
+    "astral_before_name": ("\U0001f389\U0001f389 My friend kowalski came over.",
+                           (("kowalski", "NAME"),)),
+    "notable_lowercase": ("We studied lincoln and his speeches in class.",
+                          (("lincoln", "NAME"),)),
+    "writer_named_by_source": ("Marguerite wrote this with kowalski.",
+                               (("Marguerite", "NAME"), ("kowalski", "NAME"))),
+}
+
+
+def _occurrences(text: str, word: str, kind: str) -> list[Any]:
+    from vicary.name_candidates import Candidate
+
+    out, at = [], text.find(word)
+    while at >= 0:
+        out.append(Candidate(word, at, at + len(word), kind))
+        at = text.find(word, at + 1)
+    return out
+
+
+def build_candidate_source_document() -> dict[str, Any]:
+    """The reference arm's bytes with a fixture candidate source, per case."""
+    from vicary.eval.recall import build_redactor, fixture_identity
+
+    identity = fixture_identity()
+    cases = []
+    for case_id, (text, contribute) in CANDIDATE_SOURCE_CASES.items():
+        def source(t: str, contribute=contribute) -> list[Any]:
+            return [c for word, kind in contribute for c in _occurrences(t, word, kind)]
+
+        redactor = build_redactor(REFERENCE_ARM, None, candidate_source=source)
+        cases.append({
+            "case_id": case_id,
+            "text": text,
+            "contribute": [{"word": w, "kind": k} for w, k in contribute],
+            "masked": redactor._apply(text, source="INPUT").text,
+        })
+    return {
+        "document_version": DOCUMENT_VERSION,
+        "reference_arm": REFERENCE_ARM,
+        "identity": {"first_name": identity.first_name, "last_name": identity.last_name,
+                     "school_name": identity.school_name},
+        "conventions": ("Build the source from `contribute`: every occurrence of each "
+                        "`word`, case-sensitive, found with the port's own string index, "
+                        "as `kind`, in the listed order. Redact `text` with the identity "
+                        "through the port's default redact entry point; the output must "
+                        "equal `masked` byte for byte."),
+        "cases": cases,
+    }
+
+
 def dumps(document: dict[str, Any]) -> str:
     """Canonical serialisation: sorted keys, two-space indent, trailing newline.
 
@@ -2244,6 +2322,7 @@ def main(argv: list[str] | None = None) -> int:
     primitives_doc = dumps(build_primitives_document())
     spans_doc = dumps(build_spans_document())
     placeholders_doc = dumps(build_placeholders_document())
+    candidate_source_doc = dumps(build_candidate_source_document())
     from vicary.eval.adlib_conformance import ADLIB_FILENAME, build_adlib_document
     adlib_doc = dumps(build_adlib_document())
 
@@ -2267,6 +2346,9 @@ def main(argv: list[str] | None = None) -> int:
     print(f"wrote {directory / PRIMITIVES_FILENAME}")
     print(f"wrote {directory / SPANS_FILENAME}")
     print(f"wrote {directory / PLACEHOLDERS_FILENAME}")
+    (directory / CANDIDATE_SOURCE_FILENAME).write_text(candidate_source_doc,
+                                                       encoding="utf-8")
+    print(f"wrote {directory / CANDIDATE_SOURCE_FILENAME}")
     (directory / ADLIB_FILENAME).write_text(adlib_doc, encoding="utf-8")
     print(f"wrote {directory / ADLIB_FILENAME}")
     return 0

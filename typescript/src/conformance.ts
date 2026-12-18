@@ -424,6 +424,32 @@ export function loadPlaceholders(directory?: string): PlaceholderSpec {
   return raw as PlaceholderSpec;
 }
 
+/** One case of `conformance/candidate_source.json`. */
+export interface CandidateSourceCase {
+  readonly case_id: string;
+  readonly text: string;
+  readonly contribute: readonly { readonly word: string; readonly kind: string }[];
+  readonly masked: string;
+}
+
+/** Load `conformance/candidate_source.json`: the reference arm's bytes with a
+ * fixture candidate source, per case. */
+export function loadCandidateSource(directory?: string): {
+  identity: Identity; cases: readonly CandidateSourceCase[];
+} {
+  const dir = directory ?? conformanceDir();
+  const raw = JSON.parse(readFileSync(join(dir, "candidate_source.json"), "utf8"));
+  requireVersion(raw.document_version, "candidate_source.json");
+  return {
+    identity: {
+      firstName: raw.identity.first_name as string,
+      lastName: raw.identity.last_name as string,
+      schoolName: raw.identity.school_name as string,
+    },
+    cases: raw.cases as CandidateSourceCase[],
+  };
+}
+
 /** Load `conformance/gates.json`. */
 export function loadGates(directory?: string): GateSpec {
   const dir = directory ?? conformanceDir();
