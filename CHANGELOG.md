@@ -18,6 +18,12 @@ A masked literary name (Thor, Krishna, Rama) can now draw a stand-in of its own 
 - **Why opt-in.** Peers did not help downstream scoring in a local-model test (17 literature essays, 5 reads each at temperature 0.6, Qwen3.6-35B-A3B, bootstrap 95% over essays, not production's models or prompts). Peer minus classmate-name stand-in on "ideas" (1-6): -0.14 [-0.32, +0.04] with no note (earlier run 12-17: -0.08 [-0.18, +0.02]); -0.56 [-1.02, -0.14] with a note (12-17: -0.53 [-0.82, -0.25]). With the note and errors counted: +1.93 [+0.89, +2.91], coherence -0.33 [-0.69, +0.01].
 - Six `peer:*` invent frames in `conformance/adlib.json` carry `"peers": true`; no existing frame changed.
 
+### IBANs and VINs, and stricter category settings
+
+- **New detectors, all three ports.** IBANs (ISO 13616 country length plus mod-97, plain or in groups of four, upper case) mask as `INTERNATIONAL_BANK_ACCOUNT_NUMBER` under `finance`; VINs (17 characters, no I, O or Q, check digit at position 9, at least one letter and one digit) mask as `VEHICLE_IDENTIFICATION_NUMBER` under a new `vehicle` category. A code that fails its checksum is left alone. Both are skippable and keepable like any type. On the 12,976 ASAP-AES training essays (723 in set 8) neither fires.
+- **Category settings are stricter.** A mode is read case-insensitively (`contact=SKIP`); a key given twice and a setting that is not a mapping or string are refused; an unknown name lists the valid categories and types.
+- **Refusal messages name the mode asked for.** A `stub` redactor refused for categories, lists or a candidate source says `stub`, not `guard-bedrock`.
+
 ### Candidate sources: a host's own detector feeds guard-native's filters
 
 A host can now hand guard-native its own detector (an ONNX model, an LLM, a customer's list) as a candidate source. Its spans join the native candidates and then face every keep, source, notability and relation filter, so the detector adds recall without bypassing them. Overlaps resolve after the filters: a native span that is itself masked wins every overlap, while one a filter keeps (a notable name, a keep-list entry, a skipped kind) no longer blocks a source span that overlaps it, so a name only the source saw cannot leak behind it. Candidates carry a kind, so a source can contribute places and organisations as well as names.

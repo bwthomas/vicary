@@ -528,9 +528,17 @@ any type inside it, to one of three modes (`categories=` in every port, or
 | `online` | URL, USERNAME, IP_ADDRESS, MAC_ADDRESS |
 | `location` | ADDRESS, ZIP_CODE, LOCATION |
 | `identity` | AGE, DATE_OF_BIRTH, US_SOCIAL_SECURITY_NUMBER, US_PASSPORT_NUMBER, DRIVER_ID, LICENSE_PLATE |
-| `finance` | CREDIT_DEBIT_CARD_NUMBER, CREDIT_DEBIT_CARD_CVV, CREDIT_DEBIT_CARD_EXPIRY, US_BANK_ACCOUNT_NUMBER, US_BANK_ROUTING_NUMBER, PIN |
+| `finance` | CREDIT_DEBIT_CARD_NUMBER, CREDIT_DEBIT_CARD_CVV, CREDIT_DEBIT_CARD_EXPIRY, US_BANK_ACCOUNT_NUMBER, US_BANK_ROUTING_NUMBER, PIN, INTERNATIONAL_BANK_ACCOUNT_NUMBER |
 | `credentials` | PASSWORD, AWS_ACCESS_KEY, AWS_SECRET_KEY |
 | `affiliation` | ORGANIZATION, SCHOOL |
+| `vehicle` | VEHICLE_IDENTIFICATION_NUMBER |
+
+INTERNATIONAL_BANK_ACCOUNT_NUMBER and VEHICLE_IDENTIFICATION_NUMBER are
+checksum detectors: an IBAN is an ISO 13616 country's length with a valid mod-97
+check (plain or in groups of four, upper case), and a VIN is 17 characters from
+`[A-HJ-NPR-Z0-9]` with a letter, a digit and a valid check digit at position 9.
+A code that fails its checksum is not masked. On the 12,976 ASAP-AES training
+essays (723 in set 8) neither detector fires.
 
 A type's mode beats its category's, so `contact=skip,EMAIL=keep` keeps emails
 whole and lets phone numbers through to the other passes. Categories are

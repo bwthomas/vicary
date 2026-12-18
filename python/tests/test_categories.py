@@ -35,9 +35,11 @@ def test_the_category_table_is_the_approved_one() -> None:
                      "US_PASSPORT_NUMBER", "DRIVER_ID", "LICENSE_PLATE"},
         "finance": {"CREDIT_DEBIT_CARD_NUMBER", "CREDIT_DEBIT_CARD_CVV",
                     "CREDIT_DEBIT_CARD_EXPIRY", "US_BANK_ACCOUNT_NUMBER",
-                    "US_BANK_ROUTING_NUMBER", "PIN"},
+                    "US_BANK_ROUTING_NUMBER", "PIN",
+                    "INTERNATIONAL_BANK_ACCOUNT_NUMBER"},
         "credentials": {"PASSWORD", "AWS_ACCESS_KEY", "AWS_SECRET_KEY"},
         "affiliation": {"ORGANIZATION", "SCHOOL"},
+        "vehicle": {"VEHICLE_IDENTIFICATION_NUMBER"},
     }
 
 
@@ -157,3 +159,66 @@ def test_guard_bedrock_refuses_a_switched_off_category() -> None:
 
 def test_guard_bedrock_accepts_the_default() -> None:
     assert Redactor(client=object(), guardrail_id="g", categories={"contact": "on"}) is not None  # type: ignore[arg-type]
+
+
+def test_a_mapping_with_skip_is_accepted_and_values_ignore_case() -> None:
+    r = Redactor(local=True, identity=JANE, categories={"contact": "SKIP"})
+    assert r.redact_inbound("bob@example.com").text == "bob@example.com"
+
+
+def test_a_repeated_key_is_refused() -> None:
+    with pytest.raises(ValueError, match="contact"):
+        Redactor(local=True, categories="contact=skip,contact=keep")
+
+
+@pytest.mark.parametrize("settings", [["contact=skip"], 7])
+def test_a_non_mapping_is_refused(settings: object) -> None:
+    with pytest.raises(ValueError):
+        Redactor(local=True, categories=settings)  # type: ignore[arg-type]
+
+
+def test_an_unknown_name_lists_the_valid_categories_and_types() -> None:
+    with pytest.raises(ValueError) as e:
+        Redactor(local=True, categories="contct=skip")
+    assert "vehicle" in str(e.value) and "INTERNATIONAL_BANK_ACCOUNT_NUMBER" in str(e.value)
+
+
+@pytest.mark.parametrize("mode", ["skip", "keep"])
+def test_location_alone_leaves_place_names_to_the_name_pass(mode: str) -> None:
+    text = "We toured Springfield."
+    # people stays on, so the name pass still masks the place as a name.
+    assert _mask(text, {}, names=True) == "We toured {NAME_1}."
+    assert _mask(text, {"location": mode}, names=True) == "We toured {NAME_1}."
+
+
+def test_iban_and_vin_follow_their_type_and_category() -> None:
+    iban, vin = "GB82WEST12345698765432", "1M8GDM9AXKP042788"
+    text = f"Pay {iban}, car {vin}."
+    i, v = "{INTERNATIONAL_BANK_ACCOUNT_NUMBER_1}", "{VEHICLE_IDENTIFICATION_NUMBER_1}"
+    assert _mask(text, {}) == f"Pay {i}, car {v}."
+    assert _mask(text, {"finance": "skip"}) == f"Pay {iban}, car {v}."
+    assert _mask(text, {"vehicle": "keep"}) == f"Pay {i}, car {vin}."
+    assert _mask(text, {"vehicle": "skip", "INTERNATIONAL_BANK_ACCOUNT_NUMBER": "keep"}) == text
+
+
+def test_a_failed_checksum_is_not_masked() -> None:
+    text = "Pay GB83WEST12345698765432, car 1M8GDM9A1KP042788."
+    assert _mask(text, {}) == text
+
+
+def test_stub_refusal_names_stub_and_guard_bedrock_names_itself() -> None:
+    with pytest.raises(ValueError, match="stub") as e:
+        build_redactor_if_enabled("stub", categories="people=keep")
+    assert "guard-bedrock" not in str(e.value)
+    with pytest.raises(ValueError, match="guard-bedrock"):
+        build_redactor_if_enabled("guard-bedrock", client=object(), categories="people=keep")
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"lists": {"works": ["Crimson Zorblax"]}},
+    {"candidate_source": lambda text: []},
+])
+def test_the_sibling_refusals_name_the_mode_asked_for(kwargs: dict) -> None:
+    with pytest.raises(ValueError, match="stub") as e:
+        build_redactor_if_enabled("stub", **kwargs)
+    assert "guard-bedrock" not in str(e.value)

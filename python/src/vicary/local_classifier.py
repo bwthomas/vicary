@@ -40,7 +40,7 @@ from dataclasses import dataclass, field
 
 from vicary import _re as re
 from vicary import _whitespace as _ws
-from vicary import categories
+from vicary import categories, identifiers
 from vicary.gazetteer import bound
 from vicary.name_candidates import (
     DEFAULT_LITERARY_CUE_WINDOW,
@@ -574,6 +574,13 @@ class LocalNameClassifier:
         for placeholder, pattern in self._patterns:
             for m in pattern.finditer(text):
                 _claim(m.start(), m.end(), self._kind(placeholder))
+
+        # IBAN and VIN claim only on a valid checksum. They run before cards so a
+        # spaced IBAN's digit groups are not taken as a Luhn-passing card.
+        for start, end in identifiers.iban_spans(text):
+            _claim(start, end, "INTERNATIONAL_BANK_ACCOUNT_NUMBER")
+        for start, end in identifiers.vin_spans(text):
+            _claim(start, end, "VEHICLE_IDENTIFICATION_NUMBER")
 
         # Cards need the Luhn gate.
         for m in _CARD_CANDIDATE.finditer(text):

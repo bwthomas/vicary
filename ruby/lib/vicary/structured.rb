@@ -414,6 +414,11 @@ module Vicary
           scan_spans(text, pattern) { |m| claim.call(m.begin(0), m.end(0), kind) }
         end
 
+        # IBAN and VIN claim only on a valid checksum. They run before cards so a
+        # spaced IBAN's digit groups are not taken as a Luhn-passing card.
+        Identifiers.iban_spans(text).each { |s, e| claim.call(s, e, "INTERNATIONAL_BANK_ACCOUNT_NUMBER") }
+        Identifiers.vin_spans(text).each { |s, e| claim.call(s, e, "VEHICLE_IDENTIFICATION_NUMBER") }
+
         # Cards need the Luhn gate.
         scan_spans(text, CARD_CANDIDATE) do |m|
           claim.call(m.begin(0), m.end(0), "CREDIT_DEBIT_CARD_NUMBER") if luhn_ok?(m[0].gsub(/\D/, ""))

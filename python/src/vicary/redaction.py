@@ -775,9 +775,6 @@ class Redactor:
                 "adlib rendering needs guard-native mode (formerly local) "
                 "with numbered placeholders"
             )
-        #: Inbound only. Outbound text is a model's reply, already written over
-        #: whatever stood in the inbound text; inventing a second set of names
-        #: for it would give one person two aliases.
         #: Entity type -> on/skip/keep, from the call site, VICARY_CATEGORIES or
         #: the defaults (every type on).
         self.detector_modes = detector_categories.resolve(categories)
@@ -786,23 +783,27 @@ class Redactor:
             # side and returns only the masked text, so there is nothing to put a
             # switched-off category back from. It is a benchmark arm; refuse
             # rather than mask what the host asked to keep.
+            masks = ("stub masks a fixed set of patterns" if simulate
+                     else "guard-bedrock masks every entity")
             raise ValueError(
-                "detector categories apply to guard-native redaction only; "
-                "guard-bedrock masks every entity"
+                f"detector categories apply to guard-native redaction only; {masks}"
             )
         #: Swapped word lists, from the call site, VICARY_LISTS or ``None`` (the
         #: bundled lists); in force for every public call on this Redactor.
         self.word_lists = word_lists.resolve(lists)
         if not local and self.word_lists is not None:
             raise ValueError(
-                "word lists apply to guard-native redaction only; guard-bedrock "
-                "detects on AWS's side"
+                "word lists apply to guard-native redaction only; "
+                f"{'stub' if simulate else 'guard-bedrock'} does not read them"
             )
         if not local and candidate_source is not None:
             raise ValueError(
                 "a candidate source applies to guard-native redaction only; "
-                "guard-bedrock detects on AWS's side"
+                f"{'stub' if simulate else 'guard-bedrock'} does not read one"
             )
+        #: Inbound only. Outbound text is a model's reply, already written over
+        #: whatever stood in the inbound text; inventing a second set of names
+        #: for it would give one person two aliases.
         self.render = render
         self.adlib_seed = adlib_seed
         self.adlib_peers = adlib_peers

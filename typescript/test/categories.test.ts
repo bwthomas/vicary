@@ -146,6 +146,51 @@ test("parse lower-cases the mode and not the key, and ignores empty entries", ()
   assert.deepEqual(resolve("contact=SKIP").PHONE, "skip");
 });
 
+test("a mapping with SKIP is accepted: values ignore case", () => {
+  assert.equal(mask("bob@example.com", { contact: "SKIP" }).text, "bob@example.com");
+});
+
+test("a repeated key is refused", () => {
+  assert.throws(() => resolve("contact=skip,contact=keep"), /contact/);
+});
+
+test("a non-mapping is refused", () => {
+  assert.throws(() => resolve(["contact=skip"] as never), Error);
+  assert.throws(() => resolve(7 as never), Error);
+});
+
+test("an unknown name lists the valid categories and types", () => {
+  assert.throws(() => resolve("contct=skip"), /vehicle[\s\S]*INTERNATIONAL_BANK_ACCOUNT_NUMBER/);
+});
+
+for (const mode of ["skip", "keep"]) {
+  test(`location=${mode} alone leaves place names to the name pass`, () => {
+    const text = "We toured Springfield.";
+    assert.equal(mask(text, {}, true).text, "We toured {NAME_1}.");
+    assert.equal(mask(text, { location: mode }, true).text, "We toured {NAME_1}.");
+  });
+}
+
+test("IBAN and VIN follow their type and category", () => {
+  const iban = "GB82WEST12345698765432";
+  const vin = "1M8GDM9AXKP042788";
+  const text = `Pay ${iban}, car ${vin}.`;
+  assert.equal(mask(text, {}).text, "Pay {INTERNATIONAL_BANK_ACCOUNT_NUMBER_1}, car {VEHICLE_IDENTIFICATION_NUMBER_1}.");
+  assert.equal(mask(text, { finance: "skip" }).text, `Pay ${iban}, car {VEHICLE_IDENTIFICATION_NUMBER_1}.`);
+  assert.equal(mask(text, { vehicle: "keep" }).text, `Pay {INTERNATIONAL_BANK_ACCOUNT_NUMBER_1}, car ${vin}.`);
+  assert.equal(mask(text, { vehicle: "skip", INTERNATIONAL_BANK_ACCOUNT_NUMBER: "keep" }).text, text);
+});
+
+test("a failed checksum is not masked", () => {
+  const text = "Pay GB83WEST12345698765432, car 1M8GDM9A1KP042788.";
+  assert.equal(mask(text, {}).text, text);
+});
+
+test("the table has vehicle and the IBAN kind", () => {
+  assert.deepEqual(CATEGORIES["vehicle"], ["VEHICLE_IDENTIFICATION_NUMBER"]);
+  assert.ok(CATEGORIES["finance"]!.includes("INTERNATIONAL_BANK_ACCOUNT_NUMBER"));
+});
+
 // ---------------------------------------------------------------------------
 // The shared cases: conformance/primitives.json, generated from the reference.
 // ---------------------------------------------------------------------------

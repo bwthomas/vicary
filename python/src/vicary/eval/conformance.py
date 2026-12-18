@@ -991,12 +991,35 @@ PRIMITIVE_CATEGORY_QUESTIONS: tuple[tuple[str, str, bool], ...] = (
     (_STRUCTURED_KINDS_TEXT, "ZIP_CODE=keep", False),
     # A trailing no-break space is whitespace in every port's parse.
     ("Write to jane.smith@example.com today.", "contact=skip\u00a0", False),
+    # IBAN (mod-97) and VIN (check digit): the checksum is the whole claim, so a
+    # near-miss and a lookalike code must pass through unmasked.
+    ("Pay GB82WEST12345698765432 by Friday.", "", False),
+    ("Pay GB82 WEST 1234 5698 7654 32 by Friday.", "", False),
+    ("Pay GB83WEST12345698765432 by Friday.", "", False),
+    ("Order AB12 3456 7890 1234 5678 shipped.", "", False),
+    ("Pay GB82WEST12345698765432 by Friday.", "INTERNATIONAL_BANK_ACCOUNT_NUMBER=skip", False),
+    ("Pay GB82WEST12345698765432 by Friday.", "INTERNATIONAL_BANK_ACCOUNT_NUMBER=keep", False),
+    ("Pay GB82WEST12345698765432 by Friday.", "finance=skip", False),
+    ("Car 1M8GDM9AXKP042788 parked.", "", False),
+    ("Car 1M8GDM9A1KP042788 parked.", "", False),
+    ("Car 12345678901234567 parked.", "", False),
+    ("Car 1M8GDM9AXKP04278I parked.", "", False),
+    ("Car 1m8gdm9axkp042788 parked.", "", False),
+    ("Car 1M8GDM9AXKP042788 parked.", "VEHICLE_IDENTIFICATION_NUMBER=skip", False),
+    ("Car 1M8GDM9AXKP042788 parked.", "vehicle=keep", False),
+    ("Car 1M8GDM9AXKP042788 parked.", "vehicle=skip", False),
+    ("Write to jane.smith@example.com today.", "contact=SKIP", False),
+    ("Maria Lopez went to Springfield and Lincoln Park.", "", True),
+    ("Maria Lopez went to Springfield and Lincoln Park.", "location=skip", True),
+    ("Maria Lopez went to Springfield and Lincoln Park.", "location=keep", True),
 )
 #: Settings a port must refuse, as a string (``VICARY_CATEGORIES``'s form).
 PRIMITIVE_CATEGORY_REFUSALS: tuple[str, ...] = (
     "contct=skip", "contact=off", "email=keep", "Contact=skip", "contact",
     # A key no plain-object lookup may swallow.
     "__proto__=keep",
+    # A key given twice is ambiguous, not last-wins.
+    "contact=skip,contact=keep",
 )
 
 #: Word-list cases (0.4.0 D3): ``(text, lists settings)``. Each runs through the

@@ -17,8 +17,8 @@ module Vicary
   #
   # A type's setting overrides its category's. Settings come from the call site,
   # or else `VICARY_CATEGORIES`, or else the defaults. A name that is no category
-  # or type, or a mode that is not one of the three, is refused rather than
-  # ignored: a typo there would otherwise mask what a host meant to keep, or keep
+  # or type (names are exact: `contact`, `EMAIL`), a name given twice, or a mode that
+  # is not one of the three (modes ignore case) is refused rather than ignored: a typo there would otherwise mask what a host meant to keep, or keep
   # what it meant to mask, without a word.
   module Categories
     ON = "on"
@@ -36,9 +36,10 @@ module Vicary
                        US_PASSPORT_NUMBER DRIVER_ID LICENSE_PLATE],
       "finance" => %w[CREDIT_DEBIT_CARD_NUMBER CREDIT_DEBIT_CARD_CVV
                       CREDIT_DEBIT_CARD_EXPIRY US_BANK_ACCOUNT_NUMBER
-                      US_BANK_ROUTING_NUMBER PIN],
+                      US_BANK_ROUTING_NUMBER PIN INTERNATIONAL_BANK_ACCOUNT_NUMBER],
       "credentials" => %w[PASSWORD AWS_ACCESS_KEY AWS_SECRET_KEY],
       "affiliation" => %w[ORGANIZATION SCHOOL],
+      "vehicle" => %w[VEHICLE_IDENTIFICATION_NUMBER],
     }.freeze
 
     # Every category's mode when nothing is set.
@@ -58,7 +59,10 @@ module Vicary
           key, sep, mode = item.partition("=")
           raise ArgumentError, "#{CATEGORIES_ENV_VAR} entry #{item.inspect} is not name=mode" if sep.empty?
 
-          settings[Whitespace.strip(key)] = Whitespace.strip(mode).downcase
+          key = Whitespace.strip(key)
+          raise ArgumentError, "#{CATEGORIES_ENV_VAR} names #{key.inspect} twice" if settings.key?(key)
+
+          settings[key] = Whitespace.strip(mode).downcase
         end
         settings
       end
@@ -69,10 +73,17 @@ module Vicary
       # mode; a string is parsed as `VICARY_CATEGORIES` is. `nil` reads the environment.
       def resolve(settings = nil)
         settings = ENV.fetch(CATEGORIES_ENV_VAR, "") if settings.nil?
-        settings = parse(settings) if settings.is_a?(String)
+        if settings.is_a?(String)
+          settings = parse(settings)
+        elsif !settings.is_a?(Hash)
+          raise ArgumentError, "categories must be a Hash or a #{CATEGORIES_ENV_VAR} string, " \
+                               "not #{settings.class}"
+        end
         category_modes = DEFAULT_CATEGORY_MODES.dup
         type_modes = {}
         settings.each do |key, mode|
+          # Keys are exact; a mode is a word, so its case is not a difference.
+          mode = mode.downcase if mode.is_a?(String)
           unless MODES.include?(mode)
             raise ArgumentError, "detector mode for #{key.inspect} must be one of " \
                                  "#{MODES.join(', ')}, not #{mode.inspect}"
@@ -83,7 +94,8 @@ module Vicary
             type_modes[key] = mode
           else
             raise ArgumentError, "#{key.inspect} is no detector category " \
-                                 "(#{CATEGORIES.keys.join(', ')}) or entity type"
+                                 "(#{CATEGORIES.keys.join(', ')}) or entity type " \
+                                 "(#{CATEGORY_OF.keys.join(', ')})"
           end
         end
         CATEGORY_OF.to_h { |kind, category| [kind, type_modes.fetch(kind) { category_modes[category] }] }

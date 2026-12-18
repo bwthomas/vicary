@@ -13,7 +13,8 @@ import { strip as stripWs } from "./whitespace.js";
  *
  * A type's setting overrides its category's. Settings come from the call site, or
  * else `VICARY_CATEGORIES` (`contact=skip,EMAIL=keep`), or else the defaults. A
- * name that is no category or type, or a mode that is not one of the three, is
+ * name that is no category or type (names are exact: `contact`, `EMAIL`), a name
+ * given twice, or a mode that is not one of the three (modes ignore case) is
  * refused rather than ignored: a typo there would otherwise mask what a host meant
  * to keep, or keep what it meant to mask, without a word.
  */
@@ -39,10 +40,11 @@ export const CATEGORIES: Readonly<Record<string, readonly string[]>> = {
   finance: [
     "CREDIT_DEBIT_CARD_NUMBER", "CREDIT_DEBIT_CARD_CVV",
     "CREDIT_DEBIT_CARD_EXPIRY", "US_BANK_ACCOUNT_NUMBER",
-    "US_BANK_ROUTING_NUMBER", "PIN",
+    "US_BANK_ROUTING_NUMBER", "PIN", "INTERNATIONAL_BANK_ACCOUNT_NUMBER",
   ],
   credentials: ["PASSWORD", "AWS_ACCESS_KEY", "AWS_SECRET_KEY"],
   affiliation: ["ORGANIZATION", "SCHOOL"],
+  vehicle: ["VEHICLE_IDENTIFICATION_NUMBER"],
 };
 
 /** Every category's mode when nothing is set. */
@@ -69,7 +71,9 @@ export function parse(raw: string): Record<string, string> {
     if (at < 0) {
       throw new Error(`${CATEGORIES_ENV_VAR} entry ${JSON.stringify(item)} is not name=mode`);
     }
-    settings[stripWs(item.slice(0, at))] = stripWs(item.slice(at + 1)).toLowerCase();
+    const key = stripWs(item.slice(0, at));
+    if (key in settings) throw new Error(`${CATEGORIES_ENV_VAR} names ${JSON.stringify(key)} twice`);
+    settings[key] = stripWs(item.slice(at + 1)).toLowerCase();
   }
   // Copied as own keys onto a plain object, "__proto__" included.
   return Object.fromEntries(Object.entries(settings));
@@ -88,9 +92,14 @@ export function resolve(
   let given: Readonly<Record<string, string>> | string =
     settings ?? process.env[CATEGORIES_ENV_VAR] ?? "";
   if (typeof given === "string") given = parse(given);
+  else if (typeof given !== "object" || Array.isArray(given)) {
+    throw new Error(`categories must be an object or a ${CATEGORIES_ENV_VAR} string, not ${JSON.stringify(given)}`);
+  }
   const categoryModes: Record<string, string> = { ...DEFAULT_CATEGORY_MODES };
   const typeModes: Record<string, string> = {};
-  for (const [key, mode] of Object.entries(given)) {
+  for (const [key, rawMode] of Object.entries(given)) {
+    // Keys are exact; a mode is a word, so its case is not a difference.
+    const mode = typeof rawMode === "string" ? rawMode.toLowerCase() : rawMode;
     if (!MODES.includes(mode)) {
       throw new Error(
         `detector mode for ${JSON.stringify(key)} must be one of ${MODES.join(", ")}, not ${JSON.stringify(mode)}`,
@@ -100,7 +109,7 @@ export function resolve(
     else if (has(CATEGORY_OF, key)) typeModes[key] = mode;
     else {
       throw new Error(
-        `${JSON.stringify(key)} is no detector category (${Object.keys(CATEGORIES).join(", ")}) or entity type`,
+        `${JSON.stringify(key)} is no detector category (${Object.keys(CATEGORIES).join(", ")}) or entity type (${Object.keys(CATEGORY_OF).join(", ")})`,
       );
     }
   }

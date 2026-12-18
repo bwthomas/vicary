@@ -11,7 +11,8 @@ Each category, and each type inside it, is set to one of three modes:
 
 A type's setting overrides its category's. Settings come from the call site, or
 else ``VICARY_CATEGORIES`` (``contact=skip,EMAIL=keep``), or else the defaults.
-A name that is no category or type, or a mode that is not one of the three, is
+A name that is no category or type (names are exact: ``contact``, ``EMAIL``), a name
+given twice, or a mode that is not one of the three (modes ignore case) is
 refused rather than ignored: a typo there would otherwise mask what a host meant
 to keep, or keep what it meant to mask, without a word.
 """
@@ -38,9 +39,11 @@ CATEGORIES: dict[str, tuple[str, ...]] = {
                  "US_PASSPORT_NUMBER", "DRIVER_ID", "LICENSE_PLATE"),
     "finance": ("CREDIT_DEBIT_CARD_NUMBER", "CREDIT_DEBIT_CARD_CVV",
                 "CREDIT_DEBIT_CARD_EXPIRY", "US_BANK_ACCOUNT_NUMBER",
-                "US_BANK_ROUTING_NUMBER", "PIN"),
+                "US_BANK_ROUTING_NUMBER", "PIN",
+                "INTERNATIONAL_BANK_ACCOUNT_NUMBER"),
     "credentials": ("PASSWORD", "AWS_ACCESS_KEY", "AWS_SECRET_KEY"),
     "affiliation": ("ORGANIZATION", "SCHOOL"),
+    "vehicle": ("VEHICLE_IDENTIFICATION_NUMBER",),
 }
 
 #: Every category's mode when nothing is set.
@@ -64,7 +67,10 @@ def parse(raw: str) -> dict[str, str]:
             raise ValueError(
                 f"{config.CATEGORIES_ENV_VAR} entry {item!r} is not name=mode"
             )
-        settings[_ws.strip(key)] = _ws.strip(mode).lower()
+        key = _ws.strip(key)
+        if key in settings:
+            raise ValueError(f"{config.CATEGORIES_ENV_VAR} names {key!r} twice")
+        settings[key] = _ws.strip(mode).lower()
     return settings
 
 
@@ -79,9 +85,14 @@ def resolve(settings: Mapping[str, str] | str | None = None) -> dict[str, str]:
         settings = config.get(config.CATEGORIES_ENV_VAR)
     if isinstance(settings, str):
         settings = parse(settings)
+    elif not isinstance(settings, Mapping):
+        raise ValueError(f"categories must be a mapping or a {config.CATEGORIES_ENV_VAR} "
+                         f"string, not {type(settings).__name__}")
     category_modes = dict(DEFAULT_CATEGORY_MODES)
     type_modes: dict[str, str] = {}
     for key, mode in settings.items():
+        # Keys are exact; a mode is a word, so its case is not a difference.
+        mode = mode.lower() if isinstance(mode, str) else mode
         if mode not in MODES:
             raise ValueError(f"detector mode for {key!r} must be one of "
                              f"{', '.join(MODES)}, not {mode!r}")
@@ -91,7 +102,8 @@ def resolve(settings: Mapping[str, str] | str | None = None) -> dict[str, str]:
             type_modes[key] = mode
         else:
             raise ValueError(f"{key!r} is no detector category "
-                             f"({', '.join(CATEGORIES)}) or entity type")
+                             f"({', '.join(CATEGORIES)}) or entity type "
+                             f"({', '.join(CATEGORY_OF)})")
     return {kind: type_modes.get(kind, category_modes[category])
             for kind, category in CATEGORY_OF.items()}
 

@@ -157,6 +157,54 @@ class CategoriesTest < Minitest::Test
     end
   end
 
+  def test_a_mapping_with_skip_is_accepted_and_values_ignore_case
+    assert_equal "bob@example.com", mask("bob@example.com", { "contact" => "SKIP" })
+  end
+
+  def test_a_repeated_key_is_refused
+    err = assert_raises(ArgumentError) { C.resolve("contact=skip,contact=keep") }
+    assert_match(/contact/, err.message)
+  end
+
+  def test_a_non_mapping_is_refused
+    assert_raises(ArgumentError) { C.resolve(["contact=skip"]) }
+    assert_raises(ArgumentError) { C.resolve(7) }
+  end
+
+  def test_an_unknown_name_lists_the_valid_categories_and_types
+    err = assert_raises(ArgumentError) { C.resolve("contct=skip") }
+    assert_includes err.message, "vehicle"
+    assert_includes err.message, "INTERNATIONAL_BANK_ACCOUNT_NUMBER"
+  end
+
+  %w[skip keep].each do |mode|
+    define_method("test_location_alone_#{mode}_leaves_place_names_to_the_name_pass") do
+      text = "We toured Springfield."
+      assert_equal "We toured {NAME_1}.", mask(text, {}, names: true)
+      assert_equal "We toured {NAME_1}.", mask(text, { "location" => mode }, names: true)
+    end
+  end
+
+  def test_iban_and_vin_follow_their_type_and_category
+    iban = "GB82WEST12345698765432"
+    vin = "1M8GDM9AXKP042788"
+    text = "Pay #{iban}, car #{vin}."
+    assert_equal "Pay {INTERNATIONAL_BANK_ACCOUNT_NUMBER_1}, car {VEHICLE_IDENTIFICATION_NUMBER_1}.", mask(text, {})
+    assert_equal "Pay #{iban}, car {VEHICLE_IDENTIFICATION_NUMBER_1}.", mask(text, { "finance" => "skip" })
+    assert_equal "Pay {INTERNATIONAL_BANK_ACCOUNT_NUMBER_1}, car #{vin}.", mask(text, { "vehicle" => "keep" })
+    assert_equal text, mask(text, { "vehicle" => "skip", "INTERNATIONAL_BANK_ACCOUNT_NUMBER" => "keep" })
+  end
+
+  def test_a_failed_checksum_is_not_masked
+    text = "Pay GB83WEST12345698765432, car 1M8GDM9A1KP042788."
+    assert_equal text, mask(text, {})
+  end
+
+  def test_the_category_table_has_vehicle_and_the_iban_kind
+    assert_equal ["VEHICLE_IDENTIFICATION_NUMBER"], C::CATEGORIES["vehicle"]
+    assert_includes C::CATEGORIES["finance"], "INTERNATIONAL_BANK_ACCOUNT_NUMBER"
+  end
+
   def test_the_redactor_entry_points_thread_categories
     out = Vicary.redact_batch_with_report(["jane@example.com", "x jane@example.com"], JANE,
                                           names: "identity", categories: { "contact" => "keep" })

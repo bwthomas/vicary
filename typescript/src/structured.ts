@@ -39,6 +39,7 @@
 
 import { pin, rx, strip as stripWs } from "./whitespace.js";
 import { ALL_ON, KEEP, ON, SKIP } from "./categories.js";
+import { ibanSpans, vinSpans } from "./identifiers.js";
 import { global, PlaceholderMinter } from "./minter.js";
 
 // ---------------------------------------------------------------------------
@@ -512,6 +513,11 @@ export function maskStructured(
       claim(m.index, m.index + m[0].length, kind);
     }
   }
+
+  // IBAN and VIN claim only on a valid checksum. They run before cards so a
+  // spaced IBAN's digit groups are not taken as a Luhn-passing card.
+  for (const [s, e] of ibanSpans(text)) claim(s, e, "INTERNATIONAL_BANK_ACCOUNT_NUMBER");
+  for (const [s, e] of vinSpans(text)) claim(s, e, "VEHICLE_IDENTIFICATION_NUMBER");
 
   // Cards need the Luhn gate.
   for (const m of text.matchAll(CARD_CANDIDATE)) {
