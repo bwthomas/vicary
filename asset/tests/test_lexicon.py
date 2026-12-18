@@ -182,7 +182,9 @@ def test_regenerating_is_idempotent(tmp_path: Path) -> None:
 
 def test_every_lexicon_in_the_directory_is_discovered() -> None:
     """The sync step vendors what this returns, so a new file must appear here."""
-    assert lexicon.names() == sorted((*lexicon.STOP_WORD_LISTS, lexicon.COMMON_LOWER_CASE))
+    assert lexicon.names() == sorted(
+        (*lexicon.STOP_WORD_LISTS, lexicon.COMMON_LOWER_CASE, *lexicon.PLACE_LISTS)
+    )
     assert set(lexicon.names()) == {
         path.stem for path in config.LEXICON_DIR.glob("*.txt")
     }

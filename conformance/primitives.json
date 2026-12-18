@@ -4,28 +4,18 @@
       "accented": [
         [
           0,
-          2,
-          "na"
-        ],
-        [
-          3,
           5,
-          "ve"
+          "naïve"
         ],
         [
           6,
-          9,
-          "caf"
+          10,
+          "café"
         ],
         [
           11,
-          14,
-          "Ren"
-        ],
-        [
-          15,
           16,
-          "e"
+          "Renée"
         ],
         [
           17,
@@ -2929,8 +2919,8 @@
       "accented": [
         [
           11,
-          14,
-          "Ren"
+          16,
+          "Renée"
         ]
       ],
       "allcaps": [
@@ -4039,8 +4029,8 @@
       "accented": [
         [
           11,
-          14,
-          "Ren",
+          16,
+          "Renée",
           "NAME"
         ]
       ],
@@ -4459,8 +4449,14 @@
       "accented": [
         [
           11,
-          14,
-          "Ren",
+          16,
+          "Renée",
+          "NAME"
+        ],
+        [
+          0,
+          10,
+          "naïve café",
           "NAME"
         ]
       ],
@@ -5061,8 +5057,8 @@
       "accented": [
         [
           11,
-          14,
-          "Ren",
+          16,
+          "Renée",
           "NAME"
         ]
       ],
@@ -5716,13 +5712,13 @@
       "accented": [
         [
           0,
-          2,
-          "na"
+          5,
+          "naïve"
         ],
         [
           6,
-          9,
-          "caf"
+          10,
+          "café"
         ],
         [
           17,
@@ -7794,7 +7790,7 @@
     },
     "mask_candidates": {
       "accented": [
-        "naïve café {NAME_1}ée went home. i did too.",
+        "naïve café {NAME_1} went home. i did too.",
         1
       ],
       "allcaps": [
@@ -7842,8 +7838,8 @@
         2
       ],
       "iconic_relation": [
-        "My neighbor Robinson taught me how to throw a curveball.",
-        0
+        "My neighbor {NAME_1} taught me how to throw a curveball.",
+        1
       ],
       "inconsistent": [
         "My cousin {NAME_3} came over. my aunt {NAME_2} drove. we went to Akron. then {NAME_1} showed up. i was tired.",
@@ -7976,7 +7972,7 @@
     },
     "mask_candidates_unnumbered": {
       "accented": [
-        "naïve café {NAME}ée went home. i did too.",
+        "naïve café {NAME} went home. i did too.",
         1
       ],
       "allcaps": [
@@ -8024,8 +8020,8 @@
         2
       ],
       "iconic_relation": [
-        "My neighbor Robinson taught me how to throw a curveball.",
-        0
+        "My neighbor {NAME} taught me how to throw a curveball.",
+        1
       ],
       "inconsistent": [
         "My cousin {NAME} came over. my aunt {NAME} drove. we went to Akron. then {NAME} showed up. i was tired.",
@@ -8158,7 +8154,7 @@
     },
     "mask_candidates_with_keeps": {
       "accented": [
-        "naïve café {NAME_1}ée went home. i did too.",
+        "naïve café {NAME_1} went home. i did too.",
         1
       ],
       "allcaps": [
@@ -8206,8 +8202,8 @@
         2
       ],
       "iconic_relation": [
-        "My neighbor Robinson taught me how to throw a curveball.",
-        0
+        "My neighbor {NAME_1} taught me how to throw a curveball.",
+        1
       ],
       "inconsistent": [
         "My cousin {NAME_2} came over. my aunt Marisol drove. we went to Akron. then {NAME_1} showed up. i was tired.",
@@ -8340,7 +8336,7 @@
     },
     "mask_candidates_without_notability": {
       "accented": [
-        "naïve café {NAME_1}ée went home. i did too.",
+        "naïve café {NAME_1} went home. i did too.",
         1
       ],
       "allcaps": [
@@ -8541,7 +8537,7 @@
     },
     "mid_sentence_capitals": {
       "accented": [
-        "ren"
+        "renée"
       ],
       "allcaps": [],
       "bare_i": [
@@ -8702,7 +8698,7 @@
     },
     "mid_sentence_capitals_with_headings": {
       "accented": [
-        "ren"
+        "renée"
       ],
       "allcaps": [],
       "bare_i": [
@@ -8852,7 +8848,7 @@
     },
     "names_someone_in_the_writers_life": {
       "attachment-alone-keeps": true,
-      "boundary-after-accented": true,
+      "boundary-after-accented": false,
       "boundary-before-accented": true,
       "boundary-before-ascii-run": true,
       "character-described-by-relation": true,
@@ -9777,28 +9773,18 @@
       "accented": [
         [
           0,
-          2,
-          "na"
-        ],
-        [
-          3,
           5,
-          "ve"
+          "naïve"
         ],
         [
           6,
-          9,
-          "caf"
+          10,
+          "café"
         ],
         [
           11,
-          14,
-          "Ren"
-        ],
-        [
-          15,
           16,
-          "e"
+          "Renée"
         ],
         [
           17,
@@ -12685,6 +12671,153 @@
       ]
     }
   },
+  "classmate_probe": {
+    "frame": "Yesterday {name} and I walked home from school together.",
+    "leaks": [
+      "Set",
+      "Bes"
+    ],
+    "names": [
+      "Krishna",
+      "Lakshmi",
+      "Parvati",
+      "Rama",
+      "Sita",
+      "Indra",
+      "Arjuna",
+      "Shiva",
+      "Ganesh",
+      "Durga",
+      "Kali",
+      "Vishnu",
+      "Lakshman",
+      "Hanuman",
+      "Radha",
+      "Saraswati",
+      "Surya",
+      "Agni",
+      "Uma",
+      "Devi",
+      "Ravi",
+      "Arun",
+      "Karna",
+      "Bhima",
+      "Nala",
+      "Damayanti",
+      "Savitri",
+      "Ganga",
+      "Yamuna",
+      "Kama",
+      "Min",
+      "Mei",
+      "Lin",
+      "Wei",
+      "Guan",
+      "Yu",
+      "Nuwa",
+      "Fuxi",
+      "Mulan",
+      "Juno",
+      "Hera",
+      "Apollo",
+      "Thor",
+      "Loki",
+      "Odin",
+      "Freya",
+      "Frigg",
+      "Balder",
+      "Calliope",
+      "Clio",
+      "Ariadne",
+      "Persephone",
+      "Achilles",
+      "Nike",
+      "Athena",
+      "Artemis",
+      "Diana",
+      "Venus",
+      "Mars",
+      "Mercury",
+      "Minerva",
+      "Aurora",
+      "Luna",
+      "Penelope",
+      "Hector",
+      "Helen",
+      "Paris",
+      "Ajax",
+      "Jason",
+      "Medea",
+      "Electra",
+      "Orion",
+      "Atlas",
+      "Iris",
+      "Phoebe",
+      "Daphne",
+      "Echo",
+      "Narcissus",
+      "Psyche",
+      "Cupid",
+      "Pandora",
+      "Hermes",
+      "Zeus",
+      "Ares",
+      "Gaia",
+      "Rhea",
+      "Leda",
+      "Cassandra",
+      "Andromeda",
+      "Perseus",
+      "Theseus",
+      "Odysseus",
+      "Ulysses",
+      "Aeneas",
+      "Dido",
+      "Thalia",
+      "Selene",
+      "Eos",
+      "Hebe",
+      "Hestia",
+      "Demeter",
+      "Dionysus",
+      "Pan",
+      "Midas",
+      "Osiris",
+      "Isis",
+      "Horus",
+      "Anubis",
+      "Ra",
+      "Set",
+      "Bes",
+      "Maui",
+      "Pele",
+      "Gatsby",
+      "Romeo",
+      "Juliet",
+      "Ophelia",
+      "Portia",
+      "Othello",
+      "Hamlet",
+      "Atticus",
+      "Scout",
+      "Heathcliff",
+      "Darcy",
+      "Elizabeth",
+      "Beowulf",
+      "Gilgamesh",
+      "Merlin",
+      "Arthur",
+      "Lancelot",
+      "Galahad",
+      "Tristan",
+      "Isolde",
+      "Sinbad",
+      "Aladdin",
+      "Homer",
+      "Virgil",
+      "Dante"
+    ]
+  },
   "constants": {
     "allcaps_run": 3,
     "drops_capitals_min_rate": 0.1,
@@ -12776,6 +12909,7 @@
           "PHONE": "on",
           "PIN": "on",
           "SCHOOL": "on",
+          "STUDENT_ID": "on",
           "URL": "on",
           "USERNAME": "on",
           "US_BANK_ACCOUNT_NUMBER": "on",
@@ -12819,6 +12953,7 @@
           "PHONE": "on",
           "PIN": "on",
           "SCHOOL": "on",
+          "STUDENT_ID": "on",
           "URL": "on",
           "USERNAME": "on",
           "US_BANK_ACCOUNT_NUMBER": "on",
@@ -12862,6 +12997,7 @@
           "PHONE": "skip",
           "PIN": "on",
           "SCHOOL": "on",
+          "STUDENT_ID": "on",
           "URL": "on",
           "USERNAME": "on",
           "US_BANK_ACCOUNT_NUMBER": "on",
@@ -12905,6 +13041,7 @@
           "PHONE": "keep",
           "PIN": "on",
           "SCHOOL": "on",
+          "STUDENT_ID": "on",
           "URL": "on",
           "USERNAME": "on",
           "US_BANK_ACCOUNT_NUMBER": "on",
@@ -12947,6 +13084,7 @@
           "PHONE": "skip",
           "PIN": "on",
           "SCHOOL": "on",
+          "STUDENT_ID": "on",
           "URL": "on",
           "USERNAME": "on",
           "US_BANK_ACCOUNT_NUMBER": "on",
@@ -12987,6 +13125,7 @@
           "PHONE": "on",
           "PIN": "on",
           "SCHOOL": "on",
+          "STUDENT_ID": "on",
           "URL": "on",
           "USERNAME": "on",
           "US_BANK_ACCOUNT_NUMBER": "on",
@@ -13029,6 +13168,7 @@
           "PHONE": "on",
           "PIN": "on",
           "SCHOOL": "on",
+          "STUDENT_ID": "on",
           "URL": "keep",
           "USERNAME": "keep",
           "US_BANK_ACCOUNT_NUMBER": "on",
@@ -13071,6 +13211,7 @@
           "PHONE": "keep",
           "PIN": "on",
           "SCHOOL": "on",
+          "STUDENT_ID": "on",
           "URL": "on",
           "USERNAME": "on",
           "US_BANK_ACCOUNT_NUMBER": "on",
@@ -13115,6 +13256,7 @@
           "PHONE": "on",
           "PIN": "on",
           "SCHOOL": "skip",
+          "STUDENT_ID": "keep",
           "URL": "on",
           "USERNAME": "on",
           "US_BANK_ACCOUNT_NUMBER": "on",
@@ -13157,6 +13299,7 @@
           "PHONE": "on",
           "PIN": "on",
           "SCHOOL": "on",
+          "STUDENT_ID": "on",
           "URL": "on",
           "USERNAME": "on",
           "US_BANK_ACCOUNT_NUMBER": "on",
@@ -13199,6 +13342,7 @@
           "PHONE": "on",
           "PIN": "on",
           "SCHOOL": "on",
+          "STUDENT_ID": "on",
           "URL": "on",
           "USERNAME": "on",
           "US_BANK_ACCOUNT_NUMBER": "on",
@@ -13241,6 +13385,7 @@
           "PHONE": "on",
           "PIN": "on",
           "SCHOOL": "on",
+          "STUDENT_ID": "on",
           "URL": "on",
           "USERNAME": "on",
           "US_BANK_ACCOUNT_NUMBER": "on",
@@ -13281,6 +13426,7 @@
           "PHONE": "on",
           "PIN": "on",
           "SCHOOL": "skip",
+          "STUDENT_ID": "on",
           "URL": "on",
           "USERNAME": "on",
           "US_BANK_ACCOUNT_NUMBER": "on",
@@ -13321,6 +13467,7 @@
           "PHONE": "on",
           "PIN": "on",
           "SCHOOL": "on",
+          "STUDENT_ID": "on",
           "URL": "on",
           "USERNAME": "on",
           "US_BANK_ACCOUNT_NUMBER": "on",
@@ -13361,6 +13508,7 @@
           "PHONE": "on",
           "PIN": "on",
           "SCHOOL": "on",
+          "STUDENT_ID": "on",
           "URL": "on",
           "USERNAME": "on",
           "US_BANK_ACCOUNT_NUMBER": "on",
@@ -13407,6 +13555,7 @@
           "PHONE": "on",
           "PIN": "on",
           "SCHOOL": "on",
+          "STUDENT_ID": "on",
           "URL": "on",
           "USERNAME": "on",
           "US_BANK_ACCOUNT_NUMBER": "on",
@@ -13452,6 +13601,7 @@
           "PHONE": "on",
           "PIN": "on",
           "SCHOOL": "on",
+          "STUDENT_ID": "on",
           "URL": "on",
           "USERNAME": "on",
           "US_BANK_ACCOUNT_NUMBER": "on",
@@ -13497,6 +13647,7 @@
           "PHONE": "on",
           "PIN": "on",
           "SCHOOL": "on",
+          "STUDENT_ID": "on",
           "URL": "on",
           "USERNAME": "on",
           "US_BANK_ACCOUNT_NUMBER": "on",
@@ -13542,6 +13693,7 @@
           "PHONE": "skip",
           "PIN": "on",
           "SCHOOL": "on",
+          "STUDENT_ID": "on",
           "URL": "on",
           "USERNAME": "on",
           "US_BANK_ACCOUNT_NUMBER": "on",
@@ -13587,6 +13739,7 @@
           "PHONE": "on",
           "PIN": "on",
           "SCHOOL": "on",
+          "STUDENT_ID": "on",
           "URL": "on",
           "USERNAME": "on",
           "US_BANK_ACCOUNT_NUMBER": "on",
@@ -13632,6 +13785,7 @@
           "PHONE": "on",
           "PIN": "on",
           "SCHOOL": "on",
+          "STUDENT_ID": "on",
           "URL": "on",
           "USERNAME": "on",
           "US_BANK_ACCOUNT_NUMBER": "on",
@@ -13677,6 +13831,7 @@
           "PHONE": "on",
           "PIN": "on",
           "SCHOOL": "on",
+          "STUDENT_ID": "on",
           "URL": "on",
           "USERNAME": "on",
           "US_BANK_ACCOUNT_NUMBER": "on",
@@ -13722,6 +13877,7 @@
           "PHONE": "skip",
           "PIN": "on",
           "SCHOOL": "on",
+          "STUDENT_ID": "on",
           "URL": "on",
           "USERNAME": "on",
           "US_BANK_ACCOUNT_NUMBER": "on",
@@ -13765,6 +13921,7 @@
           "PHONE": "on",
           "PIN": "on",
           "SCHOOL": "on",
+          "STUDENT_ID": "on",
           "URL": "on",
           "USERNAME": "on",
           "US_BANK_ACCOUNT_NUMBER": "on",
@@ -13807,6 +13964,7 @@
           "PHONE": "on",
           "PIN": "on",
           "SCHOOL": "on",
+          "STUDENT_ID": "on",
           "URL": "on",
           "USERNAME": "on",
           "US_BANK_ACCOUNT_NUMBER": "on",
@@ -13849,6 +14007,7 @@
           "PHONE": "on",
           "PIN": "on",
           "SCHOOL": "on",
+          "STUDENT_ID": "on",
           "URL": "on",
           "USERNAME": "on",
           "US_BANK_ACCOUNT_NUMBER": "on",
@@ -13889,6 +14048,7 @@
           "PHONE": "on",
           "PIN": "on",
           "SCHOOL": "on",
+          "STUDENT_ID": "on",
           "URL": "on",
           "USERNAME": "on",
           "US_BANK_ACCOUNT_NUMBER": "on",
@@ -13929,6 +14089,7 @@
           "PHONE": "on",
           "PIN": "on",
           "SCHOOL": "on",
+          "STUDENT_ID": "on",
           "URL": "on",
           "USERNAME": "on",
           "US_BANK_ACCOUNT_NUMBER": "on",
@@ -13969,6 +14130,7 @@
           "PHONE": "on",
           "PIN": "on",
           "SCHOOL": "on",
+          "STUDENT_ID": "on",
           "URL": "on",
           "USERNAME": "on",
           "US_BANK_ACCOUNT_NUMBER": "on",
@@ -14009,6 +14171,7 @@
           "PHONE": "on",
           "PIN": "skip",
           "SCHOOL": "on",
+          "STUDENT_ID": "on",
           "URL": "on",
           "USERNAME": "on",
           "US_BANK_ACCOUNT_NUMBER": "skip",
@@ -14049,6 +14212,7 @@
           "PHONE": "on",
           "PIN": "on",
           "SCHOOL": "on",
+          "STUDENT_ID": "on",
           "URL": "on",
           "USERNAME": "on",
           "US_BANK_ACCOUNT_NUMBER": "on",
@@ -14091,6 +14255,7 @@
           "PHONE": "on",
           "PIN": "on",
           "SCHOOL": "on",
+          "STUDENT_ID": "on",
           "URL": "on",
           "USERNAME": "on",
           "US_BANK_ACCOUNT_NUMBER": "on",
@@ -14131,6 +14296,7 @@
           "PHONE": "on",
           "PIN": "on",
           "SCHOOL": "on",
+          "STUDENT_ID": "on",
           "URL": "on",
           "USERNAME": "on",
           "US_BANK_ACCOUNT_NUMBER": "on",
@@ -14171,6 +14337,7 @@
           "PHONE": "on",
           "PIN": "on",
           "SCHOOL": "on",
+          "STUDENT_ID": "on",
           "URL": "on",
           "USERNAME": "on",
           "US_BANK_ACCOUNT_NUMBER": "on",
@@ -14211,6 +14378,7 @@
           "PHONE": "on",
           "PIN": "on",
           "SCHOOL": "on",
+          "STUDENT_ID": "on",
           "URL": "on",
           "USERNAME": "on",
           "US_BANK_ACCOUNT_NUMBER": "on",
@@ -14251,6 +14419,7 @@
           "PHONE": "on",
           "PIN": "on",
           "SCHOOL": "on",
+          "STUDENT_ID": "on",
           "URL": "on",
           "USERNAME": "on",
           "US_BANK_ACCOUNT_NUMBER": "on",
@@ -14291,6 +14460,7 @@
           "PHONE": "on",
           "PIN": "on",
           "SCHOOL": "on",
+          "STUDENT_ID": "on",
           "URL": "on",
           "USERNAME": "on",
           "US_BANK_ACCOUNT_NUMBER": "on",
@@ -14331,6 +14501,7 @@
           "PHONE": "on",
           "PIN": "on",
           "SCHOOL": "on",
+          "STUDENT_ID": "on",
           "URL": "on",
           "USERNAME": "on",
           "US_BANK_ACCOUNT_NUMBER": "on",
@@ -14371,6 +14542,7 @@
           "PHONE": "skip",
           "PIN": "on",
           "SCHOOL": "on",
+          "STUDENT_ID": "on",
           "URL": "on",
           "USERNAME": "on",
           "US_BANK_ACCOUNT_NUMBER": "on",
@@ -14414,6 +14586,7 @@
           "PHONE": "on",
           "PIN": "on",
           "SCHOOL": "on",
+          "STUDENT_ID": "on",
           "URL": "on",
           "USERNAME": "on",
           "US_BANK_ACCOUNT_NUMBER": "on",
@@ -14457,6 +14630,7 @@
           "PHONE": "on",
           "PIN": "on",
           "SCHOOL": "on",
+          "STUDENT_ID": "on",
           "URL": "on",
           "USERNAME": "on",
           "US_BANK_ACCOUNT_NUMBER": "on",
@@ -14500,6 +14674,7 @@
           "PHONE": "on",
           "PIN": "on",
           "SCHOOL": "on",
+          "STUDENT_ID": "on",
           "URL": "on",
           "USERNAME": "on",
           "US_BANK_ACCOUNT_NUMBER": "on",
@@ -14547,7 +14722,8 @@
         "US_SOCIAL_SECURITY_NUMBER",
         "US_PASSPORT_NUMBER",
         "DRIVER_ID",
-        "LICENSE_PLATE"
+        "LICENSE_PLATE",
+        "STUDENT_ID"
       ],
       "location": [
         "ADDRESS",
@@ -14676,7 +14852,7 @@
       {
         "name": "Thor",
         "text": "Thor one two three four novel.",
-        "vouches": false,
+        "vouches": true,
         "window": 4
       },
       {
@@ -14768,6 +14944,234 @@
         "text": "",
         "vouches": false,
         "window": 4
+      },
+      {
+        "name": "Thor",
+        "text": "The poet's Thor fought the giants.",
+        "vouches": true,
+        "window": 4
+      },
+      {
+        "name": "Thor",
+        "text": "The author’s Thor fought the giants.",
+        "vouches": true,
+        "window": 4
+      },
+      {
+        "name": "Thor",
+        "text": "The authors' Thor fought the giants.",
+        "vouches": true,
+        "window": 4
+      },
+      {
+        "name": "Thor",
+        "text": "In god's hall Thor sat down.",
+        "vouches": true,
+        "window": 4
+      },
+      {
+        "name": "Thor",
+        "text": "In God's hall Thor sat down.",
+        "vouches": false,
+        "window": 4
+      },
+      {
+        "name": "Krishna",
+        "text": "Thor's mom and Krishna went home.",
+        "vouches": false,
+        "window": 4
+      },
+      {
+        "name": "Thor",
+        "text": "Thor one two three four left.",
+        "vouches": true,
+        "window": 0
+      },
+      {
+        "name": "Thor",
+        "text": "We read one two three four Thor today.",
+        "vouches": true,
+        "window": 0
+      },
+      {
+        "name": "Thor",
+        "text": "Thor uno dos tres cuatro cinco left.",
+        "vouches": false,
+        "window": 0
+      },
+      {
+        "name": "Thor",
+        "text": "We read uno dos tres cuatro cinco Thor today.",
+        "vouches": false,
+        "window": 0
+      },
+      {
+        "name": "Thor",
+        "text": "Thor and one myth ran.",
+        "vouches": true,
+        "window": 4
+      },
+      {
+        "name": "Thor",
+        "text": "Thor and one myths ran.",
+        "vouches": true,
+        "window": 4
+      },
+      {
+        "name": "Thor",
+        "text": "Thor and one mythology ran.",
+        "vouches": true,
+        "window": 4
+      },
+      {
+        "name": "Thor",
+        "text": "Thor and one mythological ran.",
+        "vouches": true,
+        "window": 4
+      },
+      {
+        "name": "Thor",
+        "text": "Thor and one god ran.",
+        "vouches": true,
+        "window": 4
+      },
+      {
+        "name": "Thor",
+        "text": "Thor and one gods ran.",
+        "vouches": true,
+        "window": 4
+      },
+      {
+        "name": "Thor",
+        "text": "Thor and one goddess ran.",
+        "vouches": true,
+        "window": 4
+      },
+      {
+        "name": "Thor",
+        "text": "Thor and one goddesses ran.",
+        "vouches": true,
+        "window": 4
+      },
+      {
+        "name": "Thor",
+        "text": "Thor and one deity ran.",
+        "vouches": true,
+        "window": 4
+      },
+      {
+        "name": "Thor",
+        "text": "Thor and one deities ran.",
+        "vouches": true,
+        "window": 4
+      },
+      {
+        "name": "Thor",
+        "text": "Thor and one legend ran.",
+        "vouches": true,
+        "window": 4
+      },
+      {
+        "name": "Thor",
+        "text": "Thor and one legends ran.",
+        "vouches": true,
+        "window": 4
+      },
+      {
+        "name": "Thor",
+        "text": "Thor and one epic ran.",
+        "vouches": true,
+        "window": 4
+      },
+      {
+        "name": "Thor",
+        "text": "Thor and one novel ran.",
+        "vouches": true,
+        "window": 4
+      },
+      {
+        "name": "Thor",
+        "text": "Thor and one novels ran.",
+        "vouches": true,
+        "window": 4
+      },
+      {
+        "name": "Thor",
+        "text": "Thor and one novella ran.",
+        "vouches": true,
+        "window": 4
+      },
+      {
+        "name": "Thor",
+        "text": "Thor and one poem ran.",
+        "vouches": true,
+        "window": 4
+      },
+      {
+        "name": "Thor",
+        "text": "Thor and one poems ran.",
+        "vouches": true,
+        "window": 4
+      },
+      {
+        "name": "Thor",
+        "text": "Thor and one poet ran.",
+        "vouches": true,
+        "window": 4
+      },
+      {
+        "name": "Thor",
+        "text": "Thor and one playwright ran.",
+        "vouches": true,
+        "window": 4
+      },
+      {
+        "name": "Thor",
+        "text": "Thor and one author ran.",
+        "vouches": true,
+        "window": 4
+      },
+      {
+        "name": "Thor",
+        "text": "Thor and one authors ran.",
+        "vouches": true,
+        "window": 4
+      },
+      {
+        "name": "Thor",
+        "text": "Thor and one protagonist ran.",
+        "vouches": true,
+        "window": 4
+      },
+      {
+        "name": "Thor",
+        "text": "Thor and one antagonist ran.",
+        "vouches": true,
+        "window": 4
+      },
+      {
+        "name": "Thor",
+        "text": "Thor and one character ran.",
+        "vouches": true,
+        "window": 4
+      },
+      {
+        "name": "Thor",
+        "text": "Thor and one characters ran.",
+        "vouches": true,
+        "window": 4
+      },
+      {
+        "name": "Thor",
+        "text": "Thor and one narrator ran.",
+        "vouches": true,
+        "window": 4
+      },
+      {
+        "name": "Thor",
+        "text": "Thor and one hero ran.",
+        "vouches": false,
+        "window": 4
       }
     ],
     "cues": [
@@ -14801,7 +15205,11 @@
     "default_window": 4,
     "tiers": {
       "jay gatsby": "full_name",
-      "the great gatsby": "title"
+      "one two three four thor": "title",
+      "the great gatsby": "title",
+      "thor one two three four": "title",
+      "thor uno dos tres cuatro cinco": "title",
+      "uno dos tres cuatro cinco thor": "title"
     }
   },
   "name_forms": [
@@ -15124,6 +15532,8 @@
       "neighbors",
       "neighbour",
       "neighbours",
+      "partner",
+      "partners",
       "principal",
       "roommate",
       "sister",
@@ -15147,6 +15557,7 @@
     "overridable_tiers": [
       "demonym",
       "full_name",
+      "iconic_short",
       "literary",
       "title"
     ],
@@ -17472,6 +17883,206 @@
       }
     ]
   },
+  "subject_of_a_clause": {
+    "adverbs": [
+      "again",
+      "almost",
+      "already",
+      "also",
+      "always",
+      "even",
+      "just",
+      "never",
+      "often",
+      "once",
+      "seldom",
+      "sometimes",
+      "soon",
+      "still",
+      "then"
+    ],
+    "common_lower_case": [
+      {
+        "common": false,
+        "word": "Don"
+      },
+      {
+        "common": false,
+        "word": "Bob"
+      },
+      {
+        "common": true,
+        "word": "Will"
+      },
+      {
+        "common": true,
+        "word": "Hope"
+      },
+      {
+        "common": true,
+        "word": "Laughter"
+      },
+      {
+        "common": true,
+        "word": "Tears"
+      },
+      {
+        "common": true,
+        "word": "Instinct"
+      },
+      {
+        "common": true,
+        "word": "Hope's"
+      },
+      {
+        "common": false,
+        "word": "Iv"
+      },
+      {
+        "common": false,
+        "word": "Horus"
+      }
+    ],
+    "leads_a_clause": [
+      {
+        "end": 5,
+        "leads": true,
+        "text": "Horus said, hello"
+      },
+      {
+        "end": 7,
+        "leads": true,
+        "text": "Zorvath walked home"
+      },
+      {
+        "end": 7,
+        "leads": true,
+        "text": "Zorvath always finishes"
+      },
+      {
+        "end": 7,
+        "leads": true,
+        "text": "Velmira quickly walked"
+      },
+      {
+        "end": 7,
+        "leads": false,
+        "text": "Velmira fly walked"
+      },
+      {
+        "end": 10,
+        "leads": false,
+        "text": "Boisterous laughs rang"
+      },
+      {
+        "end": 4,
+        "leads": true,
+        "text": "Odin\tsaid nothing"
+      },
+      {
+        "end": 4,
+        "leads": false,
+        "text": "Odin said's"
+      },
+      {
+        "end": 4,
+        "leads": false,
+        "text": "Odin, said"
+      },
+      {
+        "end": 4,
+        "leads": false,
+        "text": "Odin"
+      },
+      {
+        "end": 10,
+        "leads": false,
+        "text": "Technology changes everything"
+      },
+      {
+        "end": 4,
+        "leads": false,
+        "text": "Odin never"
+      },
+      {
+        "end": 4,
+        "leads": false,
+        "text": "Odin seriously considered"
+      }
+    ],
+    "verbs": [
+      "added",
+      "admits",
+      "admitted",
+      "agreed",
+      "agrees",
+      "answered",
+      "argued",
+      "argues",
+      "asked",
+      "asks",
+      "ate",
+      "believes",
+      "called",
+      "came",
+      "cried",
+      "decided",
+      "decides",
+      "drove",
+      "exclaimed",
+      "explained",
+      "explains",
+      "finished",
+      "finishes",
+      "hated",
+      "hates",
+      "insisted",
+      "insists",
+      "knew",
+      "laughed",
+      "learned",
+      "liked",
+      "lived",
+      "loved",
+      "loves",
+      "mentioned",
+      "met",
+      "muttered",
+      "nodded",
+      "played",
+      "promised",
+      "ran",
+      "replied",
+      "said",
+      "sat",
+      "says",
+      "screamed",
+      "shouted",
+      "sighed",
+      "slept",
+      "smiled",
+      "stood",
+      "studied",
+      "tells",
+      "texted",
+      "thinks",
+      "told",
+      "tried",
+      "visited",
+      "walked",
+      "wanted",
+      "wants",
+      "warned",
+      "warns",
+      "went",
+      "whispered",
+      "wondered",
+      "wonders",
+      "writes",
+      "wrote",
+      "yelled"
+    ]
+  },
   "suffixes": {
     "landmark": [
       "aquarium",
@@ -17851,8 +18462,10 @@
             "Zorblax"
           ]
         },
-        "masked": "My Zorbian friend Zorblax came over.",
-        "restore_map": {},
+        "masked": "My Zorbian friend {NAME_1} came over.",
+        "restore_map": {
+          "{NAME_1}": "Zorblax"
+        },
         "text": "My Zorbian friend Zorblax came over."
       },
       {

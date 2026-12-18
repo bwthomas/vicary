@@ -40,6 +40,8 @@ def test_both_assets_are_described(tmp_path: Path) -> None:
     assert set(payload["assets"]) == {
         "common_lower_case_words.txt",
         "notability.txt.gz",
+        "place_countries.txt",
+        "place_first_level_divisions.txt",
         "stop_words_never_capitalised.txt",
         "stop_words_sometimes_capitalised.txt",
     }

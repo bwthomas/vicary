@@ -35,7 +35,7 @@ export const CATEGORIES: Readonly<Record<string, readonly string[]>> = {
   location: ["ADDRESS", "ZIP_CODE", "LOCATION"],
   identity: [
     "AGE", "DATE_OF_BIRTH", "US_SOCIAL_SECURITY_NUMBER",
-    "US_PASSPORT_NUMBER", "DRIVER_ID", "LICENSE_PLATE",
+    "US_PASSPORT_NUMBER", "DRIVER_ID", "LICENSE_PLATE", "STUDENT_ID",
   ],
   finance: [
     "CREDIT_DEBIT_CARD_NUMBER", "CREDIT_DEBIT_CARD_CVV",

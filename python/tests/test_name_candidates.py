@@ -2191,3 +2191,40 @@ def test_a_known_miss_an_author_subject_without_a_cue_is_masked() -> None:
     # sentence vouches for him (no cue, no title). Not a frame, because a KEEP
     # frame that misses would break the 100% KEEP-precision gate.
     assert "Homer" not in _redact_lowercase("Homer wrote the Iliad.")
+
+
+# A first-person tie outweighs a notable-name keep: a comma may close the
+# relation noun, and "me and X" / "X and I" is the tie itself (2026-12-18).
+@pytest.mark.parametrize(("text", "name", "tied"), [
+    ("My dad, Kevin Hill, is a nurse.", "Kevin Hill", True),
+    ("My lab partner, John Clark, did the work.", "John Clark", True),
+    ("Jennifer Brady and I walked home.", "Jennifer Brady", True),
+    ("Me and Jennifer Brady stayed late.", "Jennifer Brady", True),
+    ("My hero, Abraham Lincoln, freed slaves.", "Abraham Lincoln", False),
+    ("Abraham Lincoln and the war changed it.", "Abraham Lincoln", False),
+    ("Hawaii and Abraham Lincoln", "Abraham Lincoln", False),
+])
+def test_first_person_tie_survives_a_comma_and_coordination(text, name, tied):
+    start = text.index(name)
+    assert nc.names_someone_the_writer_knows(text, start, start + len(name)) is tied
+
+
+def test_iconic_short_is_overridable_by_the_attached_tie():
+    assert "iconic_short" in nc.OVERRIDABLE_TIERS
+    assert "place" not in nc.OVERRIDABLE_TIERS
+
+
+@pytest.mark.parametrize(("text", "found"), [
+    ("My mom's maiden name was Bora.", ["Bora"]),
+    ("Her last name used to be Montoya.", ["Montoya"]),
+    ("My last name is Ortiz Garcia.", ["Ortiz Garcia"]),
+    ("Her last name was Ruiz before the wedding.", ["Ruiz"]),
+    ("My abuela's maiden name was Dueñas.", ["Dueñas"]),
+    ("Romeo's last name is Montague.", []),
+    ("Her last name was Finch.", []),
+    ("My maiden name\nwas Smith", []),
+])
+def test_cued_surnames(text, found):
+    got = nc.cued_surnames(text)
+    assert [c.text for c in got] == found
+    assert all(text[c.start:c.end] == c.text and c.kind == "NAME" for c in got)

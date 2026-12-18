@@ -142,6 +142,25 @@ _AGE = re.compile(
     re.IGNORECASE,
 )
 
+#: A student, school, lunch or library number the sentence names as one: "my ID
+#: number is 12345", "student # 4471023", "ID# 88213". Only the digits are the
+#: identifier; the cue stays as the writer's prose. A bare "ID" is a cue only
+#: before a marker (number, no, #, :) or after a possessive, so "Boise, ID 83702"
+#: stays a ZIP. Spaces and tabs only, so a newline ends the cue.
+_STUDENT_ID = re.compile(
+    r"\b(?:(?:student|school|lunch|pupil|library)[ \t]+"
+    r"(?:id|i\.d\.|identification|number|num|no\.?|#|code)"
+    r"|(?:my|his|her|their|your|our)[ \t]+(?:id|i\.d\.)"
+    r"|(?:id|i\.d\.)(?=[ \t]*(?:number|num\b|no\b|#|:)))"
+    r"(?:[ \t]*(?:number|num|no\.?|#|code))?[ \t]*(?:(?:is|was|:|-)[ \t]*)*#?[ \t]*"
+    r"([0-9]{4,10})(?![0-9A-Za-z_-]|[.,/][0-9])",
+    re.IGNORECASE,
+)
+
+#: The cheap test that lets most essays skip :data:`_STUDENT_ID`: no run of
+#: four digits, no student ID.
+_FOUR_DIGITS = re.compile(r"[0-9]{4}")
+
 #: URLs. Student essays cite them, and a personal profile URL is PII.
 _URL = re.compile(
     r"\bhttps?://[^\s<>\"']+|\bwww\.[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+[^\s<>\"']*"
@@ -587,6 +606,12 @@ class LocalNameClassifier:
         for m in _CARD_CANDIDATE.finditer(text):
             if _luhn_ok(re.sub(r"\D", "", m.group(0))):
                 _claim(m.start(), m.end(), "CREDIT_DEBIT_CARD_NUMBER")
+
+        # A cued student ID before ZIP, which would take "My ID number is
+        # 12345." for a ZIP. Only the digits are claimed.
+        if _FOUR_DIGITS.search(text) is not None:
+            for m in _STUDENT_ID.finditer(text):
+                _claim(m.start(1), m.end(1), "STUDENT_ID")
 
         # ZIP and AGE come last: both are bare digits and would otherwise claim
         # characters belonging to a phone, SSN, card or street address.

@@ -48,6 +48,12 @@ COMMON_LOWER_CASE = "common_lower_case_words"
 #: The authored lists `python -m vicary_build lexicon` inflects.
 INFLECTED_LISTS: tuple[str, ...] = STOP_WORD_LISTS
 
+#: The place names the cued-place detector keeps, by level. Vendored like the
+#: stoplist halves but never inflected: a place has no plural to generate.
+PLACE_COUNTRIES = "place_countries"
+PLACE_FIRST_LEVEL_DIVISIONS = "place_first_level_divisions"
+PLACE_LISTS: tuple[str, str] = (PLACE_COUNTRIES, PLACE_FIRST_LEVEL_DIVISIONS)
+
 
 def stop_words() -> frozenset[str]:
     """Every word that must never become a name candidate: both halves, unioned."""

@@ -32,7 +32,7 @@ def test_the_category_table_is_the_approved_one() -> None:
         "online": {"URL", "USERNAME", "IP_ADDRESS", "MAC_ADDRESS"},
         "location": {"ADDRESS", "ZIP_CODE", "LOCATION"},
         "identity": {"AGE", "DATE_OF_BIRTH", "US_SOCIAL_SECURITY_NUMBER",
-                     "US_PASSPORT_NUMBER", "DRIVER_ID", "LICENSE_PLATE"},
+                     "US_PASSPORT_NUMBER", "DRIVER_ID", "LICENSE_PLATE", "STUDENT_ID"},
         "finance": {"CREDIT_DEBIT_CARD_NUMBER", "CREDIT_DEBIT_CARD_CVV",
                     "CREDIT_DEBIT_CARD_EXPIRY", "US_BANK_ACCOUNT_NUMBER",
                     "US_BANK_ROUTING_NUMBER", "PIN",

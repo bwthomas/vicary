@@ -83,6 +83,26 @@ def test_structured_entities_are_masked(text: str, placeholder: str) -> None:
     assert placeholder in out
 
 
+@pytest.mark.parametrize(
+    "text,expected",
+    [
+        # Five digits before a full stop are a ZIP's shape; the cue says ID.
+        ("My ID number is 48213.", "My ID number is {STUDENT_ID}."),
+        ("student number 4471023 and ID# 88213 ok",
+         "student number {STUDENT_ID} and ID# {STUDENT_ID} ok"),
+        ("My lunch number was 4521 in 2010.", "My lunch number was {STUDENT_ID} in 2010."),
+        # A bare state code is not a cue: Idaho's ZIPs stay ZIPs.
+        ("We moved to Boise, ID 83702 last year.", "We moved to Boise, ID {ZIP_CODE} last year."),
+        # "my idea" is not "my ID", and a newline ends the cue.
+        ("my idea 12345 here", "my idea 12345 here"),
+        ("my ID\n123456 here", "my ID\n123456 here"),
+    ],
+)
+def test_a_cued_student_id_masks_only_its_digits(text: str, expected: str) -> None:
+    out = _mask(text)
+    assert out.replace("{LOCATION}", "Boise") == expected
+
+
 def test_the_literal_is_gone_not_merely_flagged() -> None:
     """Recall means the span is absent, not that we noticed it."""
     out = _mask("reach me at m.delacroix2011@westfieldhigh.k12.oh.us")
@@ -431,3 +451,14 @@ def test_held_out_gap_shapes_are_masked_and_lookalikes_are_not(text: str, expect
 
     redactor = build_redactor_if_enabled("guard-native", render="placeholder")
     assert redactor.redact_inbound(text).text == expected
+
+
+def test_a_first_person_birth_cue_masks_the_place_unless_a_country_or_state() -> None:
+    from vicary.name_candidates import cued_places
+    assert [c.text for c in cued_places("I was born in Joplin, Missouri.")] == ["Joplin"]
+    assert [c.text for c in cued_places("My hometown is St. Louis now.")] == ["St. Louis"]
+    assert [c.text for c in cued_places("I was born in Toledo. Then we moved.")] == ["Toledo"]
+    assert cued_places("I was born in May 2009.") == []
+    assert cued_places("Lincoln was born in Kentucky.") == []
+    assert [c.text for c in cued_places("I am from Texas, but I was born in Joplin.")] == [
+        "Texas", "Joplin"]  # the caller keeps Texas on the gazetteer's place tier

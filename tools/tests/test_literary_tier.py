@@ -79,8 +79,11 @@ def test_a_narrative_word_is_no_literary_cue(church: str) -> None:
 
 
 def test_the_caller_sets_how_near_a_genre_word_must_be() -> None:
-    far = "We read a novel in class last week and then Thor and I walked home."
+    far = "We read a novel in class last week and then Thor walked home with us."
     near = "The god Thor carried a hammer."
+    # "Thor and I" is the writer's own first-person tie, which outweighs the
+    # literary keep whatever the window is.
+    tied = "We read a novel in class last week and then Thor and I walked home."
 
     def redact(text: str, **options: int | None) -> str:
         return build_redactor_if_enabled("guard-native", **options).redact_inbound(text).text
@@ -89,6 +92,7 @@ def test_the_caller_sets_how_near_a_genre_word_must_be() -> None:
     assert "Thor" in redact(far, literary_cue_window=None)
     assert "Thor" in redact(near)
     assert "Thor" not in redact(near, literary_cue_window=0)
+    assert "Thor" not in redact(tied, literary_cue_window=None)
 
 
 @pytest.mark.parametrize("bad", [-1, True, "4"])

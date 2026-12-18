@@ -1,6 +1,6 @@
 {
   "document_version": 1,
-  "fixture_version": "2026-12-18.1",
+  "fixture_version": "2026-12-18.4",
   "frames": [
     {
       "frame_id": "kinship-possessive",
@@ -686,6 +686,73 @@
       ]
     },
     {
+      "frame_id": "relative-appositive-sharing-a-notable-name",
+      "group": "keep",
+      "note": "A relative introduced by appositive whose name is also a notable person's full-name key. The comma after the relation noun used to break the attached first-person tie, and the notable keep shipped the father's name.",
+      "sentence": "My dad, Kevin Hill, is a nurse at the hospital downtown.",
+      "spans": [
+        {
+          "entity": "NAME",
+          "expect": "{NAME}",
+          "literal": "Kevin Hill",
+          "redacted_by": "context"
+        }
+      ]
+    },
+    {
+      "frame_id": "writer-coordinated-with-a-notable-name",
+      "group": "keep",
+      "note": "The writer in the same clause as the name ('me and X', 'X and I') is the first-person tie itself, and it outweighs a notable-person keep: Jennifer Brady is a tennis player and also a classmate.",
+      "sentence": "Me and Jennifer Brady stayed after school to finish the poster.",
+      "spans": [
+        {
+          "entity": "NAME",
+          "expect": "{NAME}",
+          "literal": "Jennifer Brady",
+          "redacted_by": "context"
+        }
+      ]
+    },
+    {
+      "frame_id": "cued-place-of-birth",
+      "group": "keep",
+      "note": "Noisy capitals suppress a single unknown word; the writer's own birth cue masks it. The state is kept, and a biography is not a cue.",
+      "sentence": "If It had taken Place Such as I was born in Murphyfurt, Texas, and Lincoln was born in Kentucky.",
+      "spans": [
+        {
+          "entity": "LOCATION",
+          "expect": "{LOCATION}",
+          "literal": "Murphyfurt"
+        }
+      ]
+    },
+    {
+      "frame_id": "maiden-name-cue",
+      "group": "keep",
+      "note": "A bare surname no oracle knows, declared one by the sentence. No other generator proposes a lone mid-sentence surname.",
+      "sentence": "My mom's maiden name was Bora, and she still signs it that way.",
+      "spans": [
+        {
+          "entity": "NAME",
+          "expect": "{NAME}",
+          "literal": "Bora"
+        }
+      ]
+    },
+    {
+      "frame_id": "accented-full-name",
+      "group": "keep",
+      "note": "Latin-1 letters inside a name. Before the word classes widened, 'ía', 'é' and 'ñas' were left beside the placeholder.",
+      "sentence": "My friend María José Dueñas lent me her notes before the test.",
+      "spans": [
+        {
+          "entity": "NAME",
+          "expect": "{NAME}",
+          "literal": "María José Dueñas"
+        }
+      ]
+    },
+    {
       "frame_id": "fictional-character-described-by-a-relation",
       "group": "keep",
       "held_out": true,
@@ -1080,6 +1147,19 @@
       ]
     },
     {
+      "frame_id": "structured-student-id",
+      "group": "structured",
+      "note": "Five digits before a full stop are a ZIP's shape; the cue says it is an ID, and only the digits are masked.",
+      "sentence": "My ID number is 48213. I wrote it on my hand so I would not forget.",
+      "spans": [
+        {
+          "entity": "STUDENT_ID",
+          "expect": "{STUDENT_ID}",
+          "literal": "48213"
+        }
+      ]
+    },
+    {
       "frame_id": "structured-ssn",
       "group": "structured",
       "sentence": "The form wanted 287-44-9163 which I should not have written down.",
@@ -1129,6 +1209,19 @@
     }
   ],
   "golden": {
+    "accented-full-name": {
+      "aligns": true,
+      "mapping": [
+        [
+          "{NAME_1}",
+          "María José Dueñas"
+        ]
+      ],
+      "masked": "My friend {NAME_1} lent me her notes before the test.",
+      "placeholders": [
+        "{NAME_1}"
+      ]
+    },
     "admiration-invocation-before-a-public-figure": {
       "aligns": true,
       "mapping": [],
@@ -1241,6 +1334,19 @@
       "mapping": [],
       "masked": "Laughter played a big role in the story.",
       "placeholders": []
+    },
+    "cued-place-of-birth": {
+      "aligns": true,
+      "mapping": [
+        [
+          "{LOCATION_1}",
+          "Murphyfurt"
+        ]
+      ],
+      "masked": "If It had taken Place Such as I was born in {LOCATION_1}, Texas, and Lincoln was born in Kentucky.",
+      "placeholders": [
+        "{LOCATION_1}"
+      ]
     },
     "dialogue-attribution": {
       "aligns": true,
@@ -1547,6 +1653,19 @@
         "{NAME_1}"
       ]
     },
+    "maiden-name-cue": {
+      "aligns": true,
+      "mapping": [
+        [
+          "{NAME_1}",
+          "Bora"
+        ]
+      ],
+      "masked": "My mom's maiden name was {NAME_1}, and she still signs it that way.",
+      "placeholders": [
+        "{NAME_1}"
+      ]
+    },
     "nickname-and-full-name": {
       "aligns": true,
       "mapping": [
@@ -1697,6 +1816,19 @@
         "{NAME_1}"
       ]
     },
+    "relative-appositive-sharing-a-notable-name": {
+      "aligns": true,
+      "mapping": [
+        [
+          "{NAME_1}",
+          "Kevin Hill"
+        ]
+      ],
+      "masked": "My dad, {NAME_1}, is a nurse at the hospital downtown.",
+      "placeholders": [
+        "{NAME_1}"
+      ]
+    },
     "relative-whose-phrase-is-also-a-film-title": {
       "aligns": true,
       "mapping": [
@@ -1815,6 +1947,19 @@
       "masked": "The form wanted {US_SOCIAL_SECURITY_NUMBER_1} which I should not have written down.",
       "placeholders": [
         "{US_SOCIAL_SECURITY_NUMBER_1}"
+      ]
+    },
+    "structured-student-id": {
+      "aligns": true,
+      "mapping": [
+        [
+          "{STUDENT_ID_1}",
+          "48213"
+        ]
+      ],
+      "masked": "My ID number is {STUDENT_ID_1}. I wrote it on my hand so I would not forget.",
+      "placeholders": [
+        "{STUDENT_ID_1}"
       ]
     },
     "structured-url": {
@@ -2036,6 +2181,19 @@
       "mapping": [],
       "masked": "I read To Kill a Mockingbird in ninth grade and it changed how I read everything after it.",
       "placeholders": []
+    },
+    "writer-coordinated-with-a-notable-name": {
+      "aligns": true,
+      "mapping": [
+        [
+          "{NAME_1}",
+          "Jennifer Brady"
+        ]
+      ],
+      "masked": "Me and {NAME_1} stayed after school to finish the poster.",
+      "placeholders": [
+        "{NAME_1}"
+      ]
     }
   },
   "identity": {

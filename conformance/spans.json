@@ -4306,6 +4306,466 @@
       ]
     },
     {
+      "case_id": "frame:relative-appositive-sharing-a-notable-name",
+      "masked": "My dad, {NAME_1}, is a nurse at the hospital downtown.",
+      "original": "My dad, Kevin Hill, is a nurse at the hospital downtown.",
+      "restore_map": {
+        "{NAME_1}": "Kevin Hill"
+      },
+      "spans": [
+        {
+          "new_end": 16,
+          "new_start": 8,
+          "orig_end": 18,
+          "orig_start": 8
+        }
+      ],
+      "to_original": [
+        [
+          0,
+          0
+        ],
+        [
+          7,
+          7
+        ],
+        [
+          8,
+          8
+        ],
+        [
+          9,
+          8
+        ],
+        [
+          12,
+          8
+        ],
+        [
+          15,
+          8
+        ],
+        [
+          16,
+          18
+        ],
+        [
+          17,
+          19
+        ],
+        [
+          54,
+          56
+        ]
+      ],
+      "to_redacted": [
+        [
+          0,
+          0
+        ],
+        [
+          7,
+          7
+        ],
+        [
+          8,
+          8
+        ],
+        [
+          9,
+          8
+        ],
+        [
+          13,
+          8
+        ],
+        [
+          17,
+          8
+        ],
+        [
+          18,
+          16
+        ],
+        [
+          19,
+          17
+        ],
+        [
+          56,
+          54
+        ]
+      ]
+    },
+    {
+      "case_id": "frame:writer-coordinated-with-a-notable-name",
+      "masked": "Me and {NAME_1} stayed after school to finish the poster.",
+      "original": "Me and Jennifer Brady stayed after school to finish the poster.",
+      "restore_map": {
+        "{NAME_1}": "Jennifer Brady"
+      },
+      "spans": [
+        {
+          "new_end": 15,
+          "new_start": 7,
+          "orig_end": 21,
+          "orig_start": 7
+        }
+      ],
+      "to_original": [
+        [
+          0,
+          0
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          7,
+          7
+        ],
+        [
+          8,
+          7
+        ],
+        [
+          11,
+          7
+        ],
+        [
+          14,
+          7
+        ],
+        [
+          15,
+          21
+        ],
+        [
+          16,
+          22
+        ],
+        [
+          57,
+          63
+        ]
+      ],
+      "to_redacted": [
+        [
+          0,
+          0
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          7,
+          7
+        ],
+        [
+          8,
+          7
+        ],
+        [
+          14,
+          7
+        ],
+        [
+          20,
+          7
+        ],
+        [
+          21,
+          15
+        ],
+        [
+          22,
+          16
+        ],
+        [
+          63,
+          57
+        ]
+      ]
+    },
+    {
+      "case_id": "frame:cued-place-of-birth",
+      "masked": "If It had taken Place Such as I was born in {LOCATION_1}, Texas, and Lincoln was born in Kentucky.",
+      "original": "If It had taken Place Such as I was born in Murphyfurt, Texas, and Lincoln was born in Kentucky.",
+      "restore_map": {
+        "{LOCATION_1}": "Murphyfurt"
+      },
+      "spans": [
+        {
+          "new_end": 56,
+          "new_start": 44,
+          "orig_end": 54,
+          "orig_start": 44
+        }
+      ],
+      "to_original": [
+        [
+          0,
+          0
+        ],
+        [
+          43,
+          43
+        ],
+        [
+          44,
+          44
+        ],
+        [
+          45,
+          44
+        ],
+        [
+          50,
+          44
+        ],
+        [
+          55,
+          44
+        ],
+        [
+          56,
+          54
+        ],
+        [
+          57,
+          55
+        ],
+        [
+          98,
+          96
+        ]
+      ],
+      "to_redacted": [
+        [
+          0,
+          0
+        ],
+        [
+          43,
+          43
+        ],
+        [
+          44,
+          44
+        ],
+        [
+          45,
+          44
+        ],
+        [
+          49,
+          44
+        ],
+        [
+          53,
+          44
+        ],
+        [
+          54,
+          56
+        ],
+        [
+          55,
+          57
+        ],
+        [
+          96,
+          98
+        ]
+      ]
+    },
+    {
+      "case_id": "frame:maiden-name-cue",
+      "masked": "My mom's maiden name was {NAME_1}, and she still signs it that way.",
+      "original": "My mom's maiden name was Bora, and she still signs it that way.",
+      "restore_map": {
+        "{NAME_1}": "Bora"
+      },
+      "spans": [
+        {
+          "new_end": 33,
+          "new_start": 25,
+          "orig_end": 29,
+          "orig_start": 25
+        }
+      ],
+      "to_original": [
+        [
+          0,
+          0
+        ],
+        [
+          24,
+          24
+        ],
+        [
+          25,
+          25
+        ],
+        [
+          26,
+          25
+        ],
+        [
+          29,
+          25
+        ],
+        [
+          32,
+          25
+        ],
+        [
+          33,
+          29
+        ],
+        [
+          34,
+          30
+        ],
+        [
+          67,
+          63
+        ]
+      ],
+      "to_redacted": [
+        [
+          0,
+          0
+        ],
+        [
+          24,
+          24
+        ],
+        [
+          25,
+          25
+        ],
+        [
+          26,
+          25
+        ],
+        [
+          27,
+          25
+        ],
+        [
+          28,
+          25
+        ],
+        [
+          29,
+          33
+        ],
+        [
+          30,
+          34
+        ],
+        [
+          63,
+          67
+        ]
+      ]
+    },
+    {
+      "case_id": "frame:accented-full-name",
+      "masked": "My friend {NAME_1} lent me her notes before the test.",
+      "original": "My friend María José Dueñas lent me her notes before the test.",
+      "restore_map": {
+        "{NAME_1}": "María José Dueñas"
+      },
+      "spans": [
+        {
+          "new_end": 18,
+          "new_start": 10,
+          "orig_end": 27,
+          "orig_start": 10
+        }
+      ],
+      "to_original": [
+        [
+          0,
+          0
+        ],
+        [
+          9,
+          9
+        ],
+        [
+          10,
+          10
+        ],
+        [
+          11,
+          10
+        ],
+        [
+          14,
+          10
+        ],
+        [
+          17,
+          10
+        ],
+        [
+          18,
+          27
+        ],
+        [
+          19,
+          28
+        ],
+        [
+          53,
+          62
+        ]
+      ],
+      "to_redacted": [
+        [
+          0,
+          0
+        ],
+        [
+          9,
+          9
+        ],
+        [
+          10,
+          10
+        ],
+        [
+          11,
+          10
+        ],
+        [
+          18,
+          10
+        ],
+        [
+          26,
+          10
+        ],
+        [
+          27,
+          18
+        ],
+        [
+          28,
+          19
+        ],
+        [
+          62,
+          53
+        ]
+      ]
+    },
+    {
       "case_id": "frame:relation-led-title-written-as-a-title",
       "masked": "We stayed with the {NAME_1} family in July. My Cousin Vinny is my favorite movie and I have seen it four times.",
       "original": "We stayed with the Alvarez family in July. My Cousin Vinny is my favorite movie and I have seen it four times.",
@@ -6194,6 +6654,98 @@
       ]
     },
     {
+      "case_id": "frame:structured-student-id",
+      "masked": "My ID number is {STUDENT_ID_1}. I wrote it on my hand so I would not forget.",
+      "original": "My ID number is 48213. I wrote it on my hand so I would not forget.",
+      "restore_map": {
+        "{STUDENT_ID_1}": "48213"
+      },
+      "spans": [
+        {
+          "new_end": 30,
+          "new_start": 16,
+          "orig_end": 21,
+          "orig_start": 16
+        }
+      ],
+      "to_original": [
+        [
+          0,
+          0
+        ],
+        [
+          15,
+          15
+        ],
+        [
+          16,
+          16
+        ],
+        [
+          17,
+          16
+        ],
+        [
+          23,
+          16
+        ],
+        [
+          29,
+          16
+        ],
+        [
+          30,
+          21
+        ],
+        [
+          31,
+          22
+        ],
+        [
+          76,
+          67
+        ]
+      ],
+      "to_redacted": [
+        [
+          0,
+          0
+        ],
+        [
+          15,
+          15
+        ],
+        [
+          16,
+          16
+        ],
+        [
+          17,
+          16
+        ],
+        [
+          18,
+          16
+        ],
+        [
+          20,
+          16
+        ],
+        [
+          21,
+          30
+        ],
+        [
+          22,
+          31
+        ],
+        [
+          67,
+          76
+        ]
+      ]
+    },
+    {
       "case_id": "frame:structured-ssn",
       "masked": "The form wanted {US_SOCIAL_SECURITY_NUMBER_1} which I should not have written down.",
       "original": "The form wanted 287-44-9163 which I should not have written down.",
@@ -6568,6 +7120,6 @@
     "to_redacted": "an offset inside a replaced span maps to the start of its placeholder"
   },
   "document_version": 1,
-  "fixture_version": "2026-12-18.1",
+  "fixture_version": "2026-12-18.4",
   "reference_arm": "local-gazetteer-lowercase"
 }

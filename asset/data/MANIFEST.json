@@ -29,6 +29,20 @@
         "title": 38024
       }
     },
+    "place_countries.txt": {
+      "bytes": 8629,
+      "entries": 494,
+      "format": 1,
+      "min_package_version": "0.4.0",
+      "sha256": "1625e4c7bc54bd6e8e86398ca9b1c53172d7b1428e88fd82d82a6be5339f18af"
+    },
+    "place_first_level_divisions.txt": {
+      "bytes": 83020,
+      "entries": 5926,
+      "format": 1,
+      "min_package_version": "0.4.0",
+      "sha256": "39f0bd22d3e685ada6b299793485189a4217f2a8a9f0730e75f66e55d471ab96"
+    },
     "stop_words_never_capitalised.txt": {
       "bytes": 8396,
       "entries": 550,

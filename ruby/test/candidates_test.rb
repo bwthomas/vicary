@@ -861,9 +861,8 @@ class CandidatesTest < Minitest::Test
   def test_the_override_reaches_the_tiers_built_from_ordinary_names_not_place
     # A place is not a person, and a bare iconic surname has its own
     # document-level rule with its own guard.
-    assert_equal %w[demonym full_name literary title], C::OVERRIDABLE_TIERS.to_a.sort
+    assert_equal %w[demonym full_name iconic_short literary title], C::OVERRIDABLE_TIERS.to_a.sort
     refute_includes C::OVERRIDABLE_TIERS, "place"
-    refute_includes C::OVERRIDABLE_TIERS, "iconic_short"
   end
 
   def test_pythons_word_boundary_not_javascripts_on_both_sides_of_a_cue
@@ -1040,3 +1039,47 @@ class CaseVarianceTest < Minitest::Test
     assert_equal [[1, 5]], kept.call([3, 7], [1, 5])
   end
 end
+
+# A first-person tie outweighs a notable-name keep: a comma may close the
+# relation noun, and "me and X" / "X and I" is the tie itself (2026-12-18).
+class FirstPersonTieTest < Minitest::Test
+  C = Vicary::Candidates
+
+  def test_a_first_person_tie_survives_a_comma_and_coordination
+    [
+      ["My dad, Kevin Hill, is a nurse.", "Kevin Hill", true],
+      ["My lab partner, John Clark, did the work.", "John Clark", true],
+      ["Jennifer Brady and I walked home.", "Jennifer Brady", true],
+      ["Me and Jennifer Brady stayed late.", "Jennifer Brady", true],
+      ["My hero, Abraham Lincoln, freed slaves.", "Abraham Lincoln", false],
+      ["Abraham Lincoln and the war changed it.", "Abraham Lincoln", false],
+      ["Hawaii and Abraham Lincoln", "Abraham Lincoln", false],
+    ].each do |text, name, tied|
+      start = text.index(name)
+      assert_equal tied, C.names_someone_the_writer_knows?(text, start, start + name.length), text
+    end
+    assert_includes C::OVERRIDABLE_TIERS, "iconic_short"
+    refute_includes C::OVERRIDABLE_TIERS, "place"
+  end
+
+  def test_cued_surnames
+    [
+      ["My mom's maiden name was Bora.", ["Bora"]],
+      ["Her last name used to be Montoya.", ["Montoya"]],
+      ["My last name is Ortiz Garcia.", ["Ortiz Garcia"]],
+      ["Her last name was Ruiz before the wedding.", ["Ruiz"]],
+      ["My abuela's maiden name was Dueñas.", ["Dueñas"]],
+      ["Romeo's last name is Montague.", []],
+      ["Her last name was Finch.", []],
+      ["My maiden name\nwas Smith", []],
+    ].each do |text, found|
+      got = C.send(:cued_surnames, text)
+      assert_equal found, got.map(&:text), text
+      got.each do |c|
+        assert_equal c.text, text[c.start...c.end]
+        assert_equal "NAME", c.kind
+      end
+    end
+  end
+end
+

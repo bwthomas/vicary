@@ -58,6 +58,22 @@ The cue window was counted on the text after identities, emails and phones becam
 
 A lone sentence-initial capital that no tier knew was dropped as orthography, so "Horus said, \"I will go.\"" and "Zorvath always finishes the draft early." left the name in the text. It is now masked when a closed-list person verb follows it, directly or after an adverb, unless a title, a genre word or the sources vouch for it. A word the document also writes lower case, or one in the new measured `common_lower_case_words` lexicon ("Laughter", "Will", "Hope"), is exempt. On a 20-name by 13-frame leak probe, leaks fell from 144/260 to 24/260 (the rest are verbs outside the list, such as "grabbed" and "is"); the ASAP set-8 over-fire gate stays at 0.6087 against its 0.61 bar and persuade-20 at 6.90 against 7.4. Same behaviour in all three ports; pinned by 13 new frames (fixture 2026-12-18.1) and a `subject_of_a_clause` block in `conformance/primitives.json`.
 
+### A place of birth after a first-person cue is masked
+
+"I was born in Murphyfurt", "I'm originally from Toledo" and "I was born in Joplin" shipped the town: an unknown word in a noisy essay was not proposed, and a notable short name was kept. After a first-person birth or origin cue ("I was born/raised in", "I grew up in", "I'm (originally) from", "my family/parents came from", "my hometown/birthplace is"), the capitalised run of up to three words is masked as `LOCATION` whatever the oracles say. A country or state (the gazetteer's `place` tier, e.g. Texas, Mexico) and a month are kept, and "Lincoln was born in …" is not a cue. Conformance fixture 2026-12-18.3 adds the frame `cued-place-of-birth`.
+
+### Cued student IDs are masked as STUDENT_ID
+
+"My ID number is 12345.", "student number 4471023" and "ID# 88213" shipped the number, or masked it as a ZIP code. A new `STUDENT_ID` kind in the `identity` category masks the digits (4-10) after a student, school, lunch, pupil or library ID/number cue, a possessive "my ID", or an "ID" followed by number, no, # or a colon. Only the digits are masked; the cue stays. It runs after cards and before ZIP, so a bare state code is not a cue and "Boise, ID 83702" stays a ZIP. Conformance fixture 2026-12-18.2 adds the frame `structured-student-id`.
+
+### A first-person tie outweighs a notable-name keep
+
+"My dad, Kevin Hill, is a nurse.", "My lab partner, John Clark, …" and "Jennifer Brady and I walked home" shipped the name, because the gazetteer knew a notable person by it and the attached-relation override needed the relation noun to run straight into the name. A comma may now close the relation noun, "partner" is a relation cue, "me and X" / "X and I" count as the tie, and the override reaches the `iconic_short` tier ("My cousin Teresa", "Me and Peter"). Impersonal mentions keep their keeps. Held-out family-member leak 2.30% → 1.23%; ASAP set 8 and persuade-20 masked output byte-identical.
+
+### Maiden and changed surnames are masked
+
+A surname declared by the sentence — "maiden name was/is X", "last name used to be X", "my … last name is X", "last name was X before …" — is masked even when no oracle knows it. Conformance fixture 2026-12-18.1 adds four frames (relative appositive, writer coordination, maiden-name cue, accented full name).
+
 ### Accented names are masked whole
 
 Every word class in name detection was `[A-Za-z]`, so an accented name was cut at each accent: `María José Dueñas` came out as `{NAME_2}ía {LOCATION_1}é {NAME_1}ñas` and `Inés Orta` as `Inés {NAME_1}`. Word classes now include the Latin-1 letters (U+00C0-U+00FF less × and ÷), pinned as the same explicit ranges in all three ports. On 9,000 held-out name cases (fresh templates, ASAP sets 1-7, Faker en_US/es_MX/en_IN), surviving accent fragments fell from 475 to 0. Letters past Latin-1 (Ł, Ž, ş) still break a word.

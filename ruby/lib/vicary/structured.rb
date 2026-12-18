@@ -117,6 +117,24 @@ module Vicary
       "|(?<=\\b(?:#{USPS_STATES})\\p{White_Space})" '\d{5}(?:-\d{4})?\b',
     )
 
+    # A student, school, lunch or library number the sentence names as one: "my
+    # ID number is 12345", "student # 4471023", "ID# 88213". Only the digits are
+    # the identifier; the cue stays as the writer's prose. A bare "ID" is a cue
+    # only before a marker (number, no, #, :) or after a possessive, so "Boise,
+    # ID 83702" stays a ZIP. Spaces and tabs only, so a newline ends the cue.
+    STUDENT_ID = Regexp.new(
+      '\b(?:(?:student|school|lunch|pupil|library)[ \t]+' \
+      '(?:id|i\.d\.|identification|number|num|no\.?|#|code)' \
+      '|(?:my|his|her|their|your|our)[ \t]+(?:id|i\.d\.)' \
+      '|(?:id|i\.d\.)(?=[ \t]*(?:number|num\b|no\b|#|:)))' \
+      '(?:[ \t]*(?:number|num|no\.?|#|code))?[ \t]*(?:(?:is|was|:|-)[ \t]*)*#?[ \t]*' \
+      '([0-9]{4,10})(?![0-9A-Za-z_-]|[.,/][0-9])',
+      Regexp::IGNORECASE,
+    )
+
+    # The cheap test that lets most essays skip STUDENT_ID: no four digits, no ID.
+    FOUR_DIGITS = /[0-9]{4}/
+
     # Explicit age statements. Bare numbers are not ages; the phrasing is.
     AGE = /\b(?:(?:I\p{White_Space}+am|I'm|aged?|age(?:d)?\p{White_Space}+of)\p{White_Space}+)(\d{1,2})\b(?=\p{White_Space}*(?:years?\p{White_Space}+old)?)|\b(\d{1,2})\p{White_Space}+years?\p{White_Space}+old\b/i
 
@@ -422,6 +440,12 @@ module Vicary
         # Cards need the Luhn gate.
         scan_spans(text, CARD_CANDIDATE) do |m|
           claim.call(m.begin(0), m.end(0), "CREDIT_DEBIT_CARD_NUMBER") if luhn_ok?(m[0].gsub(/\D/, ""))
+        end
+
+        # A cued student ID before ZIP, which would take "My ID number is 12345."
+        # for a ZIP. Only the digits are claimed.
+        if text.match?(FOUR_DIGITS)
+          scan_spans(text, STUDENT_ID) { |m| claim.call(m.begin(1), m.end(1), "STUDENT_ID") }
         end
 
         # ZIP and AGE come last: both are bare digits and would otherwise claim

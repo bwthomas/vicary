@@ -527,7 +527,7 @@ any type inside it, to one of three modes (`categories=` in every port, or
 | `contact` | EMAIL, PHONE |
 | `online` | URL, USERNAME, IP_ADDRESS, MAC_ADDRESS |
 | `location` | ADDRESS, ZIP_CODE, LOCATION |
-| `identity` | AGE, DATE_OF_BIRTH, US_SOCIAL_SECURITY_NUMBER, US_PASSPORT_NUMBER, DRIVER_ID, LICENSE_PLATE |
+| `identity` | AGE, DATE_OF_BIRTH, US_SOCIAL_SECURITY_NUMBER, US_PASSPORT_NUMBER, DRIVER_ID, LICENSE_PLATE, STUDENT_ID |
 | `finance` | CREDIT_DEBIT_CARD_NUMBER, CREDIT_DEBIT_CARD_CVV, CREDIT_DEBIT_CARD_EXPIRY, US_BANK_ACCOUNT_NUMBER, US_BANK_ROUTING_NUMBER, PIN, INTERNATIONAL_BANK_ACCOUNT_NUMBER |
 | `credentials` | PASSWORD, AWS_ACCESS_KEY, AWS_SECRET_KEY |
 | `affiliation` | ORGANIZATION, SCHOOL |
@@ -713,10 +713,20 @@ footballer, and both are also somebody's neighbour. No threshold separates them
 from the people students write about (Atticus Finch sits at 17 sitelinks, the
 hole "Alice Adams" at 24), so a keep is overridable by the sentence: a
 **first-person relation attached to the name** — immediately before it, or in the
-appositive immediately after — beats a `title` or `full` keep.
+appositive immediately after — beats a `title`, `full` or `iconic_short` keep. A
+comma may close the relation noun ("My dad, Kevin Hill, is a nurse"), and the
+writer coordinated with the name ("me and X", "X and I") is the tie itself.
+A surname the sentence declares — after "maiden name was/is", "last name used
+to be", "my … last name is", or "last name was X before" — is masked whatever
+the oracles say about it. So is a place after a first-person birth or origin
+cue ("I was born in", "I grew up in", "I'm originally from", "my hometown is"),
+as `LOCATION`, unless the gazetteer files it as a country or state or it is a
+month; "Lincoln was born in Kentucky" is not the writer and is not a cue.
 
 ```
 My neighbor Alice Adams walked me to the bus stop  -> redact
+Me and Jennifer Brady stayed after school          -> redact
+My mom's maiden name was Bora                      -> redact
 Atticus Finch is the kind of father who ...        -> keep  (relation, not the writer's)
 I read Harry Potter with my little brother         -> keep  (first person, not attached)
 ```
@@ -964,7 +974,8 @@ output bytes even where it changes no verdict:
    them until after identity interpolation shredded them into
    `{NAME_2}.{NAME_1}{USERNAME_1}.k12.oh.us`. Then the student's own name, school
    and acronym. Then every remaining syntactic entity: SSN, IP, phone, street
-   address, date of birth, `@handle`, payment card behind a Luhn gate, ZIP and age.
+   address, date of birth, `@handle`, payment card behind a Luhn gate, a cued
+   student ID ("my ID number is …"; only the digits), ZIP and age.
    Every one of these reads the writer's original text, and where two claim the
    same characters the one listed first wins. The text is written once, after all
    of them have run.

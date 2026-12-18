@@ -157,6 +157,27 @@ class StructuredTest < Minitest::Test
     assert_equal text, Vicary.redact(text, IDENTITY)
   end
 
+  def test_a_first_person_birth_cue_masks_the_place_unless_a_country_or_state
+    out = Vicary.redact("I am from Texas, but I was born in Joplin.", IDENTITY)
+    assert_includes out, "Texas"
+    refute_includes out, "Joplin"
+    assert_equal "I was born in May 2009.", Vicary.redact("I was born in May 2009.", IDENTITY)
+    assert_equal "Lincoln was born in Kentucky.", Vicary.redact("Lincoln was born in Kentucky.", IDENTITY)
+    assert_equal "My hometown is {LOCATION_1} now.", Vicary.redact("My hometown is St. Louis now.", IDENTITY)
+  end
+
+  def test_a_cued_student_id_masks_only_its_digits
+    # Five digits before a full stop are a ZIP's shape; the cue says ID.
+    assert_equal "My ID number is {STUDENT_ID_1}.", Vicary.redact("My ID number is 48213.", IDENTITY)
+    assert_equal "student number {STUDENT_ID_1} and ID# {STUDENT_ID_2} ok",
+                 Vicary.redact("student number 4471023 and ID# 88213 ok", IDENTITY)
+    # A bare state code is not a cue: Idaho's ZIPs stay ZIPs.
+    assert_includes Vicary.redact("We moved to Boise, ID 83702 last year.", IDENTITY), "ID {ZIP_CODE_1}"
+    # "my idea" is not "my ID", and a newline ends the cue.
+    assert_equal "my idea 12345 here", Vicary.redact("my idea 12345 here", IDENTITY)
+    assert_equal "my ID\n123456 here", Vicary.redact("my ID\n123456 here", IDENTITY)
+  end
+
   def test_the_age_pattern_masks_the_digits_and_leaves_the_prose
     # "I am … years old" is the student's own writing and has to survive; only the
     # number is PII.

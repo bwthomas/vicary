@@ -1867,15 +1867,20 @@ export function leadsAClause(text: string, end: number): boolean {
  * surname ("Alice Adams" is a 1921 novel; "Alan Ford" is a footballer), and each
  * keeps whichever private individual happens to carry it.
  *
- * `place` and `iconic_short` are excluded and stay excluded. A place is not a
- * person, and a bare iconic surname has its own document-level rule with its own
- * guard ({@link namesSomeoneInTheWritersLife}).
+ * `iconic_short` joined on 2026-12-18: the tier holds bare given names too
+ * ("Teresa", "Peter", "Calvin"), and "My cousin Teresa" or "Me and Peter" kept
+ * the writer's own relative or classmate. Only the strict attached tie of
+ * {@link namesSomeoneTheWriterKnows} reaches it; a bare iconic surname discussed
+ * impersonally still has its document-level rule
+ * ({@link namesSomeoneInTheWritersLife}). `place` stays excluded: a place is not
+ * a person.
  */
 export const OVERRIDABLE_TIERS: ReadonlySet<string> = new Set([
   "title",
   "full_name",
   "demonym",
   "literary",
+  "iconic_short",
 ]);
 
 /**
@@ -1900,7 +1905,7 @@ export const RELATION_CUES: ReadonlySet<string> = new Set([
   "mom", "mother", "dad", "father", "stepdad", "stepmom",
   "coach", "teacher", "tutor", "principal", "babysitter",
   "friend", "friends", "bestfriend", "classmate", "classmates", "roommate",
-  "teammate", "teammates", "boss", "coworker",
+  "teammate", "teammates", "boss", "coworker", "partner", "partners",
 ]);
 
 /**
@@ -1965,12 +1970,24 @@ const MODIFIERS = `(?:[${LOWER}][${LOWER}'’-]*\\s+){0,2}`;
 /**
  * "my cousin " immediately before the span. Anchored at the end: the relation
  * phrase has to run right up to the name, which is what makes it name *that*
- * person rather than merely appear in the same sentence.
+ * person rather than merely appear in the same sentence. One comma may close the
+ * relation noun, because the appositive "My dad, Kevin Hill, is a nurse" is the
+ * commonest way a student introduces a relative, and without it every relative
+ * who shares a notable person's name shipped unmasked.
  */
 export const RELATION_ATTACHED_BEFORE = rx(
-  `${NOT_WORD_BEFORE}(?:my|our)\\s+${MODIFIERS}(?:${RELATION_ALTERNATION})\\s+$`,
+  `${NOT_WORD_BEFORE}(?:my|our)\\s+${MODIFIERS}(?:${RELATION_ALTERNATION}),?\\s+$`,
   "u",
 );
+
+/**
+ * The writer coordinated with the name: "me and Jennifer Brady", "Jennifer
+ * Brady and I". The writer is in the clause with this person, which is the
+ * first-person tie itself rather than a clue about it. Same shape as the
+ * sources module's with-writer patterns.
+ */
+const COORDINATED_BEFORE = /(?<![a-z])(?:me|i) and $/u;
+const COORDINATED_AFTER = /^ and (?:i|me)(?![a-z])/u;
 
 /**
  * ", my next-door neighbor" immediately after it. The comma is required — an
@@ -2294,6 +2311,7 @@ export function namesSomeoneTheWriterKnows(
   // `match`, not `search`: the reference anchors this one at the start of the
   // window, and the pattern's own `^` carries that.
   if (RELATION_ATTACHED_AFTER.test(after)) return true;
+  if (COORDINATED_BEFORE.test(before) || COORDINATED_AFTER.test(after)) return true;
   // The relation expressed as distance — "Alice Adams, who lives two doors down
   // from us". Same attachment requirement (the clause is the appositive that
   // follows the name), plus a first-person pronoun, because "two doors down" on
@@ -3199,6 +3217,21 @@ export function candidatesToMask(
     if (skipKinds.has(candidate.kind)) continue;
     masked.push(candidate);
   }
+  if (!skipKinds.has("NAME")) {
+    for (const candidate of cuedSurnames(text)) {
+      if (!loweredKeep.has(candidate.text.toLowerCase())) masked.push(candidate);
+    }
+  }
+  if (!skipKinds.has("LOCATION")) {
+    for (const candidate of cuedPlaces(text)) {
+      if (
+        !loweredKeep.has(candidate.text.toLowerCase()) &&
+        (notabilityTier === undefined || notabilityTier(candidate.text) !== PLACE_TIER)
+      ) {
+        masked.push(candidate);
+      }
+    }
+  }
   // Generation can emit a span twice, or one inside another ("TEENAGE GIRL" and
   // "AGE"). The widest wins, so no fragment of a masked span is left showing and
   // no placeholder is spliced into another.
@@ -3223,6 +3256,92 @@ export function candidatesToMask(
     kept = joinCandidates(text, kept, contributedMasked);
   }
   return kept.sort((a, b) => b.start - a.start);
+}
+
+/**
+ * A surname the sentence itself declares to be one: "my mom's maiden name was
+ * Bora", "her last name used to be Montoya", "my last name is Ortiz". The cue is
+ * syntax, not a lookup, so it masks whatever capitalised word follows. Graded
+ * like the relation tie: "maiden name" and "used to be" are personal by
+ * themselves; a plain "last name is" needs the writer's own "my"/"our", unless
+ * the sentence dates the name to "before" something. Words are joined by spaces
+ * only, so a newline ends the cue.
+ */
+const SURNAME_WORD = `[${UPPER}][${LETTER}'’-]*`;
+const SURNAME_CUE = new RegExp(
+  `(?<![${LETTER}])(?:` +
+    `[Mm]aiden +[Nn]ame +(?:was|is)` +
+    `|(?:[Ll]ast +[Nn]ame|[Ss]urname) +used +to +be` +
+    `|(?:[Mm]y|[Oo]ur) +(?:[${LOWER}][${LOWER}'’]* +){0,2}` +
+    `(?:[Ll]ast +[Nn]ame|[Ss]urname) +(?:was|is)` +
+    `) +(${SURNAME_WORD}(?: ${SURNAME_WORD})?)` +
+    `|(?<![${LETTER}])(?:[Ll]ast +[Nn]ame|[Ss]urname) +was +(` +
+    `${SURNAME_WORD}(?: ${SURNAME_WORD})?) +before(?![${LETTER}])`,
+  "gu",
+);
+
+/** Every surname a maiden-name or last-name cue declares, as NAME candidates. */
+export function cuedSurnames(text: string): Candidate[] {
+  const found: Candidate[] = [];
+  for (const m of text.matchAll(SURNAME_CUE)) {
+    const name = m[1] ?? m[2]!;
+    // The name ends the match, or sits just before its " before".
+    const tail = m[1] !== undefined ? 0 : / +before$/u.exec(m[0])![0].length;
+    const start = m.index! + m[0].length - tail - name.length;
+    found.push({ text: name, start, end: start + name.length, kind: "NAME" });
+  }
+  return found;
+}
+
+/**
+ * A place the writer says they were born in, grew up in or come from: "I was
+ * born in Murphyfurt", "I'm originally from Toledo, Ohio", "my hometown is
+ * Kearney". The cue is first-person syntax, so it masks the capitalised run
+ * after it as a LOCATION whatever the oracles think of it. Only the gazetteer's
+ * `place` tier (a country or state) is kept, and so is a month ("born in May").
+ * "Lincoln was born in …" is a biography, so the cue needs "I", "we", "my" or
+ * "our". Words are joined by single spaces and "." joins nothing but
+ * St./Ft./Mt., so "Toledo. Then" stays "Toledo".
+ */
+const PLACE_WORD = `(?:(?:St|Ft|Mt)\\. +)?[${UPPER}][${LETTER}'’-]*`;
+const PLACE_CUE = new RegExp(
+  `(?<![${LETTER}])(?:` +
+    `(?:[Ii]|[Ww]e) +(?:was|were) +(?:born(?: +and +raised)?|raised) +in` +
+    `|(?:[Ii]|[Ww]e) +grew +up +in` +
+    `|(?:[Ii]'m|[Ii]’m|[Ii] +am|[Ii] +was|[Ww]e're|[Ww]e’re|[Ww]e +are|[Ww]e +were)` +
+    ` +(?:originally +)?from` +
+    `|(?:[Mm]y|[Oo]ur) +(?:family|parents|ancestors?) +(?:is|are|was|were|came|comes|come)` +
+    ` +(?:originally +)?from` +
+    `|(?:[Mm]y|[Oo]ur) +(?:hometown|home +town|birthplace|birth +place) +(?:is|was)(?: +in)?` +
+    `) +(${PLACE_WORD}(?: ${PLACE_WORD}){0,2})`,
+  "gu",
+);
+
+/** The gazetteer tier cuedPlaces keeps: countries and states. */
+export const PLACE_TIER = "place";
+
+/** Months, which follow "born in" as often as places do. */
+const MONTHS = new Set([
+  "january", "february", "march", "april", "may", "june", "july", "august",
+  "september", "october", "november", "december",
+  "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec",
+]);
+
+/** The words every PLACE_CUE alternative contains; a text with none skips the regex. */
+const PLACE_CUE_WORDS = ["born", "raised", "grew", "from", "home", "birth"];
+
+/** Every place a first-person birth or origin cue names, as LOCATION candidates. */
+export function cuedPlaces(text: string): Candidate[] {
+  if (!PLACE_CUE_WORDS.some((word) => text.includes(word))) return [];
+  const found: Candidate[] = [];
+  for (const m of text.matchAll(PLACE_CUE)) {
+    const place = m[1]!;
+    if (MONTHS.has(place.toLowerCase())) continue;
+    // The place ends the match.
+    const start = m.index! + m[0].length - place.length;
+    found.push({ text: place, start, end: start + place.length, kind: "LOCATION" });
+  }
+  return found;
 }
 
 /**

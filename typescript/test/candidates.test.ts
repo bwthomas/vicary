@@ -1035,11 +1035,10 @@ test("the window reaches one clause, and stops at a sentence end", () => {
 });
 
 test("the override reaches the tiers built from ordinary names, not place", () => {
-  // A place is not a person, and a bare iconic surname has its own
-  // document-level rule with its own guard.
-  assert.deepEqual([...OVERRIDABLE_TIERS].sort(), ["demonym", "full_name", "literary", "title"]);
+  // A place is not a person. iconic_short holds bare given names too, so the
+  // strict attached tie reaches it (2026-12-18).
+  assert.deepEqual([...OVERRIDABLE_TIERS].sort(), ["demonym", "full_name", "iconic_short", "literary", "title"]);
   assert.equal(OVERRIDABLE_TIERS.has("place"), false);
-  assert.equal(OVERRIDABLE_TIERS.has("iconic_short"), false);
 });
 
 test("Python's word boundary, not JavaScript's, on both sides of a cue", () => {
@@ -1208,4 +1207,47 @@ test("widest wins whichever span starts first, and equal widths go left", () => 
   assert.deepEqual(kept([0, 6], [4, 8], [12, 14]), [[12, 14], [0, 6]]);
   // Equal widths: the leftmost wins.
   assert.deepEqual(kept([3, 7], [1, 5]), [[1, 5]]);
+});
+
+import { cuedSurnames } from "../src/candidates.js";
+
+// A first-person tie outweighs a notable-name keep: a comma may close the
+// relation noun, and "me and X" / "X and I" is the tie itself (2026-12-18).
+test("a first-person tie survives a comma and coordination", () => {
+  const cases: [string, string, boolean][] = [
+    ["My dad, Kevin Hill, is a nurse.", "Kevin Hill", true],
+    ["My lab partner, John Clark, did the work.", "John Clark", true],
+    ["Jennifer Brady and I walked home.", "Jennifer Brady", true],
+    ["Me and Jennifer Brady stayed late.", "Jennifer Brady", true],
+    ["My hero, Abraham Lincoln, freed slaves.", "Abraham Lincoln", false],
+    ["Abraham Lincoln and the war changed it.", "Abraham Lincoln", false],
+    ["Hawaii and Abraham Lincoln", "Abraham Lincoln", false],
+  ];
+  for (const [text, name, tied] of cases) {
+    const start = text.indexOf(name);
+    assert.equal(namesSomeoneTheWriterKnows(text, start, start + name.length), tied, text);
+  }
+  assert.ok(OVERRIDABLE_TIERS.has("iconic_short"));
+  assert.ok(!OVERRIDABLE_TIERS.has("place"));
+});
+
+test("cued surnames", () => {
+  const cases: [string, string[]][] = [
+    ["My mom's maiden name was Bora.", ["Bora"]],
+    ["Her last name used to be Montoya.", ["Montoya"]],
+    ["My last name is Ortiz Garcia.", ["Ortiz Garcia"]],
+    ["Her last name was Ruiz before the wedding.", ["Ruiz"]],
+    ["My abuela's maiden name was Dueñas.", ["Dueñas"]],
+    ["Romeo's last name is Montague.", []],
+    ["Her last name was Finch.", []],
+    ["My maiden name\nwas Smith", []],
+  ];
+  for (const [text, found] of cases) {
+    const got = cuedSurnames(text);
+    assert.deepEqual(got.map((c) => c.text), found, text);
+    for (const c of got) {
+      assert.equal(text.slice(c.start, c.end), c.text);
+      assert.equal(c.kind, "NAME");
+    }
+  }
 });

@@ -5867,6 +5867,438 @@
       "text": "My hero Abraham Lincoln held the country together in the middle of a war."
     },
     {
+      "adlib_map": [
+        [
+          "Kevin Hill",
+          "Schuyler Iversen"
+        ]
+      ],
+      "adlib_tokens": [
+        [
+          "Schuyler",
+          "Kevin"
+        ],
+        [
+          "Iversen",
+          "Hill"
+        ]
+      ],
+      "case_id": "frame:relative-appositive-sharing-a-notable-name@0",
+      "original": "My dad, Kevin Hill, is a nurse at the hospital downtown.",
+      "placeholder_restore_map": [
+        [
+          "{NAME_1}",
+          "Kevin Hill"
+        ]
+      ],
+      "placeholder_text": "My dad, {NAME_1}, is a nurse at the hospital downtown.",
+      "restore_map": [
+        [
+          "Schuyler Iversen",
+          "Kevin Hill"
+        ]
+      ],
+      "seed": 0,
+      "spans": [
+        [
+          8,
+          18,
+          8,
+          24,
+          "Kevin Hill"
+        ]
+      ],
+      "text": "My dad, Schuyler Iversen, is a nurse at the hospital downtown."
+    },
+    {
+      "adlib_map": [
+        [
+          "Kevin Hill",
+          "Caelan Phan"
+        ]
+      ],
+      "adlib_tokens": [
+        [
+          "Caelan",
+          "Kevin"
+        ],
+        [
+          "Phan",
+          "Hill"
+        ]
+      ],
+      "case_id": "frame:relative-appositive-sharing-a-notable-name@7",
+      "original": "My dad, Kevin Hill, is a nurse at the hospital downtown.",
+      "placeholder_restore_map": [
+        [
+          "{NAME_1}",
+          "Kevin Hill"
+        ]
+      ],
+      "placeholder_text": "My dad, {NAME_1}, is a nurse at the hospital downtown.",
+      "restore_map": [
+        [
+          "Caelan Phan",
+          "Kevin Hill"
+        ]
+      ],
+      "seed": 7,
+      "spans": [
+        [
+          8,
+          18,
+          8,
+          19,
+          "Kevin Hill"
+        ]
+      ],
+      "text": "My dad, Caelan Phan, is a nurse at the hospital downtown."
+    },
+    {
+      "adlib_map": [
+        [
+          "Jennifer Brady",
+          "Jaiden Bergstrom"
+        ]
+      ],
+      "adlib_tokens": [
+        [
+          "Jaiden",
+          "Jennifer"
+        ],
+        [
+          "Bergstrom",
+          "Brady"
+        ]
+      ],
+      "case_id": "frame:writer-coordinated-with-a-notable-name@0",
+      "original": "Me and Jennifer Brady stayed after school to finish the poster.",
+      "placeholder_restore_map": [
+        [
+          "{NAME_1}",
+          "Jennifer Brady"
+        ]
+      ],
+      "placeholder_text": "Me and {NAME_1} stayed after school to finish the poster.",
+      "restore_map": [
+        [
+          "Jaiden Bergstrom",
+          "Jennifer Brady"
+        ]
+      ],
+      "seed": 0,
+      "spans": [
+        [
+          7,
+          21,
+          7,
+          23,
+          "Jennifer Brady"
+        ]
+      ],
+      "text": "Me and Jaiden Bergstrom stayed after school to finish the poster."
+    },
+    {
+      "adlib_map": [
+        [
+          "Jennifer Brady",
+          "Kimani Sidhu"
+        ]
+      ],
+      "adlib_tokens": [
+        [
+          "Kimani",
+          "Jennifer"
+        ],
+        [
+          "Sidhu",
+          "Brady"
+        ]
+      ],
+      "case_id": "frame:writer-coordinated-with-a-notable-name@7",
+      "original": "Me and Jennifer Brady stayed after school to finish the poster.",
+      "placeholder_restore_map": [
+        [
+          "{NAME_1}",
+          "Jennifer Brady"
+        ]
+      ],
+      "placeholder_text": "Me and {NAME_1} stayed after school to finish the poster.",
+      "restore_map": [
+        [
+          "Kimani Sidhu",
+          "Jennifer Brady"
+        ]
+      ],
+      "seed": 7,
+      "spans": [
+        [
+          7,
+          21,
+          7,
+          19,
+          "Jennifer Brady"
+        ]
+      ],
+      "text": "Me and Kimani Sidhu stayed after school to finish the poster."
+    },
+    {
+      "adlib_map": [
+        [
+          "Murphyfurt",
+          "Larchwick"
+        ]
+      ],
+      "adlib_tokens": [
+        [
+          "Larchwick",
+          "Murphyfurt"
+        ]
+      ],
+      "case_id": "frame:cued-place-of-birth@0",
+      "original": "If It had taken Place Such as I was born in Murphyfurt, Texas, and Lincoln was born in Kentucky.",
+      "placeholder_restore_map": [
+        [
+          "{LOCATION_1}",
+          "Murphyfurt"
+        ]
+      ],
+      "placeholder_text": "If It had taken Place Such as I was born in {LOCATION_1}, Texas, and Lincoln was born in Kentucky.",
+      "restore_map": [
+        [
+          "Larchwick",
+          "Murphyfurt"
+        ]
+      ],
+      "seed": 0,
+      "spans": [
+        [
+          44,
+          54,
+          44,
+          53,
+          "Murphyfurt"
+        ]
+      ],
+      "text": "If It had taken Place Such as I was born in Larchwick, Texas, and Lincoln was born in Kentucky."
+    },
+    {
+      "adlib_map": [
+        [
+          "Murphyfurt",
+          "Briarmont"
+        ]
+      ],
+      "adlib_tokens": [
+        [
+          "Briarmont",
+          "Murphyfurt"
+        ]
+      ],
+      "case_id": "frame:cued-place-of-birth@7",
+      "original": "If It had taken Place Such as I was born in Murphyfurt, Texas, and Lincoln was born in Kentucky.",
+      "placeholder_restore_map": [
+        [
+          "{LOCATION_1}",
+          "Murphyfurt"
+        ]
+      ],
+      "placeholder_text": "If It had taken Place Such as I was born in {LOCATION_1}, Texas, and Lincoln was born in Kentucky.",
+      "restore_map": [
+        [
+          "Briarmont",
+          "Murphyfurt"
+        ]
+      ],
+      "seed": 7,
+      "spans": [
+        [
+          44,
+          54,
+          44,
+          53,
+          "Murphyfurt"
+        ]
+      ],
+      "text": "If It had taken Place Such as I was born in Briarmont, Texas, and Lincoln was born in Kentucky."
+    },
+    {
+      "adlib_map": [
+        [
+          "Bora",
+          "Guerrero"
+        ]
+      ],
+      "adlib_tokens": [
+        [
+          "Guerrero",
+          "Bora"
+        ]
+      ],
+      "case_id": "frame:maiden-name-cue@0",
+      "original": "My mom's maiden name was Bora, and she still signs it that way.",
+      "placeholder_restore_map": [
+        [
+          "{NAME_1}",
+          "Bora"
+        ]
+      ],
+      "placeholder_text": "My mom's maiden name was {NAME_1}, and she still signs it that way.",
+      "restore_map": [
+        [
+          "Guerrero",
+          "Bora"
+        ]
+      ],
+      "seed": 0,
+      "spans": [
+        [
+          25,
+          29,
+          25,
+          33,
+          "Bora"
+        ]
+      ],
+      "text": "My mom's maiden name was Guerrero, and she still signs it that way."
+    },
+    {
+      "adlib_map": [
+        [
+          "Bora",
+          "Oakes"
+        ]
+      ],
+      "adlib_tokens": [
+        [
+          "Oakes",
+          "Bora"
+        ]
+      ],
+      "case_id": "frame:maiden-name-cue@7",
+      "original": "My mom's maiden name was Bora, and she still signs it that way.",
+      "placeholder_restore_map": [
+        [
+          "{NAME_1}",
+          "Bora"
+        ]
+      ],
+      "placeholder_text": "My mom's maiden name was {NAME_1}, and she still signs it that way.",
+      "restore_map": [
+        [
+          "Oakes",
+          "Bora"
+        ]
+      ],
+      "seed": 7,
+      "spans": [
+        [
+          25,
+          29,
+          25,
+          30,
+          "Bora"
+        ]
+      ],
+      "text": "My mom's maiden name was Oakes, and she still signs it that way."
+    },
+    {
+      "adlib_map": [
+        [
+          "María José Dueñas",
+          "Shae Frankie Ibekwe"
+        ]
+      ],
+      "adlib_tokens": [
+        [
+          "Shae",
+          "María"
+        ],
+        [
+          "Frankie",
+          "José"
+        ],
+        [
+          "Ibekwe",
+          "Dueñas"
+        ]
+      ],
+      "case_id": "frame:accented-full-name@0",
+      "original": "My friend María José Dueñas lent me her notes before the test.",
+      "placeholder_restore_map": [
+        [
+          "{NAME_1}",
+          "María José Dueñas"
+        ]
+      ],
+      "placeholder_text": "My friend {NAME_1} lent me her notes before the test.",
+      "restore_map": [
+        [
+          "Shae Frankie Ibekwe",
+          "María José Dueñas"
+        ]
+      ],
+      "seed": 0,
+      "spans": [
+        [
+          10,
+          27,
+          10,
+          29,
+          "María José Dueñas"
+        ]
+      ],
+      "text": "My friend Shae Frankie Ibekwe lent me her notes before the test."
+    },
+    {
+      "adlib_map": [
+        [
+          "María José Dueñas",
+          "Cary Torrey Ferreira"
+        ]
+      ],
+      "adlib_tokens": [
+        [
+          "Cary",
+          "María"
+        ],
+        [
+          "Torrey",
+          "José"
+        ],
+        [
+          "Ferreira",
+          "Dueñas"
+        ]
+      ],
+      "case_id": "frame:accented-full-name@7",
+      "original": "My friend María José Dueñas lent me her notes before the test.",
+      "placeholder_restore_map": [
+        [
+          "{NAME_1}",
+          "María José Dueñas"
+        ]
+      ],
+      "placeholder_text": "My friend {NAME_1} lent me her notes before the test.",
+      "restore_map": [
+        [
+          "Cary Torrey Ferreira",
+          "María José Dueñas"
+        ]
+      ],
+      "seed": 7,
+      "spans": [
+        [
+          10,
+          27,
+          10,
+          30,
+          "María José Dueñas"
+        ]
+      ],
+      "text": "My friend Cary Torrey Ferreira lent me her notes before the test."
+    },
+    {
       "adlib_map": [],
       "adlib_tokens": [],
       "case_id": "frame:fictional-character-described-by-a-relation@0",
@@ -7729,6 +8161,76 @@
         ]
       ],
       "text": "I am 15 years old and this is the first thing I finished."
+    },
+    {
+      "adlib_map": [
+        [
+          "48213",
+          "96277"
+        ]
+      ],
+      "adlib_tokens": [],
+      "case_id": "frame:structured-student-id@0",
+      "original": "My ID number is 48213. I wrote it on my hand so I would not forget.",
+      "placeholder_restore_map": [
+        [
+          "{STUDENT_ID_1}",
+          "48213"
+        ]
+      ],
+      "placeholder_text": "My ID number is {STUDENT_ID_1}. I wrote it on my hand so I would not forget.",
+      "restore_map": [
+        [
+          "96277",
+          "48213"
+        ]
+      ],
+      "seed": 0,
+      "spans": [
+        [
+          16,
+          21,
+          16,
+          21,
+          "48213"
+        ]
+      ],
+      "text": "My ID number is 96277. I wrote it on my hand so I would not forget."
+    },
+    {
+      "adlib_map": [
+        [
+          "48213",
+          "58402"
+        ]
+      ],
+      "adlib_tokens": [],
+      "case_id": "frame:structured-student-id@7",
+      "original": "My ID number is 48213. I wrote it on my hand so I would not forget.",
+      "placeholder_restore_map": [
+        [
+          "{STUDENT_ID_1}",
+          "48213"
+        ]
+      ],
+      "placeholder_text": "My ID number is {STUDENT_ID_1}. I wrote it on my hand so I would not forget.",
+      "restore_map": [
+        [
+          "58402",
+          "48213"
+        ]
+      ],
+      "seed": 7,
+      "spans": [
+        [
+          16,
+          21,
+          16,
+          21,
+          "48213"
+        ]
+      ],
+      "text": "My ID number is 58402. I wrote it on my hand so I would not forget."
     },
     {
       "adlib_map": [

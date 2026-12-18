@@ -250,8 +250,8 @@
           "essay_id": "20737",
           "frames": [
             "admiration-invocation-before-a-public-figure",
-            "fictional-character-described-by-a-relation",
-            "relation-led-title-written-as-a-title"
+            "relative-appositive-sharing-a-notable-name",
+            "writer-coordinated-with-a-notable-name"
           ],
           "slots": [
             2194,
@@ -264,9 +264,9 @@
           "base_sha256": "ad07e53f2c8b8dda0ace850a1789adab0b1e4a552e339818d503a07f92899a3d",
           "essay_id": "20739",
           "frames": [
-            "work-title-near-an-unattached-first-person-relation",
-            "figure-of-myth-with-a-genre-cue",
-            "character-inside-its-work-title"
+            "cued-place-of-birth",
+            "maiden-name-cue",
+            "accented-full-name"
           ],
           "slots": [
             2798,
@@ -279,9 +279,9 @@
           "base_sha256": "d4e3ce2ffd00eaa22976af35093f702d4ee3bc3ba930f9d96b930a244beedaff",
           "essay_id": "20741",
           "frames": [
-            "character-inside-its-full-name",
-            "literary-owner-of-a-work",
-            "figure-of-myth-called-a-god"
+            "fictional-character-described-by-a-relation",
+            "relation-led-title-written-as-a-title",
+            "work-title-near-an-unattached-first-person-relation"
           ],
           "slots": [
             1254,
@@ -294,9 +294,9 @@
           "base_sha256": "94b3828489c81a85fe3c8f5a7da78979979e79b1b8216e07c01fc3145d0962ce",
           "essay_id": "20742",
           "frames": [
-            "common-word-subject-before-a-person-verb",
-            "character-subject-vouched-by-its-work-title",
-            "intersect-notable-beside-private"
+            "figure-of-myth-with-a-genre-cue",
+            "character-inside-its-work-title",
+            "character-inside-its-full-name"
           ],
           "slots": [
             2378,
@@ -309,9 +309,9 @@
           "base_sha256": "72105d05655352ad3fed117249ee45a055abc088e74ccb4758cae3229d331c6e",
           "essay_id": "20743",
           "frames": [
-            "intersect-person-org-location",
-            "intersect-self-and-third-party",
-            "intersect-cue-distance-past-an-identity"
+            "literary-owner-of-a-work",
+            "figure-of-myth-called-a-god",
+            "common-word-subject-before-a-person-verb"
           ],
           "slots": [
             4286,
@@ -324,9 +324,9 @@
           "base_sha256": "cfc0a84efd7ba4306df967099332baf01cbdbe04691356ec0a03b6c88af9b311",
           "essay_id": "20746",
           "frames": [
-            "intersect-cue-distance-past-a-phone",
-            "intersect-school-and-friend",
-            "intersect-landmark-and-hometown"
+            "character-subject-vouched-by-its-work-title",
+            "intersect-notable-beside-private",
+            "intersect-person-org-location"
           ],
           "slots": [
             3534,
@@ -339,9 +339,9 @@
           "base_sha256": "8383958a9e579bfac540dca2cce5b37e6c2b3c09c1287bdf267c816930bb378b",
           "essay_id": "20747",
           "frames": [
-            "intersect-hometown-that-ends-in-a-landmark-suffix",
-            "intersect-name-beside-structured",
-            "structured-address"
+            "intersect-self-and-third-party",
+            "intersect-cue-distance-past-an-identity",
+            "intersect-cue-distance-past-a-phone"
           ],
           "slots": [
             1247,
@@ -617,8 +617,8 @@
           "essay_id": "013CE7FDECAD",
           "frames": [
             "admiration-invocation-before-a-public-figure",
-            "fictional-character-described-by-a-relation",
-            "relation-led-title-written-as-a-title"
+            "relative-appositive-sharing-a-notable-name",
+            "writer-coordinated-with-a-notable-name"
           ],
           "slots": [
             2498,
@@ -631,9 +631,9 @@
           "base_sha256": "1d17ef9da6f4373fcb59d3bd3c7d0223ca6001dcd02a631e738444a83ca89b57",
           "essay_id": "0158970BC5D2",
           "frames": [
-            "work-title-near-an-unattached-first-person-relation",
-            "figure-of-myth-with-a-genre-cue",
-            "character-inside-its-work-title"
+            "cued-place-of-birth",
+            "maiden-name-cue",
+            "accented-full-name"
           ],
           "slots": [
             2733,
@@ -646,9 +646,9 @@
           "base_sha256": "ca659d542484991b8f5c3168f8356d3122ac5eaa209bc258de57424196c059e9",
           "essay_id": "015FCB04F2D9",
           "frames": [
-            "character-inside-its-full-name",
-            "literary-owner-of-a-work",
-            "figure-of-myth-called-a-god"
+            "fictional-character-described-by-a-relation",
+            "relation-led-title-written-as-a-title",
+            "work-title-near-an-unattached-first-person-relation"
           ],
           "slots": [
             2443,
@@ -661,9 +661,9 @@
           "base_sha256": "d193e0e045897da45ec7e89de2973dc73bb39e37bee03a019b98023f1ac8d01a",
           "essay_id": "0168325D0E24",
           "frames": [
-            "common-word-subject-before-a-person-verb",
-            "character-subject-vouched-by-its-work-title",
-            "intersect-notable-beside-private"
+            "figure-of-myth-with-a-genre-cue",
+            "character-inside-its-work-title",
+            "character-inside-its-full-name"
           ],
           "slots": [
             2611,

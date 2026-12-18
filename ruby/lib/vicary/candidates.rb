@@ -647,10 +647,14 @@ module Vicary
     # footballer), and each keeps whichever private individual happens to carry
     # it.
     #
-    # `place` and `iconic_short` are excluded and stay excluded. A place is not a
-    # person, and a bare iconic surname has its own document-level rule with its
-    # own guard ({.names_someone_in_the_writers_life?}).
-    OVERRIDABLE_TIERS = Set.new(%w[title full_name demonym literary]).freeze
+    # `iconic_short` joined on 2026-12-18: the tier holds bare given names too
+    # ("Teresa", "Peter", "Calvin"), and "My cousin Teresa" or "Me and Peter"
+    # kept the writer's own relative or classmate. Only the strict attached tie
+    # of {.names_someone_the_writer_knows?} reaches it; a bare iconic surname
+    # discussed impersonally still has its document-level rule
+    # ({.names_someone_in_the_writers_life?}). `place` stays excluded: a place
+    # is not a person.
+    OVERRIDABLE_TIERS = Set.new(%w[title full_name demonym literary iconic_short]).freeze
 
     # Words that make a nearby bare surname somebody in the WRITER'S life rather
     # than the public figure the document established.
@@ -672,7 +676,7 @@ module Vicary
       mom mother dad father stepdad stepmom
       coach teacher tutor principal babysitter
       friend friends bestfriend classmate classmates roommate
-      teammate teammates boss coworker
+      teammate teammates boss coworker partner partners
     ]).freeze
 
     # Multi-word proximity phrases, matched on the folded context string.
@@ -717,9 +721,73 @@ module Vicary
 
     # "my cousin " immediately before the span. Anchored at the end: the relation
     # phrase has to run right up to the name, which is what makes it name *that*
-    # person rather than merely appear in the same sentence.
+    # person rather than merely appear in the same sentence. One comma may close
+    # the relation noun, because the appositive "My dad, Kevin Hill, is a nurse"
+    # is the commonest way a student introduces a relative, and without it every
+    # relative who shares a notable person's name shipped unmasked.
     RELATION_ATTACHED_BEFORE = Regexp.new(
-      "#{NOT_WORD_BEFORE}(?:my|our)\\p{White_Space}+#{MODIFIERS}(?:#{RELATION_ALTERNATION})\\p{White_Space}+\\z",
+      "#{NOT_WORD_BEFORE}(?:my|our)\\p{White_Space}+#{MODIFIERS}(?:#{RELATION_ALTERNATION}),?\\p{White_Space}+\\z",
+    )
+
+    # The writer coordinated with the name: "me and Jennifer Brady", "Jennifer
+    # Brady and I". The writer is in the clause with this person, which is the
+    # first-person tie itself rather than a clue about it. Same shape as the
+    # sources module's with-writer patterns.
+    COORDINATED_BEFORE = /(?<![a-z])(?:me|i) and \z/
+    COORDINATED_AFTER = /\A and (?:i|me)(?![a-z])/
+
+    # A place the writer says they were born in, grew up in or come from: "I was
+    # born in Murphyfurt", "I'm originally from Toledo, Ohio", "my hometown is
+    # Kearney". The cue is first-person syntax, so it masks the capitalised run
+    # after it as a LOCATION whatever the oracles think of it. Only the
+    # gazetteer's `place` tier (a country or state) is kept, and so is a month
+    # ("born in May"). "Lincoln was born in ..." is a biography, so the cue needs
+    # "I", "we", "my" or "our". Words are joined by single spaces and "." joins
+    # nothing but St./Ft./Mt., so "Toledo. Then" stays "Toledo".
+    PLACE_WORD = "(?:(?:St|Ft|Mt)\\. +)?[#{UPPER}][#{LETTER}'’-]*"
+    PLACE_CUE = Regexp.new(
+      "(?<![#{LETTER}])(?:" \
+      "(?:[Ii]|[Ww]e) +(?:was|were) +(?:born(?: +and +raised)?|raised) +in" \
+      "|(?:[Ii]|[Ww]e) +grew +up +in" \
+      "|(?:[Ii]'m|[Ii]’m|[Ii] +am|[Ii] +was|[Ww]e're|[Ww]e’re|[Ww]e +are|[Ww]e +were)" \
+      " +(?:originally +)?from" \
+      "|(?:[Mm]y|[Oo]ur) +(?:family|parents|ancestors?) +(?:is|are|was|were|came|comes|come)" \
+      " +(?:originally +)?from" \
+      "|(?:[Mm]y|[Oo]ur) +(?:hometown|home +town|birthplace|birth +place) +(?:is|was)(?: +in)?" \
+      ") +(#{PLACE_WORD}(?: #{PLACE_WORD}){0,2})",
+    )
+
+    # The gazetteer tier cued_places keeps: countries and states.
+    PLACE_TIER = "place"
+
+    # Months, which follow "born in" as often as places do.
+    MONTHS = Set.new(%w[
+      january february march april may june july august september october november december
+      jan feb mar apr jun jul aug sep sept oct nov dec
+    ]).freeze
+
+    # What every PLACE_CUE alternative contains: a cue word, or "from" after a
+    # word ending m/e/s/y (I'm, am, are, were, came, was, is, originally). A text
+    # with none skips the regex; a bare "from" alone would let nearly every essay in.
+    PLACE_CUE_PREFILTER = /born|raised|grew|home|birth|[mesy] +from/
+
+    # A surname the sentence itself declares to be one: "my mom's maiden name was
+    # Bora", "her last name used to be Montoya", "my last name is Ortiz". The cue
+    # is syntax, not a lookup, so it masks whatever capitalised word follows.
+    # Graded like the relation tie: "maiden name" and "used to be" are personal
+    # by themselves; a plain "last name is" needs the writer's own "my"/"our",
+    # unless the sentence dates the name to "before" something. Words are joined
+    # by spaces only, so a newline ends the cue.
+    SURNAME_WORD = "[#{UPPER}][#{LETTER}'’-]*"
+    SURNAME_CUE = Regexp.new(
+      "(?<![#{LETTER}])(?:" \
+      "[Mm]aiden +[Nn]ame +(?:was|is)" \
+      "|(?:[Ll]ast +[Nn]ame|[Ss]urname) +used +to +be" \
+      "|(?:[Mm]y|[Oo]ur) +(?:[#{LOWER}][#{LOWER}'’]* +){0,2}" \
+      "(?:[Ll]ast +[Nn]ame|[Ss]urname) +(?:was|is)" \
+      ") +(#{SURNAME_WORD}(?: #{SURNAME_WORD})?)" \
+      "|(?<![#{LETTER}])(?:[Ll]ast +[Nn]ame|[Ss]urname) +was +(" \
+      "#{SURNAME_WORD}(?: #{SURNAME_WORD})?) +before(?![#{LETTER}])",
     )
 
     # ", my next-door neighbor" immediately after it. The comma is required — an
@@ -1988,6 +2056,7 @@ module Vicary
         # Anchored at the start of the window by the pattern's own `\A`, which is
         # what the reference's `match` rather than `search` carries.
         return true if RELATION_ATTACHED_AFTER.match?(after)
+        return true if COORDINATED_BEFORE.match?(before) || COORDINATED_AFTER.match?(after)
 
         # The relation expressed as distance — "Alice Adams, who lives two doors
         # down from us". Same attachment requirement (the clause is the
@@ -2268,6 +2337,27 @@ module Vicary
       # off. A title is the one place the word after it is a name whatever its
       # case, so the span is the title and that one word. A stop word or a single
       # letter after the title is skipped.
+      # Every place a first-person birth or origin cue names, as LOCATION candidates.
+      def cued_places(text)
+        return [] unless text.match?(PLACE_CUE_PREFILTER)
+
+        out = []
+        each_match(text, PLACE_CUE) do |m|
+          out << Candidate.new(m[1], m.begin(1), m.end(1), "LOCATION") unless MONTHS.include?(m[1].downcase)
+        end
+        out
+      end
+
+      # Every surname a maiden-name or last-name cue declares, as NAME candidates.
+      def cued_surnames(text)
+        out = []
+        each_match(text, SURNAME_CUE) do |m|
+          group = m[1].nil? ? 2 : 1
+          out << Candidate.new(m[group], m.begin(group), m.end(group), "NAME")
+        end
+        out
+      end
+
       def find_titled_lowercase_candidates(text, protected_span, settlement = nil)
         out = []
         each_match(text, TITLED_WORD_RE) do |m|
@@ -2700,6 +2790,19 @@ module Vicary
           next if skip_kinds.include?(candidate.kind)
 
           masked << candidate
+        end
+        unless skip_kinds.include?("NAME")
+          cued_surnames(text).each do |candidate|
+            masked << candidate unless lowered_keep.include?(candidate.text.downcase)
+          end
+        end
+        unless skip_kinds.include?("LOCATION")
+          cued_places(text).each do |candidate|
+            next if lowered_keep.include?(candidate.text.downcase)
+            next if notability_tier && notability_tier.call(candidate.text) == PLACE_TIER
+
+            masked << candidate
+          end
         end
         # Generation can emit a span twice, or one inside another ("TEENAGE GIRL"
         # and "AGE"). The widest wins, so no fragment of a masked span is left

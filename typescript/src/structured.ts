@@ -136,6 +136,26 @@ export const ZIP = rx(
 const AGE =
   pin(/\b(?:(?:I\s+am|I'm|aged?|age(?:d)?\s+of)\s+)(\d{1,2})\b(?=\s*(?:years?\s+old)?)|\b(\d{1,2})\s+years?\s+old\b/gi);
 
+/**
+ * A student, school, lunch or library number the sentence names as one: "my ID
+ * number is 12345", "student # 4471023", "ID# 88213". Only the digits are the
+ * identifier; the cue stays as the writer's prose. A bare "ID" is a cue only
+ * before a marker (number, no, #, :) or after a possessive, so "Boise, ID 83702"
+ * stays a ZIP. Spaces and tabs only, so a newline ends the cue.
+ */
+const STUDENT_ID = new RegExp(
+  "\\b(?:(?:student|school|lunch|pupil|library)[ \\t]+" +
+    "(?:id|i\\.d\\.|identification|number|num|no\\.?|#|code)" +
+    "|(?:my|his|her|their|your|our)[ \\t]+(?:id|i\\.d\\.)" +
+    "|(?:id|i\\.d\\.)(?=[ \\t]*(?:number|num\\b|no\\b|#|:)))" +
+    "(?:[ \\t]*(?:number|num|no\\.?|#|code))?[ \\t]*(?:(?:is|was|:|-)[ \\t]*)*#?[ \\t]*" +
+    "([0-9]{4,10})(?![0-9A-Za-z_-]|[.,/][0-9])",
+  "gi",
+);
+
+/** The cheap test that lets most essays skip STUDENT_ID: no four digits, no ID. */
+const FOUR_DIGITS = /[0-9]{4}/;
+
 /** URLs. Student essays cite them, and a personal profile URL is PII. */
 const URL_PATTERN =
   pin(/\bhttps?:\/\/[^\s<>"']+|\bwww\.[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+[^\s<>"']*/g);
@@ -527,6 +547,15 @@ export function maskStructured(
   for (const m of text.matchAll(CARD_CANDIDATE)) {
     if (luhnOk(m[0].replace(/\D/g, ""))) {
       claim(m.index, m.index + m[0].length, "CREDIT_DEBIT_CARD_NUMBER");
+    }
+  }
+
+  // A cued student ID before ZIP, which would take "My ID number is 12345." for
+  // a ZIP. Only the digits are claimed; they end the match.
+  if (FOUR_DIGITS.test(text)) {
+    for (const m of text.matchAll(STUDENT_ID)) {
+      const end = m.index + m[0].length;
+      claim(end - m[1]!.length, end, "STUDENT_ID");
     }
   }
 

@@ -149,6 +149,28 @@ test("a bare ten-digit number is not assumed to be a phone", () => {
   assert.equal(redact(text, IDENTITY), text);
 });
 
+test("a first-person birth cue masks the place unless a country or state", () => {
+  const out = redact("I am from Texas, but I was born in Joplin.", IDENTITY);
+  assert.ok(out.includes("Texas") && !out.includes("Joplin"));
+  assert.equal(redact("I was born in May 2009.", IDENTITY), "I was born in May 2009.");
+  assert.equal(redact("Lincoln was born in Kentucky.", IDENTITY), "Lincoln was born in Kentucky.");
+  assert.equal(redact("My hometown is St. Louis now.", IDENTITY), "My hometown is {LOCATION_1} now.");
+});
+
+test("a cued student ID masks only its digits", () => {
+  // Five digits before a full stop are a ZIP's shape; the cue says ID.
+  assert.equal(redact("My ID number is 48213.", IDENTITY), "My ID number is {STUDENT_ID_1}.");
+  assert.equal(
+    redact("student number 4471023 and ID# 88213 ok", IDENTITY),
+    "student number {STUDENT_ID_1} and ID# {STUDENT_ID_2} ok",
+  );
+  // A bare state code is not a cue: Idaho's ZIPs stay ZIPs.
+  assert.ok(redact("We moved to Boise, ID 83702 last year.", IDENTITY).includes("ID {ZIP_CODE_1}"));
+  // "my idea" is not "my ID", and a newline ends the cue.
+  assert.equal(redact("my idea 12345 here", IDENTITY), "my idea 12345 here");
+  assert.equal(redact("my ID\n123456 here", IDENTITY), "my ID\n123456 here");
+});
+
 test("the age pattern masks the digits and leaves the prose", () => {
   // "I am … years old" is the student's own writing and has to survive; only the
   // number is PII.

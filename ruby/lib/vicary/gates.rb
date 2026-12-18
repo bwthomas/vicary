@@ -41,6 +41,7 @@ module Vicary
       "{USERNAME}",
       "{ZIP_CODE}",
       "{AGE}",
+      "{STUDENT_ID}",
       "{CREDIT_DEBIT_CARD_NUMBER}",
       "{ORGANIZATION}",
       "{LOCATION}",

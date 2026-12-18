@@ -324,9 +324,13 @@ class RedactTest < Minitest::Test
   end
 
   def test_the_caller_sets_how_near_a_genre_word_must_be
-    text = "We read a novel in class last week and then Thor and I walked home."
+    text = "We read a novel in class last week and then Thor walked home with us."
     refute_includes Vicary.redact(text, IDENTITY), "Thor"
     assert_includes Vicary.redact(text, IDENTITY, literary_cue_window: nil), "Thor"
+    # "Thor and I" is the writer's own first-person tie, which outweighs the
+    # literary keep whatever the window is.
+    tied = "We read a novel in class last week and then Thor and I walked home."
+    refute_includes Vicary.redact(tied, IDENTITY, literary_cue_window: nil), "Thor"
     near = "The god Thor carried a hammer."
     assert_includes Vicary.redact(near, IDENTITY), "Thor"
     refute_includes Vicary.redact(near, IDENTITY, literary_cue_window: 0), "Thor"
@@ -334,7 +338,7 @@ class RedactTest < Minitest::Test
 
   def test_a_corroborated_surname_keeps_no_uncued_literary_name
     # "Abraham Lincoln" corroborates bare "Lincoln"; that must not keep a bare "Thor" no cue vouches for.
-    text = "Abraham Lincoln gave a speech, and Lincoln won. Then Thor and I walked home."
+    text = "Abraham Lincoln gave a speech, and Lincoln won. Then Thor walked home."
     masked = Vicary.redact(text, IDENTITY)
     assert_includes masked, "and Lincoln won"
     refute_includes masked, "Thor"

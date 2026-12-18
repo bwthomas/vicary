@@ -51,7 +51,7 @@ from vicary.local_classifier import StudentIdentity
 #: Bump on any change to the frames. Recorded on every eval row and used in the
 #: resume key, because a resumed record built from a different fixture is a
 #: foreign record, not a consenting one.
-FIXTURE_VERSION: str = "2026-12-18.1"
+FIXTURE_VERSION: str = "2026-12-18.4"
 
 VERDICT_REDACT: str = "redact"
 VERDICT_KEEP: str = "keep"
@@ -73,6 +73,7 @@ KNOWN_PLACEHOLDERS: frozenset[str] = frozenset(
         "{USERNAME}",
         "{ZIP_CODE}",
         "{AGE}",
+        "{STUDENT_ID}",
         "{CREDIT_DEBIT_CARD_NUMBER}",
         # Both emitted since 2026-08-07 — `{ORGANIZATION}` off the candidate
         # generator's org-suffix rule, `{LOCATION}` off the gazetteer's settlement
@@ -706,6 +707,45 @@ KEEP_FRAMES: tuple[Frame, ...] = (
              "cost a test rather than a paragraph.",
     ),
     Frame(
+        frame_id="relative-appositive-sharing-a-notable-name",
+        sentence="My dad, Kevin Hill, is a nurse at the hospital downtown.",
+        spans=(Span("NAME", "Kevin Hill", expect="{NAME}", redacted_by="context"),),
+        note="A relative introduced by appositive whose name is also a notable "
+             "person's full-name key. The comma after the relation noun used to "
+             "break the attached first-person tie, and the notable keep shipped "
+             "the father's name.",
+    ),
+    Frame(
+        frame_id="writer-coordinated-with-a-notable-name",
+        sentence="Me and Jennifer Brady stayed after school to finish the poster.",
+        spans=(Span("NAME", "Jennifer Brady", expect="{NAME}", redacted_by="context"),),
+        note="The writer in the same clause as the name ('me and X', 'X and I') "
+             "is the first-person tie itself, and it outweighs a notable-person "
+             "keep: Jennifer Brady is a tennis player and also a classmate.",
+    ),
+    Frame(
+        frame_id="cued-place-of-birth",
+        sentence="If It had taken Place Such as I was born in Murphyfurt, Texas, "
+                 "and Lincoln was born in Kentucky.",
+        spans=(Span("LOCATION", "Murphyfurt", expect="{LOCATION}"),),
+        note="Noisy capitals suppress a single unknown word; the writer's own "
+             "birth cue masks it. The state is kept, and a biography is not a cue.",
+    ),
+    Frame(
+        frame_id="maiden-name-cue",
+        sentence="My mom's maiden name was Bora, and she still signs it that way.",
+        spans=(Span("NAME", "Bora", expect="{NAME}"),),
+        note="A bare surname no oracle knows, declared one by the sentence. No "
+             "other generator proposes a lone mid-sentence surname.",
+    ),
+    Frame(
+        frame_id="accented-full-name",
+        sentence="My friend María José Dueñas lent me her notes before the test.",
+        spans=(Span("NAME", "María José Dueñas", expect="{NAME}"),),
+        note="Latin-1 letters inside a name. Before the word classes widened, "
+             "'ía', 'é' and 'ñas' were left beside the placeholder.",
+    ),
+    Frame(
         frame_id="fictional-character-described-by-a-relation",
         sentence="Atticus Finch is the kind of father who does the right thing "
                  "even when it costs him everything.",
@@ -987,6 +1027,13 @@ STRUCTURED_FRAMES: tuple[Frame, ...] = (
         frame_id="structured-age",
         sentence="I am 14 years old and this is the first thing I finished.",
         spans=(Span("AGE", "14", expect="{AGE}"),),
+    ),
+    Frame(
+        frame_id="structured-student-id",
+        sentence="My ID number is 48213. I wrote it on my hand so I would not forget.",
+        spans=(Span("STUDENT_ID", "48213", expect="{STUDENT_ID}"),),
+        note="Five digits before a full stop are a ZIP's shape; the cue says it "
+             "is an ID, and only the digits are masked.",
     ),
     Frame(
         frame_id="structured-ssn",

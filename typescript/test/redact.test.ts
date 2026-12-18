@@ -336,9 +336,13 @@ test("the optional source associations are off by default, and refuse what they 
 });
 
 test("the caller sets how near a genre word must be", () => {
-  const text = "We read a novel in class last week and then Thor and I walked home.";
+  const text = "We read a novel in class last week and then Thor walked home with us.";
   assert.ok(!redact(text, IDENTITY).includes("Thor"));
   assert.ok(redact(text, IDENTITY, { literaryCueWindow: null }).includes("Thor"));
+  // "Thor and I" is the writer's own first-person tie, which outweighs the
+  // literary keep whatever the window is.
+  const tied = "We read a novel in class last week and then Thor and I walked home.";
+  assert.ok(!redact(tied, IDENTITY, { literaryCueWindow: null }).includes("Thor"));
   const near = "The god Thor carried a hammer.";
   assert.ok(redact(near, IDENTITY).includes("Thor"));
   assert.ok(!redact(near, IDENTITY, { literaryCueWindow: 0 }).includes("Thor"));
@@ -346,7 +350,7 @@ test("the caller sets how near a genre word must be", () => {
 
 test("a corroborated surname keeps no uncued literary name", () => {
   // "Abraham Lincoln" corroborates bare "Lincoln"; that must not keep a bare "Thor" no cue vouches for.
-  const text = "Abraham Lincoln gave a speech, and Lincoln won. Then Thor and I walked home.";
+  const text = "Abraham Lincoln gave a speech, and Lincoln won. Then Thor walked home.";
   const masked = redact(text, IDENTITY);
   assert.ok(masked.includes("and Lincoln won"), masked);
   assert.ok(!masked.includes("Thor"), masked);

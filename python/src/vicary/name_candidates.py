@@ -141,10 +141,16 @@ CORROBORATING_TIER: str = "full_name"
 #: relatives, which is precisely why they are not evidence — and it is why the
 #: cue list is closed and hand-written rather than "any noun before the name".
 #:
-#: `place` and `iconic_short` are excluded and stay excluded. A place is not a
-#: person, and a bare iconic surname has its own document-level rule with its own
-#: guard (:func:`names_someone_in_the_writers_life`).
-OVERRIDABLE_TIERS: frozenset[str] = frozenset({"title", "full_name", "demonym", "literary"})
+#: `iconic_short` joined on 2026-12-18: the tier holds bare given names too
+#: ("Teresa", "Peter", "Calvin"), and "My cousin Teresa" or "Me and Peter" kept
+#: the writer's own relative or classmate. Only the strict attached tie of
+#: :func:`names_someone_the_writer_knows` reaches it; a bare iconic surname
+#: discussed impersonally still has its document-level rule
+#: (:func:`names_someone_in_the_writers_life`). `place` stays excluded: a place is
+#: not a person.
+OVERRIDABLE_TIERS: frozenset[str] = frozenset(
+    {"title", "full_name", "demonym", "literary", "iconic_short"}
+)
 
 #: Answers "do lots of notable people share this first name?" — the **inverse**
 #: signal to :data:`NotabilityOracle`. ``True`` is evidence the token names a
@@ -2433,7 +2439,7 @@ _RELATION_CUES: frozenset[str] = frozenset(
     mom mother dad father stepdad stepmom
     coach teacher tutor principal babysitter
     friend friends bestfriend classmate classmates roommate
-    teammate teammates boss coworker
+    teammate teammates boss coworker partner partners
     """.split()
 )
 
@@ -2497,10 +2503,20 @@ _MODIFIERS: str = rf"(?:[{_LOWER}][{_LOWER}'’-]*\s+){{0,2}}"
 
 #: "my cousin " immediately before the span. Anchored at the end: the relation
 #: phrase has to run right up to the name, which is what makes it name *that*
-#: person rather than merely appear in the same sentence.
+#: person rather than merely appear in the same sentence. One comma may close the
+#: relation noun, because the appositive "My dad, Kevin Hill, is a nurse" is the
+#: commonest way a student introduces a relative, and without it every relative
+#: who shares a notable person's name shipped unmasked.
 _RELATION_ATTACHED_BEFORE = re.compile(
-    rf"\b(?:my|our)\s+{_MODIFIERS}(?:{_RELATION_ALTERNATION})\s+$"
+    rf"\b(?:my|our)\s+{_MODIFIERS}(?:{_RELATION_ALTERNATION}),?\s+$"
 )
+
+#: The writer coordinated with the name: "me and Jennifer Brady", "Jennifer
+#: Brady and I". The writer is in the clause with this person, which is the
+#: first-person tie itself rather than a clue about it. Same shape as
+#: ``sources._WITH_WRITER_BEFORE`` / ``_WITH_WRITER_AFTER``.
+_COORDINATED_BEFORE = re.compile(r"(?<![a-z])(?:me|i) and \Z")
+_COORDINATED_AFTER = re.compile(r" and (?:i|me)(?![a-z])")
 
 #: ", my next-door neighbor" immediately after it. The comma is required — an
 #: appositive is punctuated and a prepositional phrase is not, and that is the
@@ -2776,6 +2792,8 @@ def names_someone_the_writer_knows(text: str, start: int, end: int) -> bool:
     if _RELATION_ATTACHED_BEFORE.search(before):
         return True
     if _RELATION_ATTACHED_AFTER.match(after):
+        return True
+    if _COORDINATED_BEFORE.search(before) or _COORDINATED_AFTER.match(after):
         return True
     # The relation expressed as distance — "Alice Adams, who lives two doors down
     # from us". Same attachment requirement (the clause is the appositive that
@@ -3061,6 +3079,17 @@ def candidates_to_mask(
         if candidate.kind in skip_kinds:
             continue
         masked.append(candidate)
+    if "NAME" not in skip_kinds:
+        masked.extend(
+            c for c in cued_surnames(text)
+            if c.text.lower() not in lowered_keep
+        )
+    if "LOCATION" not in skip_kinds:
+        masked.extend(
+            c for c in cued_places(text)
+            if c.text.lower() not in lowered_keep
+            and (notability_tier is None or notability_tier(c.text) != PLACE_TIER)
+        )
     if not from_source:
         return _widest_first(masked)
     native = _widest_first([c for c in masked if id(c) not in from_source])
@@ -3074,6 +3103,88 @@ def candidates_to_mask(
     ]
     joined = join_candidates(text, native, contributed_masked)
     return sorted(joined, key=lambda c: c.start, reverse=True)
+
+
+#: A surname the sentence itself declares to be one: "my mom's maiden name was
+#: Bora", "her last name used to be Montoya", "my last name is Ortiz". The cue
+#: is syntax, not a lookup, so it masks whatever capitalised word follows, notable
+#: or not: on the held-out maiden-name templates 184 of 215 leaks were surnames no
+#: oracle knew, and no other generator proposes a bare mid-sentence surname.
+#: Graded like the relation tie: "maiden name" and "used to be" are personal by
+#: themselves; a plain "last name is" needs the writer's own "my"/"our", because
+#: "Romeo's last name is Montague" is literary analysis — unless the sentence
+#: dates the name to "before" something, which only a changed name needs ("her
+#: last name was Ruiz before the wedding"). Words are joined by spaces only, so a
+#: newline ends the cue.
+_SURNAME_WORD = r"[" + _UPPER + r"][" + _LETTER + r"'’-]*"
+_SURNAME_CUE = re.compile(
+    r"(?<![" + _LETTER + r"])(?:"
+    r"[Mm]aiden +[Nn]ame +(?:was|is)"
+    r"|(?:[Ll]ast +[Nn]ame|[Ss]urname) +used +to +be"
+    r"|(?:[Mm]y|[Oo]ur) +(?:[" + _LOWER + r"][" + _LOWER + r"'’]* +){0,2}"
+    r"(?:[Ll]ast +[Nn]ame|[Ss]urname) +(?:was|is)"
+    r") +(" + _SURNAME_WORD + r"(?: " + _SURNAME_WORD + r")?)"
+    r"|(?<![" + _LETTER + r"])(?:[Ll]ast +[Nn]ame|[Ss]urname) +was +("
+    + _SURNAME_WORD + r"(?: " + _SURNAME_WORD + r")?) +before(?![" + _LETTER + r"])"
+)
+
+
+def cued_surnames(text: str) -> list[Candidate]:
+    """Every surname a maiden-name or last-name cue declares, as NAME candidates."""
+    found = []
+    for m in _SURNAME_CUE.finditer(text):
+        group = 1 if m.group(1) is not None else 2
+        found.append(Candidate(m.group(group), m.start(group), m.end(group)))
+    return found
+
+
+#: A place the writer says they were born in, grew up in or come from: "I was
+#: born in Murphyfurt", "I'm originally from Toledo, Ohio", "my hometown is
+#: Kearney". The cue is first-person syntax, so it masks the capitalised run after
+#: it as a LOCATION whatever the oracles think of it: on held-out place-of-birth
+#: templates most leaks were towns no oracle knew, or a notable short name
+#: ("Joplin") the keep let through. Only the gazetteer's ``place`` tier — a
+#: country or state, too coarse to identify a student — is kept, and so is a
+#: month ("born in May"). "Lincoln was born in …" is a biography, not the writer,
+#: so the cue needs "I", "we", "my" or "our". Words are joined by single spaces
+#: and "." joins nothing but St./Ft./Mt., so "Toledo. Then" stays "Toledo".
+_PLACE_WORD = r"(?:(?:St|Ft|Mt)\. +)?[" + _UPPER + r"][" + _LETTER + r"'’-]*"
+_PLACE_CUE = re.compile(
+    r"(?<![" + _LETTER + r"])(?:"
+    r"(?:[Ii]|[Ww]e) +(?:was|were) +(?:born(?: +and +raised)?|raised) +in"
+    r"|(?:[Ii]|[Ww]e) +grew +up +in"
+    r"|(?:[Ii]'m|[Ii]’m|[Ii] +am|[Ii] +was|[Ww]e're|[Ww]e’re|[Ww]e +are|[Ww]e +were)"
+    r" +(?:originally +)?from"
+    r"|(?:[Mm]y|[Oo]ur) +(?:family|parents|ancestors?) +(?:is|are|was|were|came|comes|come)"
+    r" +(?:originally +)?from"
+    r"|(?:[Mm]y|[Oo]ur) +(?:hometown|home +town|birthplace|birth +place) +(?:is|was)(?: +in)?"
+    r") +(" + _PLACE_WORD + r"(?: " + _PLACE_WORD + r"){0,2})"
+)
+
+#: The gazetteer tier :func:`cued_places` keeps: countries and states.
+PLACE_TIER = "place"
+
+#: Months, which follow "born in" as often as places do.
+_MONTHS = frozenset((
+    "january", "february", "march", "april", "may", "june", "july", "august",
+    "september", "october", "november", "december",
+    "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec",
+))
+
+#: The words every :data:`_PLACE_CUE` alternative contains; a text with none of
+#: them skips the regex.
+_PLACE_CUE_WORDS = ("born", "raised", "grew", "from", "home", "birth")
+
+
+def cued_places(text: str) -> list[Candidate]:
+    """Every place a first-person birth or origin cue names, as LOCATION candidates."""
+    if not any(word in text for word in _PLACE_CUE_WORDS):
+        return []
+    return [
+        Candidate(m.group(1), m.start(1), m.end(1), "LOCATION")
+        for m in _PLACE_CUE.finditer(text)
+        if m.group(1).lower() not in _MONTHS
+    ]
 
 
 def _widest_first(masked: list[Candidate]) -> list[Candidate]:

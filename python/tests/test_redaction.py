@@ -672,7 +672,7 @@ def test_a_corroborated_surname_keeps_no_uncued_literary_name(
         True, identity=StudentIdentity(first_name="Ada", last_name="Byron")
     )
     assert redactor is not None
-    text = "Abraham Lincoln gave a speech, and Lincoln won. Then Thor and I walked home."
+    text = "Abraham Lincoln gave a speech, and Lincoln won. Then Thor walked home."
     masked = redactor.redact_inbound(text).text
     assert "and Lincoln won" in masked
     assert "Thor" not in masked
@@ -682,7 +682,7 @@ def test_a_corroborated_surname_keeps_no_uncued_literary_name(
 
 def test_a_classmate_named_for_a_figure_leaks_only_the_known_names() -> None:
     """138 classmates named for gods, heroes and characters, in a sentence with no
-    cue. The six that still show are pinned so a seventh, or a fix, is a visible diff."""
+    cue. The two that still show are pinned so a third, or a fix, is a visible diff."""
     from vicary import build_redactor_if_enabled
     from vicary.eval.conformance import (
         PRIMITIVE_CLASSMATE_FRAME,
@@ -698,7 +698,7 @@ def test_a_classmate_named_for_a_figure_leaks_only_the_known_names() -> None:
             PRIMITIVE_CLASSMATE_FRAME.replace("{name}", name)).text
     ]
     # Literal on purpose: primitives.json is generated from this pipeline.
-    assert leaks == ["Mars", "Mercury", "Set", "Bes", "Pele", "Virgil"]
+    assert leaks == ["Set", "Bes"]
 
 
 def test_identity_level_is_reachable_for_a_host_that_wants_the_old_behaviour(
