@@ -62,8 +62,9 @@ export function ibanSpans(text: string): Array<[number, number]> {
   return spans;
 }
 
+// The class leads, the lookbehind second, so the regex engine can skip ahead to a candidate.
 /** 17 characters, no I, O or Q, not inside a longer alphanumeric run. */
-const VIN = /(?<![A-Za-z0-9])[A-HJ-NPR-Z0-9]{17}(?![A-Za-z0-9])/g;
+const VIN = /[A-HJ-NPR-Z0-9](?<![A-Za-z0-9].)[A-HJ-NPR-Z0-9]{16}(?![A-Za-z0-9])/g;
 const VIN_VALUES: Readonly<Record<string, number>> = Object.freeze({
   ...Object.fromEntries([..."0123456789"].map((d) => [d, Number(d)])),
   ...Object.fromEntries([..."ABCDEFGH"].map((c, i) => [c, i + 1])),

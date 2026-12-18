@@ -24,6 +24,15 @@ A masked literary name (Thor, Krishna, Rama) can now draw a stand-in of its own 
 - **Category settings are stricter.** A mode is read case-insensitively (`contact=SKIP`); a key given twice and a setting that is not a mapping or string are refused; an unknown name lists the valid categories and types.
 - **Refusal messages name the mode asked for.** A `stub` redactor refused for categories, lists or a candidate source says `stub`, not `guard-bedrock`.
 
+### Source associations: sentence ends, gap words and capitalised mentions
+
+Behaviour change in all three ports, pinned by new `source_allowlist` conformance cases.
+
+- **Sentence ends.** The period of Mr, Mrs, Ms, Mx, Dr, Prof, St, Jr, Sr, vs, etc, e.g and i.e, and a decimal point ("3.5"), no longer end a sentence, so a relation before "Dr." still reaches the name after it. Case is folded by two-case classes, not a regex flag, so the ports agree.
+- **Newline.** A newline ends a sentence, and now also stops the filler words between a relation and its name ("I lent it" / "to Thor" is two lines, not one relation).
+- **Gap words.** A hyphen or an apostrophe joins a filler word ("my well-made pens", "teacher's pens"). The 70-character look-back drops a word its cut split ("awe" no longer reads as "we").
+- **Only capitalised mentions tie.** A source name's mention ties it to the writer only with its first letter upper case ("thor" does not). The mention is built letter by letter, which also fixes a cross-port split: Python and Ruby's case-insensitive match read the Kelvin sign as "K", TypeScript's did not; none do now. The sentence is sliced as written and lower-cased after, so "İ" (two characters lower-cased) no longer shifts a word window.
+
 ### Candidate sources: a host's own detector feeds guard-native's filters
 
 A host can now hand guard-native its own detector (an ONNX model, an LLM, a customer's list) as a candidate source. Its spans join the native candidates and then face every keep, source, notability and relation filter, so the detector adds recall without bypassing them. Overlaps resolve after the filters: a native span that is itself masked wins every overlap, while one a filter keeps (a notable name, a keep-list entry, a skipped kind) no longer blocks a source span that overlaps it, so a name only the source saw cannot leak behind it. Candidates carry a kind, so a source can contribute places and organisations as well as names.

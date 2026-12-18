@@ -15773,6 +15773,335 @@
           "academic",
           "professional"
         ],
+        "keeps": false,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "My friend saw Dr. Thor."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": false,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "My friend saw Thor."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": false,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "My friend asked Prof. Thor."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": false,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "My friend plays tag vs. Thor."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": false,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "My friend, e.g. Thor, came."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": false,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "My friend, i.e. Thor, came."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": false,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "My friend got 3.5 hours with Thor."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": true,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "My friend got 3. Thor got 4."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": false,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "My friend saw Mr. Thor. He was kind."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": true,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "My friend saw it.\nThor came."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": false,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "I lent it to Thor."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": true,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "I lent it\nto Thor."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": false,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "Thor helped me."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": true,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "Thor\nhelped me."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": false,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "I lent well-made pens to Thor."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": false,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "I lent teacher's pens to Thor."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": false,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "I lent teacher’s pens to Thor."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": true,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "ax awe lent bbbbbbbbbbbbbb bbbbbbbbbbbbbb bbbbbbbbbbbbbb bbbbbbbbbbbbbbbb Thor came."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": false,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "ax we lent bbbbbbbbbbbbbb bbbbbbbbbbbbbb bbbbbbbbbbbbbb bbbbbbbbbbbbbbbb Thor came."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": true,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "My friend thor came."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": false,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "My friend THOR came."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": false,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "My friend Thor came."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": true,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "Thor is brave. thor is my friend."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": false,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "Thor is brave. Thor helped me."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": false,
+        "name": "Thor",
+        "rule": "strict",
+        "settings": {
+          "social": {
+            "proximity": 3
+          }
+        },
+        "text": "İİİİ İİİİ a b c my friend a Thor came."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": true,
+        "name": "Luke",
+        "rule": "strict",
+        "text": "My friend LuKe came."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": false,
+        "name": "Luke",
+        "rule": "strict",
+        "text": "My friend Luke came."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
         "keeps": true,
         "name": "Thor",
         "rule": "strict",

@@ -801,7 +801,11 @@ multi-word roles its list adds ("my lab partner Thor"). It also fires on the sha
 writer-action cues: the writer does something to the name ("I lent my calculator to
 Thor") or the name does something to the writer ("Thor helped me"). A `context` type
 fires on one of its terms anywhere near the name. No type fires on a term the sources
-themselves use.
+themselves use. Only a capitalised mention of a name ties it to the writer ("my friend
+thor" does not). A sentence ends at ". ! ?" or a newline, but not at the period of
+Mr, Mrs, Ms, Mx, Dr, Prof, St, Jr, Sr, vs, etc, e.g or i.e, nor at a decimal point
+("3.5"). The filler words between a relation and the name may be joined by a hyphen or an
+apostrophe ("my teacher's best friend"), and a newline stops them.
 
 Measured on 700 ASAP 2.0 essays with a classmate given a source person's name, cue
 window 4, with 89 classmate sentences the word lists were not drawn from (the sentence

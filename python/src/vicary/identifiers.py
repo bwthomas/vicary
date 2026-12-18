@@ -28,7 +28,8 @@ IBAN_LENGTHS: dict[str, int] = {
 }
 
 #: Where an IBAN may start: two capitals and two digits, not inside a word.
-_IBAN_START = re.compile(r"(?<![A-Za-z0-9])[A-Z]{2}[0-9]{2}")
+#: The class leads, the lookbehind second, so the regex engine can skip ahead to a capital.
+_IBAN_START = re.compile(r"[A-Z](?<![A-Za-z0-9].)[A-Z][0-9]{2}")
 _ALNUM_UPPER = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")
 _ALNUM = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789")
 
@@ -69,7 +70,8 @@ def iban_spans(text: str) -> list[tuple[int, int]]:
 
 
 #: 17 characters, no I, O or Q, not inside a longer alphanumeric run.
-_VIN = re.compile(r"(?<![A-Za-z0-9])[A-HJ-NPR-Z0-9]{17}(?![A-Za-z0-9])")
+#: The class leads, the lookbehind second, so the regex engine can skip ahead to a candidate.
+_VIN = re.compile(r"[A-HJ-NPR-Z0-9](?<![A-Za-z0-9].)[A-HJ-NPR-Z0-9]{16}(?![A-Za-z0-9])")
 _VIN_VALUES: dict[str, int] = {
     **{str(d): d for d in range(10)},
     **dict(zip("ABCDEFGH", range(1, 9), strict=True)),

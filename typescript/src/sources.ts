@@ -159,10 +159,15 @@ const CONTEXT = 90;
 // Spelled out rather than \s / \w so the three ports read the same characters.
 const S = "[ \\t\\r\\n\\f\\v]";
 const W = "[a-z0-9_]";
-const spaced = (words: string): string => words.trim().split(/ +/).join(`${S}+`);
+// Gap whitespace is the same set without the newline, which ends a sentence and stops a relation.
+const G = "[ \\t\\r\\f\\v]";
+// One filler word of a relation: it may carry apostrophes ("teacher's") and hyphens ("step-").
+const GW = "[a-z0-9_à-öø-ÿ]";
+const GAP = `${GW}+(?:['’]${GW}+)*(?:${G}+|-)`;
+const spaced = (words: string): string => words.trim().split(/ +/).join(`${G}+`);
 /** One entry of WRITER_ACTIONS as a pattern; "…" allows up to four words. */
 const phrase = (words: string): string =>
-  words.split("…").map(spaced).join(`${S}+(?:${W}+${S}+){0,4}`);
+  words.split("…").map(spaced).join(`${G}+(?:${GAP}){0,4}`);
 
 /**
  * One entry of a list, as its cue reads it: lower-case words separated by single
@@ -279,15 +284,15 @@ class Association {
     const terms = alternation(settings.terms);
     if (this.cue === "role") {
       this.near = new RegExp(
-        `(?<![a-z])(?:my|our)${S}+(?:${W}+${S}+){0,2}(${terms})(?![a-z])`, "g",
+        `(?<![a-z])(?:my|our)${G}+(?:${GAP}){0,2}(${terms})(?![a-z])`, "g",
       );
       this.before = new RegExp(
-        `(?<![a-z])(?:my|our)${S}+(?:${W}+${S}+){0,2}(?:${terms})` +
-          `${S}*,?${S}*(?:named${S}+)?$`,
+        `(?<![a-z])(?:my|our)${G}+(?:${GAP}){0,2}(?:${terms})` +
+          `${G}*,?${G}*(?:named${G}+)?$`,
       );
       this.after = new RegExp(
-        `^${S}*(?:,${S}*)?(?:who${S}+is${S}+|was${S}+)?(?:my|our)${S}+` +
-          `(?:${W}+${S}+){0,2}(?:${terms})(?![a-z])`,
+        `^${G}*(?:,${G}*)?(?:who${G}+is${G}+|was${G}+)?(?:my|our)${G}+` +
+          `(?:${GAP}){0,2}(?:${terms})(?![a-z])`,
       );
       const ciTerms = [...settings.terms].sort((a, b) => b.length - a.length)
         .map((term) => term.trim().split(/ +/).map(anyCase).join(`${S}+`)).join("|");
@@ -312,17 +317,69 @@ class InteractionPatterns {
 
   constructor(words: InteractionSettings) {
     this.writerActs = new RegExp(
-      `(?<![a-z])(?:i|we)${S}+(?:${W}+${S}+){0,3}?` +
-        `(?:${words.writer_actions.map(phrase).join("|")})${S}+(?:${W}+${S}+){0,4}$`,
+      `(?<![a-z])(?:i|we)${G}+(?:${GAP}){0,3}?` +
+        `(?:${words.writer_actions.map(phrase).join("|")})${G}+(?:${GAP}){0,4}$`,
     );
     this.actsOnWriter = new RegExp(
-      `^[^a-z0-9_]*(?:${W}+${S}+){0,2}?(?:${words.actions_on_writer.map(spaced).join("|")})` +
-        `${S}+(?:me|us)(?![a-z])`,
+      `^[^a-z0-9_\\n]*(?:${GAP}){0,2}?(?:${words.actions_on_writer.map(spaced).join("|")})` +
+        `${G}+(?:me|us)(?![a-z])`,
     );
   }
 }
 
 const SENTENCE_END = /[.!?\n]/g;
+// Abbreviations whose period never ends a sentence. Spelled with two-case classes, not a
+// case-insensitive flag, because the ports fold case differently ("ſ" is "s").
+const ABBREVIATIONS = [
+  "mr", "mrs", "ms", "mx", "dr", "prof", "st", "jr", "sr", "vs", "etc", "e.g", "i.e",
+];
+
+/** `char` as itself and its single-character upper case, when the two round-trip. */
+const twoCase = (char: string): string => {
+  const upper = char.toUpperCase();
+  if ([...upper].length === 1 && upper !== char && upper.toLowerCase() === char) {
+    return `(?:${char}|${upper})`;
+  }
+  return char.replace(/[.*+?^${}()|[\]\\/-]/g, "\\$&");
+};
+
+const NOT_AN_END = new RegExp(
+  `(?<![A-Za-z])(?:${ABBREVIATIONS.map((abbr) => [...abbr].map(twoCase).join("")).join("|")})\\.`, "g",
+);
+const DIGIT_POINT = /(?<=[0-9])\.(?=[0-9])/g;
+
+/** Where each sentence of `text` ends: a period, "!", "?" or newline, bar abbreviations and "3.5". */
+const sentenceEnds = (text: string): number[] => {
+  const skipped = new Set<number>();
+  for (const match of text.matchAll(NOT_AN_END)) {
+    for (let at = match.index; at < match.index + match[0].length; at += 1) {
+      if (text[at] === ".") skipped.add(at);
+    }
+  }
+  for (const match of text.matchAll(DIGIT_POINT)) skipped.add(match.index);
+  return [...text.matchAll(SENTENCE_END)].map((m) => m.index).filter((at) => !skipped.has(at));
+};
+
+/** The first index of `ends` at or past `at` (`ends` is sorted). */
+const lowerBound = (ends: readonly number[], at: number): number => {
+  let low = 0;
+  let high = ends.length;
+  while (low < high) {
+    const mid = (low + high) >> 1;
+    if (ends[mid]! < at) low = mid + 1; else high = mid;
+  }
+  return low;
+};
+
+/** The last `size` characters of `before`, less a word the cut left half of. */
+const wholeWords = (before: string, size: number): string => {
+  const tail = before.slice(-size);
+  if (before.length > size && !new RegExp(`^${S}`).test(before[before.length - size - 1]!)) {
+    const cut = new RegExp(S).exec(tail);
+    return cut ? tail.slice(cut.index + 1) : "";
+  }
+  return tail;
+};
 const SOURCE_SENTENCE = /(?<=[.!?])[ \t\r\n\f\v]+/;
 /** Not evidence that an essay sentence retells a source one. */
 const PRONOUNS: ReadonlySet<string> = new Set(
@@ -470,6 +527,11 @@ export class SourceAllowlist {
  * essay: under `strict`, one "my friend Daniel" masks every "Daniel" in it. */
 export class DocumentSources {
   private readonly answers = new Map<string, boolean>();
+  private readonly sentenceNear = new Map<string, boolean>();
+  private readonly lowered = new Map<number, string>();
+  // Where each sentence ends, so a mention's sentence is two searches, not a scan;
+  // found on first use, since most essays never ask for a sentence.
+  private ends: number[] | undefined;
 
   constructor(
     private readonly allowlist: SourceAllowlist,
@@ -490,8 +552,14 @@ export class DocumentSources {
   }
 
   private isTiedToTheWriter(key: string): boolean {
-    // A key holds only letters, spaces, apostrophes and hyphens, so nothing to escape.
-    const mention = new RegExp(`(?<![${LETTER}])${key}(?![${LETTER}])`, "gi");
+    // Only a capitalised mention ties: the first letter upper case, the rest either case.
+    const [first, ...rest] = [...key] as [string, ...string[]];
+    const upper = first.toUpperCase();
+    const head = [...upper].length === 1 && upper !== first && upper.toLowerCase() === first
+      ? upper : first.replace(/[.*+?^${}()|[\]\\/-]/g, "\\$&");
+    const mention = new RegExp(
+      `(?<![${LETTER}])${head}${rest.map(twoCase).join("")}(?![${LETTER}])`, "g",
+    );
     for (const match of this.text.matchAll(mention)) {
       const start = match.index;
       const end = start + match[0].length;
@@ -509,17 +577,17 @@ export class DocumentSources {
 
   /** Whether an association type on for this allowlist ties `start..end` to the writer. */
   private isAssociated(start: number, end: number, before: string, after: string): boolean {
-    const { interactionPatterns, compiled, vocabulary, companions } = this.allowlist;
+    const { interactionPatterns, compiled, companions } = this.allowlist;
     let sentence: { text: string; head: number } | undefined;
     if (interactionPatterns !== undefined) {
-      if (interactionPatterns.writerActs.test(before.slice(-70))) return true;
+      if (interactionPatterns.writerActs.test(wholeWords(before, 70))) return true;
       if (interactionPatterns.actsOnWriter.test(after)) {
         // "Don asked me" retells the source when Don is a companion it names and the
         // sentence shares a word with the source's sentences on him.
         const echo = companions.get(splitWs(this.text.slice(start, end))[0]!.toLowerCase());
         if (echo === undefined) return true;
         sentence = this.sentence(start, end);
-        if (![...(sentence.text.match(new RegExp(`[${LETTER}]+`, "g")) ?? [])].some((w) => echo.has(w))) {
+        if (![...(sentence.text.toLowerCase().match(new RegExp(`[${LETTER}]+`, "g")) ?? [])].some((w) => echo.has(w))) {
           return true;
         }
       }
@@ -535,18 +603,34 @@ export class DocumentSources {
       }
       if (fullName) continue;
       sentence ??= this.sentence(start, end);
-      const span = association.proximity === PROXIMITY_SENTENCE
-        ? sentence.text : this.window(sentence, start, end, association.proximity as number);
-      for (const match of span.matchAll(association.near)) {
-        // "my best friend" with "best friend" ignored: the filler words took "best", so
-        // an ignored phrase is checked against the match's tail.
-        const words = match[0].split(/[ \t\r\n\f\v]+/);
-        const ignored = association.ignore.some((entry) => {
-          const tail = words.slice(-entry.length);
-          return tail.length === entry.length && tail.every((word, i) => word === entry[i]);
-        });
-        if (!vocabulary.has(words.at(-1)!) && !ignored) return true;
+      if (association.proximity === PROXIMITY_SENTENCE) {
+        // Sentence proximity: the answer is the same for every mention in it.
+        const key = `${compiled.indexOf(association)}:${sentence.head}:${sentence.text.length}`;
+        let near = this.sentenceNear.get(key);
+        if (near === undefined) {
+          near = this.namesATerm(association, this.lower(sentence));
+          this.sentenceNear.set(key, near);
+        }
+        if (near) return true;
+      } else if (this.namesATerm(association, this.window(sentence, start, end, association.proximity as number))) {
+        return true;
       }
+    }
+    return false;
+  }
+
+  /** Whether `span` holds a term of the association that the sources do not use. */
+  private namesATerm(association: (typeof this.allowlist.compiled)[number], span: string): boolean {
+    const { vocabulary } = this.allowlist;
+    for (const match of span.matchAll(association.near)) {
+      // "my best friend" with "best friend" ignored: the filler words took "best", so
+      // an ignored phrase is checked against the match's tail.
+      const words = match[0].split(/[ \t\r\n\f\v]+/);
+      const ignored = association.ignore.some((entry) => {
+        const tail = words.slice(-entry.length);
+        return tail.length === entry.length && tail.every((word, i) => word === entry[i]);
+      });
+      if (!vocabulary.has(words.at(-1)!) && !ignored) return true;
     }
     return false;
   }
@@ -560,14 +644,23 @@ export class DocumentSources {
     return vocabulary.has(word) && !(FUNCTION_WORDS.has(word) || verbs.has(word));
   }
 
-  /** The lower-cased sentence holding `start..end`, and where it begins. */
+  /** The sentence holding `start..end` as written, and where it begins. */
   private sentence(start: number, end: number): { text: string; head: number } {
-    const head = Math.max(...[".", "!", "?", "\n"].map((mark) =>
-      start > 0 ? this.text.lastIndexOf(mark, start - 1) : -1)) + 1;
-    SENTENCE_END.lastIndex = end;
-    const tail = SENTENCE_END.exec(this.text);
-    SENTENCE_END.lastIndex = 0;
-    return { text: this.text.slice(head, tail ? tail.index + 1 : this.text.length).toLowerCase(), head };
+    const ends = (this.ends ??= sentenceEnds(this.text));
+    const before = lowerBound(ends, start);
+    const head = before > 0 ? ends[before - 1]! + 1 : 0;
+    const after = lowerBound(ends, end);
+    return { text: this.text.slice(head, after < ends.length ? ends[after]! + 1 : this.text.length), head };
+  }
+
+  /** The sentence lower-cased, once per sentence. */
+  private lower(sentence: { text: string; head: number }): string {
+    let text = this.lowered.get(sentence.head);
+    if (text === undefined) {
+      text = sentence.text.toLowerCase();
+      this.lowered.set(sentence.head, text);
+    }
+    return text;
   }
 
   /** Up to `words` words either side of `start..end`, inside its sentence. */
@@ -575,10 +668,10 @@ export class DocumentSources {
     sentence: { text: string; head: number }, start: number, end: number, words: number,
   ): string {
     const split = (text: string): string[] => splitWs(text);
-    const left = split(sentence.text.slice(0, start - sentence.head));
-    const right = split(sentence.text.slice(end - sentence.head));
+    const left = split(sentence.text.slice(0, start - sentence.head).toLowerCase());
+    const right = split(sentence.text.slice(end - sentence.head).toLowerCase());
     return (words < left.length ? left.slice(left.length - words) : left).join(" ") + " " +
-      sentence.text.slice(start - sentence.head, end - sentence.head) + " " +
+      sentence.text.slice(start - sentence.head, end - sentence.head).toLowerCase() + " " +
       right.slice(0, words).join(" ");
   }
 }

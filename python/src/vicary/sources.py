@@ -8,6 +8,7 @@ which of those names to honour.
 
 from __future__ import annotations
 
+from bisect import bisect_left
 from collections.abc import Iterable, Mapping
 from typing import cast
 
@@ -153,12 +154,17 @@ _CONTEXT = 90
 #: Spelled out rather than ``\\s``/``\\w`` so the three ports read the same characters.
 _S = r"[ \t\r\n\f\v]"
 _W = r"[a-z0-9_]"
+#: Gap whitespace is the same set without the newline, which ends a sentence and stops a relation.
+_G = r"[ \t\r\f\v]"
+#: One filler word of a relation: it may carry apostrophes ("teacher's") and hyphens ("step-").
+_GW = r"[a-z0-9_à-öø-ÿ]"
+_GAP = rf"{_GW}+(?:['’]{_GW}+)*(?:{_G}+|-)"
 
 
 def _phrase(words: str) -> str:
     """One entry of :data:`WRITER_ACTIONS` as a pattern; "…" allows up to four words."""
-    gap = rf"{_S}+(?:{_W}+{_S}+){{0,4}}"
-    return gap.join(f"{_S}+".join(part.split()) for part in words.split("…"))
+    gap = rf"{_G}+(?:{_GAP}){{0,4}}"
+    return gap.join(f"{_G}+".join(part.split()) for part in words.split("…"))
 
 
 #: One entry of a list, as its cue reads it: lower-case words separated by single
@@ -243,7 +249,7 @@ def check_association_settings(
 
 def _alternation(terms: Iterable[str]) -> str:
     """Longest first, so "best friend" is tried before "friend"."""
-    return "|".join(f"{_S}+".join(term.split()) for term in sorted(terms, key=len, reverse=True))
+    return "|".join(f"{_G}+".join(term.split()) for term in sorted(terms, key=len, reverse=True))
 
 
 class _Association:
@@ -258,17 +264,17 @@ class _Association:
         #: The term is group 1.
         if self.cue == CUE_ROLE:
             self.near = re.compile(
-                rf"(?<![a-z])(?:my|our){_S}+(?:{_W}+{_S}+){{0,2}}({terms})(?![a-z])"
+                rf"(?<![a-z])(?:my|our){_G}+(?:{_GAP}){{0,2}}({terms})(?![a-z])"
             )
             #: "my cousin Luke", "Luke, my coach": a term right beside the name
             #: fires whatever the sources say.
             self.before = re.compile(
-                rf"(?<![a-z])(?:my|our){_S}+(?:{_W}+{_S}+){{0,2}}(?:{terms})"
-                rf"{_S}*,?{_S}*(?:named{_S}+)?\Z"
+                rf"(?<![a-z])(?:my|our){_G}+(?:{_GAP}){{0,2}}(?:{terms})"
+                rf"{_G}*,?{_G}*(?:named{_G}+)?\Z"
             )
             self.after = re.compile(
-                rf"\A{_S}*(?:,{_S}*)?(?:who{_S}+is{_S}+|was{_S}+)?(?:my|our){_S}+"
-                rf"(?:{_W}+{_S}+){{0,2}}(?:{terms})(?![a-z])"
+                rf"\A{_G}*(?:,{_G}*)?(?:who{_G}+is{_G}+|was{_G}+)?(?:my|our){_G}+"
+                rf"(?:{_GAP}){{0,2}}(?:{terms})(?![a-z])"
             )
             #: In a source, "his friend Don" or "Don, her coach": a companion the
             #: source names (group 1 or 2), not an owner ("his aunt Katie's farm").
@@ -287,18 +293,58 @@ class _InteractionPatterns:
 
     def __init__(self, words: Mapping[str, tuple[str, ...]]) -> None:
         self.writer_acts = re.compile(
-            rf"(?<![a-z])(?:i|we){_S}+(?:{_W}+{_S}+){{0,3}}?(?:"
+            rf"(?<![a-z])(?:i|we){_G}+(?:{_GAP}){{0,3}}?(?:"
             + "|".join(_phrase(action) for action in words["writer_actions"])
-            + rf"){_S}+(?:{_W}+{_S}+){{0,4}}\Z"
+            + rf"){_G}+(?:{_GAP}){{0,4}}\Z"
         )
         self.acts_on_writer = re.compile(
-            rf"\A[^a-z0-9_]*(?:{_W}+{_S}+){{0,2}}?(?:"
-            + "|".join(f"{_S}+".join(word.split()) for word in words["actions_on_writer"])
-            + rf"){_S}+(?:me|us)(?![a-z])"
+            rf"\A[^a-z0-9_\n]*(?:{_GAP}){{0,2}}?(?:"
+            + "|".join(f"{_G}+".join(word.split()) for word in words["actions_on_writer"])
+            + rf"){_G}+(?:me|us)(?![a-z])"
         )
 
 
 _SENTENCE_END = re.compile(r"[.!?\n]")
+#: Abbreviations whose period never ends a sentence. Spelled with two-case classes,
+#: not a case-insensitive flag, because the ports fold case differently ("ſ" is "s").
+_ABBREVIATIONS = (
+    "mr", "mrs", "ms", "mx", "dr", "prof", "st", "jr", "sr", "vs", "etc", "e.g", "i.e",
+)
+
+
+def _two_case(char: str) -> str:
+    """``char`` as a class of itself and its single-character upper case, when they round-trip."""
+    upper = char.upper()
+    if len(upper) == 1 and upper != char and upper.lower() == char:
+        return f"[{char}{upper}]"
+    return re.escape(char)
+
+
+_NOT_AN_END = re.compile(
+    r"(?<![A-Za-z])(?:" + "|".join("".join(_two_case(c) for c in abbr) for abbr in _ABBREVIATIONS)
+    + r")\."
+)
+#: The period leads, the lookbehind second, so the regex engine can skip ahead to a period.
+_DIGIT_POINT = re.compile(r"\.(?<=[0-9]\.)(?=[0-9])")
+
+
+def _whole_words(before: str, size: int) -> str:
+    """The last ``size`` characters of ``before``, less a word the cut left half of."""
+    tail = before[-size:]
+    if len(before) > size and not re.match(_S, before[-size - 1]):
+        cut = re.search(_S, tail)
+        return tail[cut.end():] if cut else ""
+    return tail
+
+
+def _sentence_ends(text: str) -> list[int]:
+    """Where each sentence of ``text`` ends, bar an abbreviation's period and "3.5"."""
+    skipped = {
+        at for match in _NOT_AN_END.finditer(text)
+        for at in range(match.start(), match.end()) if text[at] == "."
+    }
+    skipped.update(match.start() for match in _DIGIT_POINT.finditer(text))
+    return [match.start() for match in _SENTENCE_END.finditer(text) if match.start() not in skipped]
 _SOURCE_SENTENCE = re.compile(r"(?<=[.!?])[ \t\r\n\f\v]+")
 #: Not evidence that an essay sentence retells a source one.
 _PRONOUNS = frozenset(
@@ -441,6 +487,11 @@ class DocumentSources:
         self._allowlist = allowlist
         self._text = text
         self._answers: dict[str, bool] = {}
+        self._sentence_near: dict[tuple[int, int, int], bool] = {}
+        # Where each sentence ends, so a mention's sentence is two bisects, not a scan;
+        # found on first use, since most essays never ask for a sentence.
+        self._ends: list[int] | None = None
+        self._lowered: dict[int, str] = {}
 
     def keeps(self, name: str) -> bool:
         """Whether the sources vouch for ``name`` here."""
@@ -459,8 +510,13 @@ class DocumentSources:
     def _is_tied_to_the_writer(self, key: str) -> bool:
         from vicary.name_candidates import names_someone_the_writer_knows
 
+        # Only a capitalised mention ties: the first letter upper case, the rest either case.
+        first, rest = key[0], key[1:]
+        upper = first.upper()
+        head = f"[{upper}]" if len(upper) == 1 and upper != first and upper.lower() == first \
+            else re.escape(first)
         mention = re.compile(
-            rf"(?<![{_LETTER}]){re.escape(key)}(?![{_LETTER}])", re.IGNORECASE
+            rf"(?<![{_LETTER}]){head}{''.join(_two_case(c) for c in rest)}(?![{_LETTER}])"
         )
         for match in mention.finditer(self._text):
             start, end = match.span()
@@ -480,7 +536,7 @@ class DocumentSources:
         sentence = None
         interaction = allowlist._interaction
         if interaction is not None:
-            if interaction.writer_acts.search(before[-70:]):
+            if interaction.writer_acts.search(_whole_words(before, 70)):
                 return True
             if interaction.acts_on_writer.match(after):
                 # "Don asked me" retells the source when Don is a companion it names
@@ -489,7 +545,7 @@ class DocumentSources:
                 if echo is None:
                     return True
                 sentence = self._sentence(start, end)
-                if not echo & set(re.findall(rf"[{_LETTER}]+", sentence[0])):
+                if not echo & set(re.findall(rf"[{_LETTER}]+", sentence[0].lower())):
                     return True
         # A full name ("Jim Garvin") is the source's; only a cue beside it ties it to the writer.
         full_name = " " in _ws.strip(self._text[start:end])
@@ -506,18 +562,29 @@ class DocumentSources:
             if sentence is None:
                 sentence = self._sentence(start, end)
             proximity = association.proximity
-            span = sentence[0] if isinstance(proximity, str) else self._window(
-                sentence, start, end, proximity
-            )
-            for match in association.near.finditer(span):
-                # "my best friend" with "best friend" ignored: the filler words took
-                # "best", so an ignored phrase is checked against the match's tail.
-                words = _ws.split(match.group(0))
-                if words[-1] not in allowlist.vocabulary and not any(
-                    words[-len(_ws.split(phrase)):] == _ws.split(phrase)
-                    for phrase in association.ignore
-                ):
+            if isinstance(proximity, str):
+                # Sentence proximity: the answer is the same for every mention in it.
+                key = (id(association), sentence[1], len(sentence[0]))
+                if key not in self._sentence_near:
+                    self._sentence_near[key] = self._near(association, self._lower(sentence))
+                if self._sentence_near[key]:
                     return True
+            elif self._near(association, self._window(sentence, start, end, proximity)):
+                return True
+        return False
+
+    def _near(self, association: _Association, span: str) -> bool:
+        """Whether ``association``'s near-pattern finds a source-vocabulary word in ``span``."""
+        allowlist = self._allowlist
+        for match in association.near.finditer(span):
+            # "my best friend" with "best friend" ignored: the filler words took
+            # "best", so an ignored phrase is checked against the match's tail.
+            words = _ws.split(match.group(0))
+            if words[-1] not in allowlist.vocabulary and not any(
+                words[-len(_ws.split(phrase)):] == _ws.split(phrase)
+                for phrase in association.ignore
+            ):
+                return True
         return False
 
     def _describes(self, rest: str) -> bool:
@@ -532,16 +599,27 @@ class DocumentSources:
         )
 
     def _sentence(self, start: int, end: int) -> tuple[str, int]:
-        """The lower-cased sentence holding ``start:end``, and where it begins."""
-        head = max(self._text.rfind(mark, 0, start) for mark in ".!?\n") + 1
-        tail = _SENTENCE_END.search(self._text, end)
-        return self._text[head:tail.end() if tail else len(self._text)].lower(), head
+        """The sentence holding ``start:end`` as written, and where it begins."""
+        ends = self._ends
+        if ends is None:
+            ends = self._ends = _sentence_ends(self._text)
+        before = bisect_left(ends, start)
+        head = ends[before - 1] + 1 if before else 0
+        after = bisect_left(ends, end)
+        return self._text[head:ends[after] + 1 if after < len(ends) else len(self._text)], head
+
+    def _lower(self, sentence: tuple[str, int]) -> str:
+        """``sentence``'s text lower-cased, once per sentence."""
+        text, head = sentence
+        if head not in self._lowered:
+            self._lowered[head] = text.lower()
+        return self._lowered[head]
 
     @staticmethod
     def _window(sentence: tuple[str, int], start: int, end: int, words: int) -> str:
         """Up to ``words`` words either side of ``start:end``, inside its sentence."""
         text, head = sentence
-        left = _ws.split(text[:start - head])
-        right = _ws.split(text[end - head:])
+        left = _ws.split(text[:start - head].lower())
+        right = _ws.split(text[end - head:].lower())
         return " ".join(left[len(left) - words:] if words < len(left) else left) + " " + \
-            text[start - head:end - head] + " " + " ".join(right[:words])
+            text[start - head:end - head].lower() + " " + " ".join(right[:words])

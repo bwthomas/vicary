@@ -838,6 +838,54 @@ PRIMITIVE_SOURCE_QUESTIONS: tuple[tuple, ...] = (
         "strict",
         _ROLE,
     ),
+    # An abbreviation's period and a decimal point do not end a sentence, so the
+    # relation in the sentence still reaches the name after them.
+    ("My friend saw Dr. Thor.", "Thor", "strict", _ROLE),
+    ("My friend saw Thor.", "Thor", "strict", _ROLE),
+    ("My friend asked Prof. Thor.", "Thor", "strict", _ROLE),
+    ("My friend plays tag vs. Thor.", "Thor", "strict", _ROLE),
+    ("My friend, e.g. Thor, came.", "Thor", "strict", _ROLE),
+    ("My friend, i.e. Thor, came.", "Thor", "strict", _ROLE),
+    ("My friend got 3.5 hours with Thor.", "Thor", "strict", _ROLE),
+    ("My friend got 3. Thor got 4.", "Thor", "strict", _ROLE),
+    ("My friend saw Mr. Thor. He was kind.", "Thor", "strict", _ROLE),
+    # A newline ends a sentence and stops the words between a relation and its name.
+    ("My friend saw it.\nThor came.", "Thor", "strict", _ROLE),
+    ("I lent it to Thor.", "Thor", "strict", _ROLE),
+    ("I lent it\nto Thor.", "Thor", "strict", _ROLE),
+    ("Thor helped me.", "Thor", "strict", _ROLE),
+    ("Thor\nhelped me.", "Thor", "strict", _ROLE),
+    # A hyphen or an apostrophe joins the words between a relation and its name.
+    ("I lent well-made pens to Thor.", "Thor", "strict", _ROLE),
+    ("I lent teacher's pens to Thor.", "Thor", "strict", _ROLE),
+    ("I lent teacher’s pens to Thor.", "Thor", "strict", _ROLE),
+    # The 70-character cut drops a word it split: "awe" is not "we".
+    (
+        "ax awe lent bbbbbbbbbbbbbb bbbbbbbbbbbbbb bbbbbbbbbbbbbb bbbbbbbbbbbbbbbb Thor came.",
+        "Thor",
+        "strict",
+        _ROLE,
+    ),
+    (
+        "ax we lent bbbbbbbbbbbbbb bbbbbbbbbbbbbb bbbbbbbbbbbbbb bbbbbbbbbbbbbbbb Thor came.",
+        "Thor",
+        "strict",
+        _ROLE,
+    ),
+    # Only a capitalised mention ties the name to the writer.
+    ("My friend thor came.", "Thor", "strict", _ROLE),
+    ("My friend THOR came.", "Thor", "strict", _ROLE),
+    ("My friend Thor came.", "Thor", "strict", _ROLE),
+    ("Thor is brave. thor is my friend.", "Thor", "strict", _ROLE),
+    ("Thor is brave. Thor helped me.", "Thor", "strict", _ROLE),
+    # "İ" lower-cases to two characters and "K" (Kelvin) is not a "K": neither
+    # shifts a word window or ties a name by its case folding.
+    (
+        "İİİİ İİİİ a b c my friend a Thor came.", "Thor", "strict", _ROLE,
+        {"social": {"proximity": 3}},
+    ),
+    ("My friend Lu\u212Ae came.", "Luke", "strict", _ROLE),
+    ("My friend Luke came.", "Luke", "strict", _ROLE),
     # A caller's word list replaces that one list and leaves the others.
     ("My sidekick Thor came.", "Thor", "strict", _ROLE),
     ("My sidekick Thor came.", "Thor", "strict", _ROLE, {"social": {"terms": ("sidekick",)}}),

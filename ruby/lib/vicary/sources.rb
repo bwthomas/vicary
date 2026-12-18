@@ -134,9 +134,14 @@ module Vicary
     # Spelled out rather than \s / \w so the three ports read the same characters.
     S = "[ \\t\\r\\n\\f\\v]"
     W = "[a-z0-9_]"
-    SPACED = ->(words) { words.split.join("#{S}+") }
+    # Gap whitespace is the same set without the newline, which ends a sentence and stops a relation.
+    G = "[ \\t\\r\\f\\v]"
+    # One filler word of a relation: it may carry apostrophes ("teacher's") and hyphens ("step-").
+    GW = "[a-z0-9_à-öø-ÿ]"
+    GAP = "#{GW}+(?:['’]#{GW}+)*(?:#{G}+|-)"
+    SPACED = ->(words) { words.split.join("#{G}+") }
     # One entry of WRITER_ACTIONS as a pattern; "…" allows up to four words.
-    PHRASE = ->(words) { words.split("…").map(&SPACED).join("#{S}+(?:#{W}+#{S}+){0,4}") }
+    PHRASE = ->(words) { words.split("…").map(&SPACED).join("#{G}+(?:#{GAP}){0,4}") }
 
     # One entry of a list, as its cue reads it: lower-case words separated by single
     # spaces; only "writer_actions" takes "…" between two of them.
@@ -144,6 +149,20 @@ module Vicary
     ACTION_ENTRY = /\A[a-z0-9_]+(?: (?:… )?[a-z0-9_]+)*\z/.freeze
     SETTING_KEYS = %w[terms cue proximity ignore].freeze
     SENTENCE_END = /[.!?\n]/.freeze
+    # Abbreviations whose period never ends a sentence. Spelled with two-case classes, not a
+    # case-insensitive flag, because the ports fold case differently ("ſ" is "s").
+    ABBREVIATIONS = %w[mr mrs ms mx dr prof st jr sr vs etc e.g i.e].freeze
+    # char as a class of itself and its single-character upper case, when the two round-trip.
+    TWO_CASE = lambda do |char|
+      upper = char.upcase
+      if upper.length == 1 && upper != char && upper.downcase == char
+        "(?:#{Regexp.escape(char)}|#{Regexp.escape(upper)})"
+      else
+        Regexp.escape(char)
+      end
+    end
+    NOT_AN_END = /(?<![A-Za-z])(?:#{ABBREVIATIONS.map { |abbr| abbr.chars.map(&TWO_CASE).join }.join("|")})\./.freeze
+    DIGIT_POINT = /(?<=[0-9])\.(?=[0-9])/.freeze
     SOURCE_SENTENCE = /(?<=[.!?])#{S}+/.freeze
     # Not evidence that an essay sentence retells a source one.
     PRONOUNS = Set.new(%w[i me my mine you your he him his she her hers we us our they them their it its up s]).freeze
@@ -160,9 +179,9 @@ module Vicary
           role = "(?:#{W}+#{S}+){0,2}(?:#{terms})"
           new(
             settings["cue"], settings["proximity"], settings["ignore"].to_set,
-            /(?<![a-z])(?:my|our)#{S}+(?:#{W}+#{S}+){0,2}(#{terms})(?![a-z])/,
-            /(?<![a-z])(?:my|our)#{S}+(?:#{W}+#{S}+){0,2}(?:#{terms})#{S}*,?#{S}*(?:named#{S}+)?\z/,
-            /\A#{S}*(?:,#{S}*)?(?:who#{S}+is#{S}+|was#{S}+)?(?:my|our)#{S}+(?:#{W}+#{S}+){0,2}(?:#{terms})(?![a-z])/,
+            /(?<![a-z])(?:my|our)#{G}+(?:#{GAP}){0,2}(#{terms})(?![a-z])/,
+            /(?<![a-z])(?:my|our)#{G}+(?:#{GAP}){0,2}(?:#{terms})#{G}*,?#{G}*(?:named#{G}+)?\z/,
+            /\A#{G}*(?:,#{G}*)?(?:who#{G}+is#{G}+|was#{G}+)?(?:my|our)#{G}+(?:#{GAP}){0,2}(?:#{terms})(?![a-z])/,
             /(?<![a-zA-Z])(?i:his|her|their|my|our)#{S}+(?i:#{role})(?![a-z])#{S}*,?#{S}*([A-Z][a-z]+)(?![a-zA-Z'’])|(?<![a-zA-Z])([A-Z][a-z]+),?#{S}+(?i:his|her|their)#{S}+(?i:#{role})(?![a-z])/
           )
         else
@@ -175,8 +194,8 @@ module Vicary
     Interaction = Struct.new(:writer_acts, :acts_on_writer) do
       def self.build(words)
         new(
-          /(?<![a-z])(?:i|we)#{S}+(?:#{W}+#{S}+){0,3}?(?:#{words["writer_actions"].map(&PHRASE).join("|")})#{S}+(?:#{W}+#{S}+){0,4}\z/,
-          /\A[^a-z0-9_]*(?:#{W}+#{S}+){0,2}?(?:#{words["actions_on_writer"].map(&SPACED).join("|")})#{S}+(?:me|us)(?![a-z])/
+          /(?<![a-z])(?:i|we)#{G}+(?:#{GAP}){0,3}?(?:#{words["writer_actions"].map(&PHRASE).join("|")})#{G}+(?:#{GAP}){0,4}\z/,
+          /\A[^a-z0-9_\n]*(?:#{GAP}){0,2}?(?:#{words["actions_on_writer"].map(&SPACED).join("|")})#{G}+(?:me|us)(?![a-z])/
         )
       end
     end
@@ -255,6 +274,29 @@ module Vicary
 
     # "Homer's", "Homer’s" or "Achilles'" without the possessive; case is the caller's.
     # No regex: it runs on every word of the literary-evidence read, as in TypeScript.
+    # Where each sentence of text ends: a period, "!", "?" or newline, bar abbreviations and "3.5".
+    def self.sentence_ends(text)
+      skipped = Set.new
+      text.to_enum(:scan, NOT_AN_END).each do
+        match = Regexp.last_match
+        (match.begin(0)...match.end(0)).each { |at| skipped << at if text[at] == "." }
+      end
+      text.to_enum(:scan, DIGIT_POINT).each { skipped << Regexp.last_match.begin(0) }
+      ends = []
+      text.to_enum(:scan, SENTENCE_END).each { ends << Regexp.last_match.begin(0) unless skipped.include?(Regexp.last_match.begin(0)) }
+      ends
+    end
+
+    # The last size characters of before, less a word the cut left half of.
+    def self.whole_words(before, size)
+      tail = before.length > size ? before[-size..] : before
+      if before.length > size && !before[-size - 1].match?(/\A#{S}/)
+        cut = tail.match(/#{S}/)
+        return cut ? tail[cut.end(0)..] : ""
+      end
+      tail
+    end
+
     def self.without_possessive(word)
       return word[0...-2] if word.end_with?("'s", "’s")
       return word[0...-1] if word.end_with?("'", "’")
@@ -352,6 +394,8 @@ module Vicary
         @allowlist = allowlist
         @text = text
         @answers = {}
+        @sentence_near = {}
+        @lowered = {}
       end
 
       def keeps?(name)
@@ -367,7 +411,11 @@ module Vicary
       private
 
       def tied_to_the_writer?(key)
-        mention = /(?<![#{LETTER}])#{Regexp.escape(key)}(?![#{LETTER}])/i
+        # Only a capitalised mention ties: the first letter upper case, the rest either case.
+        first, rest = key[0], key[1..]
+        upper = first.upcase
+        head = upper.length == 1 && upper != first && upper.downcase == first ? Regexp.escape(upper) : Regexp.escape(first)
+        mention = /(?<![#{LETTER}])#{head}#{rest.chars.map(&TWO_CASE).join}(?![#{LETTER}])/
         @text.to_enum(:scan, mention).any? do
           start, finish = Regexp.last_match.offset(0)
           before = @text[[0, start - CONTEXT].max...start].downcase.tr("’", "'")
@@ -384,7 +432,7 @@ module Vicary
         patterns = @allowlist.interaction_patterns
         sentence = nil
         if patterns
-          recent = before.length > 70 ? before[-70..] : before
+          recent = Sources.whole_words(before, 70)
           return true if recent.match?(patterns.writer_acts)
 
           if after.match?(patterns.acts_on_writer)
@@ -394,7 +442,7 @@ module Vicary
             return true if echo.nil?
 
             sentence = sentence_around(start, finish)
-            return true unless echo.intersect?(Set.new(sentence[0].scan(/[#{LETTER}]+/)))
+            return true unless echo.intersect?(Set.new(sentence[0].downcase.scan(/[#{LETTER}]+/)))
           end
         end
         # A full name ("Jim Garvin") is the source's; only a cue beside it ties it to the writer.
@@ -410,8 +458,14 @@ module Vicary
           next if full_name
 
           sentence ||= sentence_around(start, finish)
-          span = type.proximity == PROXIMITY_SENTENCE ? sentence[0] : window(sentence, start, finish, type.proximity)
-          return true if names_a_term?(type, span)
+          if type.proximity == PROXIMITY_SENTENCE
+            # Sentence proximity: the answer is the same for every mention in it.
+            key = [type.object_id, sentence[1], sentence[0].length]
+            @sentence_near[key] = names_a_term?(type, lowered(sentence)) unless @sentence_near.key?(key)
+            return true if @sentence_near[key]
+          else
+            return true if names_a_term?(type, window(sentence, start, finish, type.proximity))
+          end
         end
         false
       end
@@ -436,20 +490,28 @@ module Vicary
         @allowlist.vocabulary.include?(word) && !(FUNCTION_WORDS.include?(word) || @allowlist.verbs.include?(word))
       end
 
-      # The lower-cased sentence holding start...finish, and where it begins.
+      # The sentence holding start...finish as written, and where it begins.
       def sentence_around(start, finish)
-        head = (@text.rindex(SENTENCE_END, start - 1) if start.positive?)
-        head = head ? head + 1 : 0
-        tail = @text.index(SENTENCE_END, finish)
-        [@text[head...(tail ? tail + 1 : @text.length)].downcase, head]
+        # Where each sentence ends, so a mention's sentence is two searches, not a scan;
+        # found on first use, since most essays never ask for a sentence.
+        @ends ||= Sources.sentence_ends(@text)
+        before = @ends.bsearch_index { |at| at >= start } || @ends.length
+        head = before.positive? ? @ends[before - 1] + 1 : 0
+        after = @ends.bsearch_index { |at| at >= finish }
+        [@text[head...(after ? @ends[after] + 1 : @text.length)], head]
+      end
+
+      # The sentence lower-cased, once per sentence.
+      def lowered(sentence)
+        @lowered[sentence[1]] ||= sentence[0].downcase
       end
 
       # Up to `words` words either side of start...finish, inside its sentence.
       def window(sentence, start, finish, words)
         text, head = sentence
-        left = Whitespace.split(text[0, start - head])
-        right = Whitespace.split(text[(finish - head)..])
-        "#{left.last(words).join(" ")} #{text[(start - head)...(finish - head)]} #{right.first(words).join(" ")}"
+        left = Whitespace.split(text[0, start - head].downcase)
+        right = Whitespace.split(text[(finish - head)..].downcase)
+        "#{left.last(words).join(" ")} #{text[(start - head)...(finish - head)].downcase} #{right.first(words).join(" ")}"
       end
     end
   end

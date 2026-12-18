@@ -139,6 +139,12 @@
       "python": "tests/test_candidate_source.py",
       "typescript": "test/candidateSource.test.ts",
       "ruby": "test/candidate_source_test.rb"
+    },
+    "source_checks": {
+      "why": "Source-check pins no conformance row reaches: a multi-word term is judged by its last word, a sentence mark (. ! ? newline) ends the sentence before the name, a malformed writer action is refused while a gap between two words is accepted, and finding each mention's sentence stays linear in the essay.",
+      "python": "tests/test_source_checks.py",
+      "typescript": "test/sourceChecks.test.ts",
+      "ruby": "test/source_checks_test.rb"
     }
   },
   "accepted_divergences": [
