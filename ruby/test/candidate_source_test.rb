@@ -96,9 +96,64 @@ class CandidateSourceTest < Minitest::Test
     assert_equal ["Lopez went"], masked(TEXT, candidate_source: spans("Lopez went"), keep: keep)
   end
 
+  MARIA_LOPEZ = ->(name) { name == "Maria Lopez" }
+
+  def test_a_native_span_notability_keeps_absorbs_a_contribution_inside_it
+    # A source that splits a kept name must not mask the fragment.
+    assert_equal [], masked(TEXT, notable: MARIA_LOPEZ)
+    assert_equal [], masked(TEXT, notable: MARIA_LOPEZ, candidate_source: spans("Maria"))
+    assert_equal [], masked(TEXT, notable: MARIA_LOPEZ, candidate_source: spans("Maria Lopez"))
+  end
+
+  def test_a_native_span_the_keep_list_keeps_absorbs_a_contribution_inside_it
+    assert_equal [], masked(TEXT, keep: Set["Maria Lopez"], candidate_source: spans("Lopez"))
+  end
+
+  def test_a_native_span_the_document_sources_keep_absorbs_a_contribution_inside_it
+    sources = Vicary::Sources::Allowlist.new(["Maria Lopez wrote about the park in 1931."])
+    assert_equal [], masked(TEXT, sources: sources, candidate_source: spans("Maria"))
+  end
+
+  def test_a_contribution_reaching_past_a_kept_native_span_still_masks
+    assert_equal ["Lopez went"], masked(TEXT, notable: MARIA_LOPEZ, candidate_source: spans("Lopez went"))
+  end
+
+  def test_a_native_span_skip_kinds_drops_absorbs_nothing
+    # With organisations off, a name inside one still masks.
+    text = "My aunt runs Dana Okafor Industries in town."
+    assert_equal ["Dana Okafor Industries"], masked(text)
+    assert_equal ["Dana Okafor"],
+                 masked(text, candidate_source: spans("Dana Okafor"), skip_kinds: Set["ORGANIZATION"])
+  end
+
   def test_a_native_span_skip_kinds_drops_does_not_block_an_overlapping_contribution
     out = C.candidates_to_mask(TEXT, candidate_source: spans("Lopez went", "LOCATION"), skip_kinds: Set["NAME"])
     assert_equal [["Lopez went", "LOCATION"]], out.map { |c| [c.text, c.kind] }
+  end
+
+  LANDMARK = "We hiked through Okafor Park last summer."
+  OCONNOR = "We read Flannery O'Connor in class. O'Connor wrote about faith."
+  FLANNERY_OCONNOR = ->(name) { name == "Flannery O'Connor" }
+
+  def test_a_native_span_the_landmark_table_keeps_absorbs_a_contribution_inside_it
+    assert_equal [], masked(LANDMARK)
+    assert_equal [], masked(LANDMARK, candidate_source: spans("Okafor"))
+  end
+
+  def test_a_contribution_reaching_past_a_kept_landmark_still_masks
+    assert_equal ["Okafor Park last"], masked(LANDMARK, candidate_source: spans("Okafor Park last"))
+  end
+
+  def test_a_native_span_surname_corroboration_keeps_absorbs_a_contribution_inside_it
+    # A tokenizer that splits "O'Connor" must not mask "Connor" where corroboration kept it.
+    assert_equal ["O'Connor"], masked(OCONNOR, notable: FLANNERY_OCONNOR, corroborate: false)
+    assert_equal [], masked(OCONNOR, notable: FLANNERY_OCONNOR)
+    assert_equal [], masked(OCONNOR, notable: FLANNERY_OCONNOR, candidate_source: spans("Connor"))
+  end
+
+  def test_a_contribution_reaching_past_a_corroborated_surname_still_masks
+    assert_equal ["Connor wrote"],
+                 masked(OCONNOR, notable: FLANNERY_OCONNOR, candidate_source: spans("Connor wrote"))
   end
 
   def test_a_contribution_equal_to_a_masked_native_span_loses_to_it
@@ -199,7 +254,11 @@ class CandidateSourceTest < Minitest::Test
     spec.fetch("cases").each do |c|
       parts = c.fetch("contribute").map { |w| spans(w.fetch("word"), w.fetch("kind")) }
       source = ->(t) { parts.flat_map { |part| part.call(t) } }
-      assert_equal c.fetch("masked"), Vicary.redact(c.fetch("text"), identity, candidate_source: source),
+      options = c.fetch("options", {})
+      redact_options = { candidate_source: source }
+      redact_options[:keep] = Set.new(options["keep"]) if options.key?("keep")
+      redact_options[:categories] = options["categories"] if options.key?("categories")
+      assert_equal c.fetch("masked"), Vicary.redact(c.fetch("text"), identity, redact_options),
                    c.fetch("case_id")
     end
   end

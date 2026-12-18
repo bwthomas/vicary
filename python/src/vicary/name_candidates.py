@@ -2778,7 +2778,8 @@ def join_candidates(
 
     :func:`candidates_to_mask` joins only after every filter has run, so ``found``
     there is the native spans that survived: a native span a keep filter drops
-    never blocks a source span.
+    blocks no source span here, though :func:`candidates_to_mask` has already
+    dropped any source span lying wholly inside a kept one.
     """
     valid = check_contributions(text, contributed, source)
     joined = list(found)
@@ -2821,7 +2822,11 @@ def candidates_to_mask(
     switched off, dropped before overlaps resolve so a name inside a skipped
     organisation still masks. ``candidate_source`` contributes spans that face
     every filter native's do; overlaps resolve after the filters, so a source span
-    loses only to a native span that is itself masked (:func:`join_candidates`).
+    loses to a native span that is itself masked (:func:`join_candidates`), and is
+    dropped when it lies wholly inside a native span the keep list, the
+    document's sources, the landmark/settlement table, the notability filter or
+    surname corroboration kept. A span reaching past that
+    kept span still masks, and a span ``skip_kinds`` dropped absorbs nothing.
     """
     literary_cue_window = check_literary_cue_window(literary_cue_window)
     lowered_keep = {k.lower() for k in keep}
@@ -2852,9 +2857,14 @@ def candidates_to_mask(
     )
     from_sources = DocumentSources(sources, text) if sources is not None else None
     masked: list[Candidate] = []
+    # Native spans the keep list, the document's sources, the landmark/settlement
+    # table, notability or surname corroboration kept; a source span wholly inside
+    # one is a fragment of a kept name and is dropped.
+    absorbing: list[Candidate] = []
     # Right to left: the order mask_candidates mints in.
     for candidate in sorted(candidates, key=lambda c: c.start, reverse=True):
         name = candidate.text
+        native_span = id(candidate) not in from_source
         # The possessive folds into the keep, for the same reason it folds into
         # corroboration: literary analysis writes "Wright's" far more often than
         # "Wright", and a keep list that only matched the citation form would miss
@@ -2863,8 +2873,12 @@ def candidates_to_mask(
         # already rescued its bare neighbour two sentences earlier.
         if (name.lower() in lowered_keep
                 or " ".join(_surname_tokens(name)) in lowered_keep):
+            if native_span:
+                absorbing.append(candidate)
             continue
         if from_sources is not None and from_sources.keeps(name):
+            if native_span:
+                absorbing.append(candidate)
             continue
         # The table decides keep-or-mask, and it is the only thing that does.
         # Before 2026-08-11 this line was a bare `is_public_landmark(name)`, which
@@ -2873,6 +2887,8 @@ def candidates_to_mask(
         # valley or falls. The settlement tier now outranks the suffix; see
         # :data:`_PRECEDENCE` for why that row sits where it does.
         if not _resolve(classify_tags(_ws.split(name), settlement)).mask:
+            if native_span:
+                absorbing.append(candidate)
             continue
         if notable is not None and notable(name):
             # A bare literary token keeps only where the document vouches for it.
@@ -2896,6 +2912,8 @@ def candidates_to_mask(
                     text, candidate.start, candidate.end
                 )
             ):
+                if native_span:
+                    absorbing.append(candidate)
                 continue
         # Only the bare form corroborates. "Coach Wright" and "Priya Wright" stay
         # masked even where "Wright" is established — the whole-candidate rule
@@ -2909,6 +2927,8 @@ def candidates_to_mask(
             if not (relation_refusal and names_someone_in_the_writers_life(
                 text, candidate.start, candidate.end
             )):
+                if native_span:
+                    absorbing.append(candidate)
                 continue
         if candidate.kind in skip_kinds:
             continue
@@ -2916,7 +2936,15 @@ def candidates_to_mask(
     if not from_source:
         return _widest_first(masked)
     native = _widest_first([c for c in masked if id(c) not in from_source])
-    joined = join_candidates(text, native, [c for c in masked if id(c) in from_source])
+    # A kept name absorbs its fragments: a source that split "John Steinbeck" must
+    # not mask "John" where native kept the whole name. A span reaching past the
+    # kept one still masks, and a span skip_kinds dropped absorbs nothing.
+    contributed_masked = [
+        c for c in masked
+        if id(c) in from_source
+        and not any(k.start <= c.start and c.end <= k.end for k in absorbing)
+    ]
+    joined = join_candidates(text, native, contributed_masked)
     return sorted(joined, key=lambda c: c.start, reverse=True)
 
 

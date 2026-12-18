@@ -85,6 +85,69 @@ def test_a_native_span_skip_kinds_drops_does_not_block_an_overlapping_contributi
     assert [(c.text, c.kind) for c in masked] == [("Lopez went", "LOCATION")]
 
 
+def _maria_lopez(name: str) -> bool:
+    return name == "Maria Lopez"
+
+
+def test_a_native_span_notability_keeps_absorbs_a_contribution_inside_it() -> None:
+    # A source that splits a kept name must not mask the fragment.
+    assert _masked(TEXT, notable=_maria_lopez) == []
+    assert _masked(TEXT, notable=_maria_lopez, candidate_source=_spans("Maria")) == []
+    assert _masked(TEXT, notable=_maria_lopez, candidate_source=_spans("Maria Lopez")) == []
+
+
+def test_a_native_span_the_keep_list_keeps_absorbs_a_contribution_inside_it() -> None:
+    keep = frozenset({"Maria Lopez"})
+    assert _masked(TEXT, keep=keep, candidate_source=_spans("Lopez")) == []
+
+
+def test_a_native_span_the_document_sources_keep_absorbs_a_contribution_inside_it() -> None:
+    sources = SourceAllowlist(["Maria Lopez wrote about the park in 1931."])
+    assert _masked(TEXT, sources=sources, candidate_source=_spans("Maria")) == []
+
+
+def test_a_contribution_reaching_past_a_kept_native_span_still_masks() -> None:
+    assert _masked(TEXT, notable=_maria_lopez,
+                   candidate_source=_spans("Lopez went")) == ["Lopez went"]
+
+
+def test_a_native_span_skip_kinds_drops_absorbs_nothing() -> None:
+    # With organisations off, a name inside one still masks.
+    text = "My aunt runs Dana Okafor Industries in town."
+    assert _masked(text) == ["Dana Okafor Industries"]
+    assert _masked(text, candidate_source=_spans("Dana Okafor"),
+                   skip_kinds=frozenset({"ORGANIZATION"})) == ["Dana Okafor"]
+
+
+LANDMARK = "We hiked through Okafor Park last summer."
+OCONNOR = "We read Flannery O'Connor in class. O'Connor wrote about faith."
+
+
+def _flannery_oconnor(name: str) -> bool:
+    return name == "Flannery O'Connor"
+
+
+def test_a_native_span_the_landmark_table_keeps_absorbs_a_contribution_inside_it() -> None:
+    assert _masked(LANDMARK) == []
+    assert _masked(LANDMARK, candidate_source=_spans("Okafor")) == []
+
+
+def test_a_contribution_reaching_past_a_kept_landmark_still_masks() -> None:
+    assert _masked(LANDMARK, candidate_source=_spans("Okafor Park last")) == ["Okafor Park last"]
+
+
+def test_a_native_span_surname_corroboration_keeps_absorbs_a_contribution_inside_it() -> None:
+    # A tokenizer that splits "O'Connor" must not mask "Connor" where corroboration kept it.
+    assert _masked(OCONNOR, notable=_flannery_oconnor, corroborate=False) == ["O'Connor"]
+    assert _masked(OCONNOR, notable=_flannery_oconnor) == []
+    assert _masked(OCONNOR, notable=_flannery_oconnor, candidate_source=_spans("Connor")) == []
+
+
+def test_a_contribution_reaching_past_a_corroborated_surname_still_masks() -> None:
+    assert _masked(OCONNOR, notable=_flannery_oconnor,
+                   candidate_source=_spans("Connor wrote")) == ["Connor wrote"]
+
+
 def test_a_contribution_equal_to_a_masked_native_span_loses_to_it() -> None:
     # Equal by value, different kind: native's NAME must survive, not the contribution.
     native = candidates_to_mask(TEXT)

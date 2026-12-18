@@ -1,6 +1,124 @@
 {
   "cases": [
     {
+      "case_id": "fragment_inside_kept_notable",
+      "contribute": [
+        {
+          "kind": "NAME",
+          "word": "John"
+        }
+      ],
+      "masked": "In class we read Of Mice and Men by John Steinbeck, and I liked it.",
+      "text": "In class we read Of Mice and Men by John Steinbeck, and I liked it."
+    },
+    {
+      "case_id": "split_name_inside_kept_notable",
+      "contribute": [
+        {
+          "kind": "NAME",
+          "word": "John"
+        },
+        {
+          "kind": "NAME",
+          "word": "Steinbeck"
+        }
+      ],
+      "masked": "In class we read Of Mice and Men by John Steinbeck, and I liked it.",
+      "text": "In class we read Of Mice and Men by John Steinbeck, and I liked it."
+    },
+    {
+      "case_id": "fragment_inside_keep_entry",
+      "contribute": [
+        {
+          "kind": "NAME",
+          "word": "Dana"
+        }
+      ],
+      "masked": "We read the poem by Dana Okafor in class.",
+      "options": {
+        "keep": [
+          "Dana Okafor"
+        ]
+      },
+      "text": "We read the poem by Dana Okafor in class."
+    },
+    {
+      "case_id": "source_extends_past_keep_entry",
+      "contribute": [
+        {
+          "kind": "NAME",
+          "word": "Okafor in"
+        }
+      ],
+      "masked": "We read the poem by Dana {NAME_1} class.",
+      "options": {
+        "keep": [
+          "Dana Okafor"
+        ]
+      },
+      "text": "We read the poem by Dana Okafor in class."
+    },
+    {
+      "case_id": "fragment_inside_kept_landmark",
+      "contribute": [
+        {
+          "kind": "NAME",
+          "word": "Okafor"
+        }
+      ],
+      "masked": "We hiked through Okafor Park last summer.",
+      "text": "We hiked through Okafor Park last summer."
+    },
+    {
+      "case_id": "source_extends_past_kept_landmark",
+      "contribute": [
+        {
+          "kind": "NAME",
+          "word": "Okafor Park last"
+        }
+      ],
+      "masked": "We hiked through {NAME_1} summer.",
+      "text": "We hiked through Okafor Park last summer."
+    },
+    {
+      "case_id": "fragment_inside_corroborated_surname",
+      "contribute": [
+        {
+          "kind": "NAME",
+          "word": "Connor"
+        }
+      ],
+      "masked": "We read Flannery O'Connor in class. O'Connor wrote about faith.",
+      "text": "We read Flannery O'Connor in class. O'Connor wrote about faith."
+    },
+    {
+      "case_id": "source_extends_past_corroborated_surname",
+      "contribute": [
+        {
+          "kind": "NAME",
+          "word": "Connor wrote"
+        }
+      ],
+      "masked": "We read Flannery O'Connor in class. O'{NAME_1} about faith.",
+      "text": "We read Flannery O'Connor in class. O'Connor wrote about faith."
+    },
+    {
+      "case_id": "name_inside_skipped_organization",
+      "contribute": [
+        {
+          "kind": "NAME",
+          "word": "Dana Okafor"
+        }
+      ],
+      "masked": "My aunt runs {NAME_1} Industries in town.",
+      "options": {
+        "categories": {
+          "affiliation": "skip"
+        }
+      },
+      "text": "My aunt runs Dana Okafor Industries in town."
+    },
+    {
       "case_id": "empty_source",
       "contribute": [],
       "masked": "My friend kowalski and {NAME_1} went to the park.",
@@ -155,7 +273,7 @@
       "text": "Marguerite wrote this with kowalski."
     }
   ],
-  "conventions": "Build the source from `contribute`: every occurrence of each `word`, case-sensitive, found with the port's own string index, as `kind`, in the listed order. Redact `text` with the identity through the port's default redact entry point; the output must equal `masked` byte for byte.",
+  "conventions": "Build the source from `contribute`: every occurrence of each `word`, case-sensitive, found with the port's own string index, as `kind`, in the listed order. Redact `text` with the identity through the port's default redact entry point, passing any `options` (`keep`: the keep list; `categories`: the category modes); the output must equal `masked` byte for byte.",
   "document_version": 1,
   "identity": {
     "first_name": "Marguerite",

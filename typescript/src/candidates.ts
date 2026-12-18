@@ -2872,8 +2872,9 @@ export function checkContributions(
  * `found` wins every overlap, and so does a wider (then leftmost) contribution.
  * Contributions are checked as {@link checkContributions} checks them.
  * {@link candidatesToMask} joins only after every filter has run, so `found` there
- * is the native spans that survived: a native span a keep filter drops never
- * blocks a source span.
+ * is the native spans that survived: a native span a keep filter drops blocks no
+ * source span here, though {@link candidatesToMask} has already dropped any source
+ * span lying wholly inside a kept one.
  */
 export function joinCandidates(
   text: string,
@@ -2899,7 +2900,13 @@ export function joinCandidates(
  *
  * Reads `text` and never rewrites it, so a caller can resolve these spans
  * against other detectors' before rendering once. Arguments are as for
- * {@link maskCandidates}.
+ * {@link maskCandidates}. `candidateSource` spans face every filter native's do;
+ * overlaps resolve after the filters, so a source span loses to a native span that
+ * is itself masked ({@link joinCandidates}), and is dropped when it lies wholly
+ * inside a native span the keep list, the document's sources, the
+ * landmark/settlement table, the notability filter or surname corroboration
+ * kept. A span reaching past that kept span still masks, and a span `skipKinds`
+ * dropped absorbs nothing.
  */
 export function candidatesToMask(
   text: string,
@@ -2947,9 +2954,17 @@ export function candidatesToMask(
   const ordered = [...candidates].sort((a, b) => b.start - a.start);
   const fromSources =
     sources && new DocumentSources(sources, text, namesSomeoneTheWriterKnows);
+  // Native spans the keep list, the document's sources, the landmark/settlement
+  // table, notability or surname corroboration kept; a source span wholly inside
+  // one is a fragment of a kept name and is dropped.
+  const absorbing: Candidate[] = [];
   for (const candidate of ordered) {
     const name = candidate.text;
-    if (fromSources?.keeps(name)) continue;
+    const nativeSpan = !fromSource.has(candidate);
+    if (fromSources?.keeps(name)) {
+      if (nativeSpan) absorbing.push(candidate);
+      continue;
+    }
     // The possessive folds into the keep, for the same reason it folds into
     // corroboration: literary analysis writes "Wright's" far more often than
     // "Wright", and a keep list that only matched the citation form would miss the
@@ -2958,12 +2973,14 @@ export function candidatesToMask(
       loweredKeep.has(name.toLowerCase()) ||
       loweredKeep.has(surnameTokens(name).join(" "))
     ) {
+      if (nativeSpan) absorbing.push(candidate);
       continue;
     }
     // The table decides keep-or-mask, and it is the only thing that does. A bare
     // landmark-suffix test here kept 383 real settlements — a student's hometown
     // leaked whenever it was named after a park, lake, valley or falls.
     if (!resolve(classifyTags(splitWs(name), settlement)).mask) {
+      if (nativeSpan) absorbing.push(candidate);
       continue;
     }
     if (notable !== undefined && notable(name)) {
@@ -2986,6 +3003,7 @@ export function candidatesToMask(
           namesSomeoneTheWriterKnows(text, candidate.start, candidate.end)
         )
       ) {
+        if (nativeSpan) absorbing.push(candidate);
         continue;
       }
     }
@@ -3003,6 +3021,7 @@ export function candidatesToMask(
           namesSomeoneInTheWritersLife(text, candidate.start, candidate.end)
         )
       ) {
+        if (nativeSpan) absorbing.push(candidate);
         continue;
       }
     }
@@ -3022,7 +3041,15 @@ export function candidatesToMask(
     }
   }
   if (fromSource.size > 0) {
-    kept = joinCandidates(text, kept, masked.filter((c) => fromSource.has(c)));
+    // A kept name absorbs its fragments: a source that split "John Steinbeck"
+    // must not mask "John" where native kept the whole name. A span reaching past
+    // the kept one still masks, and a span skipKinds dropped absorbs nothing.
+    const contributedMasked = masked.filter(
+      (c) =>
+        fromSource.has(c) &&
+        !absorbing.some((k) => k.start <= c.start && c.end <= k.end),
+    );
+    kept = joinCandidates(text, kept, contributedMasked);
   }
   return kept.sort((a, b) => b.start - a.start);
 }

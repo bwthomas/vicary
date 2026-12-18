@@ -97,6 +97,61 @@ test("a native span skip kinds drops does not block an overlapping contribution"
   assert.deepEqual(out.map((c) => [c.text, c.kind]), [["Lopez went", "LOCATION"]]);
 });
 
+const mariaLopez = (name: string) => name === "Maria Lopez";
+
+test("a native span notability keeps absorbs a contribution inside it", () => {
+  // A source that splits a kept name must not mask the fragment.
+  assert.deepEqual(masked(TEXT, { notable: mariaLopez }), []);
+  assert.deepEqual(masked(TEXT, { notable: mariaLopez, candidateSource: spans("Maria") }), []);
+  assert.deepEqual(masked(TEXT, { notable: mariaLopez, candidateSource: spans("Maria Lopez") }), []);
+});
+
+test("a native span the keep list keeps absorbs a contribution inside it", () => {
+  assert.deepEqual(masked(TEXT, { keep: new Set(["Maria Lopez"]), candidateSource: spans("Lopez") }), []);
+});
+
+test("a native span the document sources keep absorbs a contribution inside it", () => {
+  const sources = new SourceAllowlist(["Maria Lopez wrote about the park in 1931."]);
+  assert.deepEqual(masked(TEXT, { sources, candidateSource: spans("Maria") }), []);
+});
+
+test("a contribution reaching past a kept native span still masks", () => {
+  assert.deepEqual(masked(TEXT, { notable: mariaLopez, candidateSource: spans("Lopez went") }), ["Lopez went"]);
+});
+
+test("a native span skip kinds drops absorbs nothing", () => {
+  // With organisations off, a name inside one still masks.
+  const text = "My aunt runs Dana Okafor Industries in town.";
+  assert.deepEqual(masked(text), ["Dana Okafor Industries"]);
+  assert.deepEqual(masked(text, { candidateSource: spans("Dana Okafor"), skipKinds: new Set(["ORGANIZATION"]) }),
+    ["Dana Okafor"]);
+});
+
+const LANDMARK = "We hiked through Okafor Park last summer.";
+const OCONNOR = "We read Flannery O'Connor in class. O'Connor wrote about faith.";
+const flanneryOConnor = (name: string) => name === "Flannery O'Connor";
+
+test("a native span the landmark table keeps absorbs a contribution inside it", () => {
+  assert.deepEqual(masked(LANDMARK), []);
+  assert.deepEqual(masked(LANDMARK, { candidateSource: spans("Okafor") }), []);
+});
+
+test("a contribution reaching past a kept landmark still masks", () => {
+  assert.deepEqual(masked(LANDMARK, { candidateSource: spans("Okafor Park last") }), ["Okafor Park last"]);
+});
+
+test("a native span surname corroboration keeps absorbs a contribution inside it", () => {
+  // A tokenizer that splits "O'Connor" must not mask "Connor" where corroboration kept it.
+  assert.deepEqual(masked(OCONNOR, { notable: flanneryOConnor, corroborate: false }), ["O'Connor"]);
+  assert.deepEqual(masked(OCONNOR, { notable: flanneryOConnor }), []);
+  assert.deepEqual(masked(OCONNOR, { notable: flanneryOConnor, candidateSource: spans("Connor") }), []);
+});
+
+test("a contribution reaching past a corroborated surname still masks", () => {
+  assert.deepEqual(masked(OCONNOR, { notable: flanneryOConnor, candidateSource: spans("Connor wrote") }),
+    ["Connor wrote"]);
+});
+
 test("a contribution equal to a masked native span loses to it", () => {
   // Equal by value, different kind: native's NAME must survive, not the contribution.
   assert.deepEqual(candidatesToMask(TEXT, { candidateSource: spans("Maria Lopez", "ORGANIZATION") }),
@@ -190,6 +245,11 @@ test("the shared candidate-source cases match the reference byte for byte", () =
   for (const c of spec.cases) {
     const parts = c.contribute.map((w) => spans(w.word, w.kind as CandidateKind));
     const source = (t: string) => parts.flatMap((part) => part(t));
-    assert.equal(redact(c.text, spec.identity, { candidateSource: source }), c.masked, c.case_id);
+    const options = {
+      candidateSource: source,
+      ...(c.options?.keep === undefined ? {} : { keep: new Set(c.options.keep) }),
+      ...(c.options?.categories === undefined ? {} : { categories: c.options.categories }),
+    };
+    assert.equal(redact(c.text, spec.identity, options), c.masked, c.case_id);
   }
 });

@@ -440,6 +440,11 @@ export interface CandidateSourceCase {
   readonly case_id: string;
   readonly text: string;
   readonly contribute: readonly { readonly word: string; readonly kind: string }[];
+  /** Redact options the case needs: the keep list and the category modes. */
+  readonly options?: {
+    readonly keep?: readonly string[];
+    readonly categories?: Readonly<Record<string, string>>;
+  };
   readonly masked: string;
 }
 

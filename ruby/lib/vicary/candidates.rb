@@ -2448,8 +2448,9 @@ module Vicary
       # `found` wins every overlap, and so does a wider contribution (then a leftmost
       # one). Contributions are checked as {.check_contributions} checks them.
       # {.candidates_to_mask} joins only after every filter has run, so `found` there
-      # is the native spans that survived: a native span a keep filter drops never
-      # blocks a source span.
+      # is the native spans that survived: a native span a keep filter drops blocks
+      # no source span here, though {.candidates_to_mask} has already dropped any
+      # source span lying wholly inside a kept one.
       def join_candidates(text, found, contributed, source = nil)
         valid = check_contributions(text, contributed, source)
         # Widest first, then leftmost, so the order a source returns spans in never
@@ -2469,8 +2470,11 @@ module Vicary
       # against other detectors' before rendering once. Options are as for
       # {.mask_candidates}, plus `:candidate_source`: a caller's own detector, called
       # with the text, whose Candidates face every filter here; overlaps resolve
-      # after the filters, so a source span loses only to a native span that is
-      # itself masked ({.join_candidates}). Unset, nothing changes.
+      # after the filters, so a source span loses to a native span that is itself
+      # masked ({.join_candidates}), and is dropped when it lies wholly inside a
+      # native span the keep list, the document's sources, the landmark/settlement
+      # table, the notability filter or surname corroboration kept. A span reaching past that kept span still masks, and a span
+      # `:skip_kinds` dropped absorbs nothing. Unset, nothing changes.
       def candidates_to_mask(text, options = {})
         notable = options[:notable]
         keep = options[:keep] || Set.new
@@ -2509,21 +2513,36 @@ module Vicary
         # tiebreaker.
         ordered = candidates.each_with_index.sort_by { |c, i| [-c.start, i] }.map(&:first)
         from_sources = options[:sources] && Sources::Document.new(options[:sources], text)
+        # Native spans the keep list, the document's sources, the
+        # landmark/settlement table, notability or surname corroboration kept; a
+        # source span wholly inside one is a fragment of a kept name and is
+        # dropped.
+        absorbing = []
         ordered.each do |candidate|
           name = candidate.text
-          next if from_sources&.keeps?(name)
+          native_span = !from_source.include?(candidate)
+          if from_sources&.keeps?(name)
+            absorbing << candidate if native_span
+            next
+          end
 
           # The possessive folds into the keep, for the same reason it folds into
           # corroboration: literary analysis writes "Wright's" far more often
           # than "Wright", and a keep list that only matched the citation form
           # would miss the shape students actually use.
-          next if lowered_keep.include?(name.downcase) ||
-                  lowered_keep.include?(surname_tokens(name).join(" "))
+          if lowered_keep.include?(name.downcase) ||
+             lowered_keep.include?(surname_tokens(name).join(" "))
+            absorbing << candidate if native_span
+            next
+          end
           # The table decides keep-or-mask, and it is the only thing that does. A
           # bare landmark-suffix test here kept 383 real settlements — a
           # student's hometown leaked whenever it was named after a park, lake,
           # valley or falls.
-          next unless resolve(classify_tags(words(name), settlement)).mask
+          unless resolve(classify_tags(words(name), settlement)).mask
+            absorbing << candidate if native_span
+            next
+          end
 
           if !notable.nil? && notable.call(name)
             # A bare literary token keeps only where the document vouches for it.
@@ -2537,7 +2556,10 @@ module Vicary
             overridden = title_relation_refusal && !notability_tier.nil? &&
                          OVERRIDABLE_TIERS.include?(notability_tier.call(name)) &&
                          names_someone_the_writer_knows?(text, candidate.start, candidate.end)
-            next unless uncued_literary || overridden
+            unless uncued_literary || overridden
+              absorbing << candidate if native_span
+              next
+            end
           end
 
           # Only the bare form corroborates. "Coach Wright" and "Priya Wright"
@@ -2551,7 +2573,10 @@ module Vicary
             # Robinson's fame.
             refused = relation_refusal &&
                       names_someone_in_the_writers_life?(text, candidate.start, candidate.end)
-            next unless refused
+            unless refused
+              absorbing << candidate if native_span
+              next
+            end
           end
 
           next if skip_kinds.include?(candidate.kind)
@@ -2567,7 +2592,15 @@ module Vicary
           kept << candidate unless kept.any? { |k| candidate.start < k.end && k.start < candidate.end }
         end
         unless from_source.empty?
-          kept = join_candidates(text, kept, masked.select { |c| from_source.include?(c) })
+          # A kept name absorbs its fragments: a source that split "John
+          # Steinbeck" must not mask "John" where native kept the whole name. A
+          # span reaching past the kept one still masks, and a span skip_kinds
+          # dropped absorbs nothing.
+          contributed_masked = masked.select do |c|
+            from_source.include?(c) &&
+              absorbing.none? { |k| k.start <= c.start && c.end <= k.end }
+          end
+          kept = join_candidates(text, kept, contributed_masked)
         end
         kept.sort_by { |c| -c.start }
       end

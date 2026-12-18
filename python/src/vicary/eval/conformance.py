@@ -2326,6 +2326,37 @@ CANDIDATE_SOURCE_FILENAME = "candidate_source.json"
 
 #: ``case_id -> (text, ((word, kind), ...))``.
 CANDIDATE_SOURCE_CASES: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
+    # A kept native name absorbs a source span lying wholly inside it: a source
+    # that splits "John Steinbeck" (RoBERTa does) must not mask "John".
+    "fragment_inside_kept_notable": (
+        "In class we read Of Mice and Men by John Steinbeck, and I liked it.",
+        (("John", "NAME"),)),
+    "split_name_inside_kept_notable": (
+        "In class we read Of Mice and Men by John Steinbeck, and I liked it.",
+        (("John", "NAME"), ("Steinbeck", "NAME"))),
+    # The same for a native span the keep list kept, and a span reaching past it
+    # still masks.
+    "fragment_inside_keep_entry": ("We read the poem by Dana Okafor in class.",
+                                   (("Dana", "NAME"),)),
+    "source_extends_past_keep_entry": ("We read the poem by Dana Okafor in class.",
+                                       (("Okafor in", "NAME"),)),
+    # The same for a native span the landmark table kept and one surname
+    # corroboration kept (a tokenizer splits "O'Connor" at the apostrophe); a span
+    # reaching past either still masks.
+    "fragment_inside_kept_landmark": ("We hiked through Okafor Park last summer.",
+                                      (("Okafor", "NAME"),)),
+    "source_extends_past_kept_landmark": ("We hiked through Okafor Park last summer.",
+                                          (("Okafor Park last", "NAME"),)),
+    "fragment_inside_corroborated_surname": (
+        "We read Flannery O'Connor in class. O'Connor wrote about faith.",
+        (("Connor", "NAME"),)),
+    "source_extends_past_corroborated_surname": (
+        "We read Flannery O'Connor in class. O'Connor wrote about faith.",
+        (("Connor wrote", "NAME"),)),
+    # A native span skip_kinds dropped absorbs nothing: with affiliation off, a
+    # name inside the organisation still masks.
+    "name_inside_skipped_organization": ("My aunt runs Dana Okafor Industries in town.",
+                                         (("Dana Okafor", "NAME"),)),
     "empty_source": ("My friend kowalski and Maria Lopez went to the park.", ()),
     "native_missed": ("My friend kowalski and Maria Lopez went to the park.",
                       (("kowalski", "NAME"),)),
@@ -2356,6 +2387,15 @@ CANDIDATE_SOURCE_CASES: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
 }
 
 
+#: ``case_id -> redact options`` for the cases that need any: ``keep`` (the
+#: keep list) and ``categories``, as each port's redact entry point takes them.
+CANDIDATE_SOURCE_OPTIONS: dict[str, dict[str, Any]] = {
+    "fragment_inside_keep_entry": {"keep": ["Dana Okafor"]},
+    "source_extends_past_keep_entry": {"keep": ["Dana Okafor"]},
+    "name_inside_skipped_organization": {"categories": {"affiliation": "skip"}},
+}
+
+
 def _occurrences(text: str, word: str, kind: str) -> list[Any]:
     from vicary.name_candidates import Candidate
 
@@ -2376,13 +2416,19 @@ def build_candidate_source_document() -> dict[str, Any]:
         def source(t: str, contribute=contribute) -> list[Any]:
             return [c for word, kind in contribute for c in _occurrences(t, word, kind)]
 
-        redactor = build_redactor(REFERENCE_ARM, None, candidate_source=source)
-        cases.append({
+        options = CANDIDATE_SOURCE_OPTIONS.get(case_id, {})
+        redactor = build_redactor(REFERENCE_ARM, None, candidate_source=source,
+                                  keep=frozenset(options.get("keep", ())),
+                                  categories=options.get("categories"))
+        case = {
             "case_id": case_id,
             "text": text,
             "contribute": [{"word": w, "kind": k} for w, k in contribute],
             "masked": redactor._apply(text, source="INPUT").text,
-        })
+        }
+        if options:
+            case["options"] = options
+        cases.append(case)
     return {
         "document_version": DOCUMENT_VERSION,
         "reference_arm": REFERENCE_ARM,
@@ -2391,8 +2437,9 @@ def build_candidate_source_document() -> dict[str, Any]:
         "conventions": ("Build the source from `contribute`: every occurrence of each "
                         "`word`, case-sensitive, found with the port's own string index, "
                         "as `kind`, in the listed order. Redact `text` with the identity "
-                        "through the port's default redact entry point; the output must "
-                        "equal `masked` byte for byte."),
+                        "through the port's default redact entry point, passing any "
+                        "`options` (`keep`: the keep list; `categories`: the category "
+                        "modes); the output must equal `masked` byte for byte."),
         "cases": cases,
     }
 

@@ -536,10 +536,18 @@ def build_redactor(mode: str, guardrail_id: str | None, *,
                    headings_are_orthographic: bool = True,
                    relation_refusal: bool = True,
                    title_relation_refusal: bool = True,
-                   candidate_source=None):
+                   candidate_source=None,
+                   keep: frozenset[str] = frozenset(),
+                   categories: dict[str, str] | None = None):
     from vicary.redaction import Redactor
 
     mode = canonical_arm(mode)
+    # A keep list or category setting reaches only the gazetteer arms; anywhere
+    # else it would be silently ignored.
+    if (keep or categories) and mode not in (
+            "guard-native-gazetteer", "guard-native-gazetteer-lowercase"):
+        raise ValueError(f"arm {mode!r} cannot take keep or categories; use "
+                         f"guard-native-gazetteer[-lowercase]")
     # Only arms built on guard-native's filters can take a source; any other arm
     # would score a run that silently left the caller's detector out.
     if candidate_source is not None and mode not in PATH_ARMS and mode not in (
@@ -607,6 +615,8 @@ def build_redactor(mode: str, guardrail_id: str | None, *,
             relation_refusal=relation_refusal,
             title_relation_refusal=title_relation_refusal,
             candidate_source=candidate_source,
+            topical=keep,
+            categories=categories,
         )
     if mode == "guard-native-candidates" or (mode == "guard-native" and candidates):
         # Candidate generation with NO notability oracle: recall-maximal,
