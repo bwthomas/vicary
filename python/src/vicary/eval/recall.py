@@ -535,7 +535,8 @@ def build_redactor(mode: str, guardrail_id: str | None, *,
                    number_placeholders: bool = True,
                    headings_are_orthographic: bool = True,
                    relation_refusal: bool = True,
-                   title_relation_refusal: bool = True):
+                   title_relation_refusal: bool = True,
+                   candidate_source=None):
     from vicary.redaction import Redactor
 
     mode = canonical_arm(mode)
@@ -598,6 +599,7 @@ def build_redactor(mode: str, guardrail_id: str | None, *,
             headings_are_orthographic=headings_are_orthographic,
             relation_refusal=relation_refusal,
             title_relation_refusal=title_relation_refusal,
+            candidate_source=candidate_source,
         )
     if mode == "guard-native-candidates" or (mode == "guard-native" and candidates):
         # Candidate generation with NO notability oracle: recall-maximal,

@@ -34,6 +34,7 @@ import { resolve as resolveLists, use as useLists, type ListSet, type ListsOptio
 import {
   DEFAULT_LITERARY_CUE_WINDOW,
   candidatesToMask,
+  type CandidateSource,
   type MaskOptions,
   type GivenNameOracle,
   type NotabilityOracle,
@@ -287,6 +288,9 @@ export interface RedactOptions {
    * Never process-wide: nothing outlives the call. A host calling often with one
    * setting passes `resolveLists(setting)` once instead, so entries fold only once. */
   readonly lists?: ListsOption | ListSet;
+  /** A host's own detector, whose name, place or organisation spans then face every
+   * name filter (see `CandidateSource` in `candidates.ts`). Absent, nothing changes. */
+  readonly candidateSource?: CandidateSource;
 }
 
 function toStudentIdentity(identity: Identity): StudentIdentity {
@@ -325,6 +329,7 @@ export function redactWithReport(
     adlibSeed = 0,
     categories,
     lists,
+    candidateSource,
   } = options;
   if (render !== "placeholder" && render !== "adlib") {
     throw new Error(`render must be "placeholder" or "adlib", got ${JSON.stringify(render)}`);
@@ -339,7 +344,7 @@ export function redactWithReport(
   return useLists(listSet, () => {
     const placeholders = redactPlaceholders(text, identity, {
       detectorModes, names, keep, numberPlaceholders, headingsAreOrthographic, corroborate,
-      relationRefusal, titleRelationRefusal, literaryCueWindow,
+      relationRefusal, titleRelationRefusal, literaryCueWindow, candidateSource,
       sources: sources instanceof SourceAllowlist ? sources : new SourceAllowlist(
         sources, sourceRule, sourceAssociations, sourceAssociationSettings,
       ),
@@ -362,11 +367,12 @@ function redactPlaceholders(
     titleRelationRefusal: boolean;
     literaryCueWindow: number | null;
     sources: SourceAllowlist;
+    candidateSource: CandidateSource | undefined;
   },
 ): RedactionResult {
   const {
     detectorModes, names, keep, numberPlaceholders, headingsAreOrthographic, corroborate,
-    relationRefusal, titleRelationRefusal, literaryCueWindow, sources,
+    relationRefusal, titleRelationRefusal, literaryCueWindow, sources, candidateSource,
   } = resolved;
   const { candidates, ...oracles } = gazetteerOracles(nameDetection(names));
   return maskLocal(text, identity, {
@@ -382,6 +388,7 @@ function redactPlaceholders(
       titleRelationRefusal,
       literaryCueWindow,
       sources,
+      ...(candidateSource === undefined ? {} : { candidateSource }),
     },
   });
 }

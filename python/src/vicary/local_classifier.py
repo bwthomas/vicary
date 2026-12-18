@@ -44,6 +44,7 @@ from vicary.gazetteer import bound
 from vicary.name_candidates import (
     DEFAULT_LITERARY_CUE_WINDOW,
     Candidate,
+    CandidateSource,
     GivenNameOracle,
     NotabilityOracle,
     NotabilityTierOracle,
@@ -439,6 +440,7 @@ class LocalNameClassifier:
         literary_cue_window: int | None = DEFAULT_LITERARY_CUE_WINDOW,
         sources: SourceAllowlist | None = None,
         detector_modes: Mapping[str, str] | None = None,
+        candidate_source: CandidateSource | None = None,
     ) -> None:
         self.identity = identity or StudentIdentity()
         self.candidates = candidates
@@ -471,6 +473,7 @@ class LocalNameClassifier:
         #: ``None`` accepts one anywhere in the document.
         self.literary_cue_window = check_literary_cue_window(literary_cue_window)
         self.sources = sources
+        self.candidate_source = candidate_source
         #: Entity type -> ``on``/``skip``/``keep`` (:mod:`vicary.categories`).
         #: Absent, every type is on: the classifier never reads the environment;
         #: :class:`~vicary.redaction.Redactor` resolves it.
@@ -631,6 +634,7 @@ class LocalNameClassifier:
                 literary_cue_window=self.literary_cue_window,
                 sources=self.sources,
                 skip_kinds=skipped,
+                candidate_source=self.candidate_source,
             )
             # A kept kind won its overlaps and stays as written; a candidate
             # inside a kept structured span is part of text already exempted.

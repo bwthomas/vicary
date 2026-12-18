@@ -2806,6 +2806,37 @@ export interface MaskOptions extends CandidateOptions {
    * monkeypatched the way the reference's is, and no natural text yet makes
    * generation emit one span inside another of a different kind. */
   readonly generate?: (text: string, options: CandidateOptions) => Candidate[];
+  /** A caller's own detector. Its spans join generation's through
+   * {@link joinCandidates} and then face every filter here. Unset, nothing
+   * changes. */
+  readonly candidateSource?: CandidateSource;
+}
+
+/** A caller's own detector (an ONNX model, an LLM, a customer's list): returns
+ * candidates over the text it is given, each carrying its kind. */
+export type CandidateSource = (text: string) => Iterable<Candidate>;
+
+/**
+ * `found` plus each contributed candidate that overlaps none kept so far, by start.
+ *
+ * Native wins every overlap, and so does an earlier contribution, so a source can
+ * only reach text native left alone. A span whose offsets do not hold its text is
+ * a provider bug and throws rather than masking the wrong characters.
+ */
+export function joinCandidates(
+  text: string,
+  found: readonly Candidate[],
+  contributed: Iterable<Candidate>,
+): Candidate[] {
+  const joined = [...found];
+  for (const c of contributed) {
+    if (!(0 <= c.start && c.start < c.end && c.end <= text.length) ||
+        text.slice(c.start, c.end) !== c.text) {
+      throw new RangeError(`candidate source span ${JSON.stringify(c)} does not match the text`);
+    }
+    if (!joined.some((j) => c.start < j.end && j.start < c.end)) joined.push(c);
+  }
+  return joined.sort((a, b) => a.start - b.start);
 }
 
 /**
@@ -2831,6 +2862,7 @@ export function candidatesToMask(
     sources,
     skipKinds = new Set<string>(),
     generate = findCandidates,
+    candidateSource,
   } = options;
 
   checkLiteraryCueWindow(literaryCueWindow);
@@ -2840,7 +2872,11 @@ export function candidatesToMask(
       ? undefined
       : new LiteraryEvidence(text, notabilityTier, literaryCueWindow);
   const loweredKeep = new Set([...keep].map((k) => k.toLowerCase()));
-  const candidates = generate(text, options);
+  const generated = generate(text, options);
+  const candidates =
+    candidateSource === undefined
+      ? generated
+      : joinCandidates(text, generated, candidateSource(text));
   const established =
     corroborate && notable !== undefined
       ? corroboratedSurnames(candidates, notable, keep, notabilityTier)

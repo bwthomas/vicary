@@ -85,7 +85,7 @@ import bisect
 import enum
 import re
 import string
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import NamedTuple
 
@@ -159,6 +159,12 @@ GivenNameOracle = Callable[[str], bool]
 #: back as "To {NAME} a {NAME}", so the title has to be matched against the raw
 #: text before generation runs, not against a candidate afterwards.
 TitleOracle = Callable[[str], bool]
+
+#: A caller's own detector (an ONNX model, an LLM, a customer's list): returns
+#: candidates over the text it is given, each carrying its kind. They join native's
+#: candidates and then face every keep, source, notability and relation filter, so
+#: a provider adds recall without bypassing them. Unset, nothing changes.
+CandidateSource = Callable[[str], "Iterable[Candidate]"]
 
 #: How many tokens a title match may span. The tier's longest entry is 36 tokens,
 #: but scanning that far costs 36 lookups per token position for titles nobody
@@ -2705,6 +2711,24 @@ def corroborated_surnames(
     return frozenset(out)
 
 
+def join_candidates(
+    text: str, found: list[Candidate], contributed: Iterable[Candidate],
+) -> list[Candidate]:
+    """``found`` plus each contributed candidate that overlaps none kept so far, by start.
+
+    Native wins every overlap, and so does an earlier contribution, so a source can
+    only reach text native left alone. A span whose offsets do not hold its text is
+    a provider bug and raises rather than masking the wrong characters.
+    """
+    joined = list(found)
+    for c in contributed:
+        if not (0 <= c.start < c.end <= len(text)) or text[c.start:c.end] != c.text:
+            raise ValueError(f"candidate source span {c!r} does not match the text")
+        if not any(c.start < j.end and j.start < c.end for j in joined):
+            joined.append(c)
+    return sorted(joined, key=lambda c: c.start)
+
+
 def candidates_to_mask(
     text: str,
     *,
@@ -2724,6 +2748,7 @@ def candidates_to_mask(
     headings_are_orthographic: bool = True,
     mid_sentence_corroboration: bool = True,
     skip_kinds: frozenset[str] = frozenset(),
+    candidate_source: CandidateSource | None = None,
 ) -> list[Candidate]:
     """The candidates :func:`mask_candidates` would mask, right to left.
 
@@ -2731,7 +2756,8 @@ def candidates_to_mask(
     against other detectors' before rendering once. Arguments are as for
     :func:`mask_candidates`, plus ``skip_kinds``: kinds whose detector is
     switched off, dropped before overlaps resolve so a name inside a skipped
-    organisation still masks.
+    organisation still masks. ``candidate_source`` contributes spans through
+    :func:`join_candidates` before any filter runs.
     """
     check_literary_cue_window(literary_cue_window)
     lowered_keep = {k.lower() for k in keep}
@@ -2744,6 +2770,8 @@ def candidates_to_mask(
         title_relation_refusal=title_relation_refusal,
         mid_sentence_corroboration=mid_sentence_corroboration,
     )
+    if candidate_source is not None:
+        candidates = join_candidates(text, candidates, candidate_source(text))
     established: frozenset[str] = frozenset()
     if corroborate and notable is not None:
         established = corroborated_surnames(

@@ -147,6 +147,9 @@ module Vicary
     #
     # `options[:lists]` (a Hash or a resolved `Lists::ListSet`, else `VICARY_LISTS`) extends or
     # replaces the bundled word lists for this call only; see {Vicary::Lists}.
+    #
+    # `options[:candidate_source]` is a host's own detector: called with the text, it returns
+    # Candidates that then face every name filter; see {Candidates.join_candidates}.
     def redact_with_report(text, identity, options = {})
       # Resolved before the empty-text return, so a bad setting refuses on any input.
       list_set = Lists.resolve(options[:lists])
@@ -216,6 +219,7 @@ module Vicary
             literary_cue_window: literary_cue_window,
             sources: sources,
             skip_kinds: skipped,
+            candidate_source: options[:candidate_source],
           ),
         )
         # A kept kind won its overlaps and stays as written; a candidate inside a kept

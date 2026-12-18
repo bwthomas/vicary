@@ -127,6 +127,12 @@
       "python": "tests/test_lists.py",
       "typescript": "test/lists.test.ts",
       "ruby": "test/lists_test.rb"
+    },
+    "candidate_source": {
+      "why": "The candidate-source hook (BT-1763): an empty source changes nothing, a contributed span native missed is masked, native wins an overlap, a contribution still faces the notability filter and keeps its kind, joined candidates sort stably by start, and a span that does not hold its text raises.",
+      "python": "tests/test_candidate_source.py",
+      "typescript": "test/candidateSource.test.ts",
+      "ruby": "test/candidate_source_test.rb"
     }
   },
   "accepted_divergences": [
