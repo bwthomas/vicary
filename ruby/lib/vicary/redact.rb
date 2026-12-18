@@ -147,6 +147,8 @@ module Vicary
       corroborate = options.fetch(:corroborate, true)
       relation_refusal = options.fetch(:relation_refusal, true)
       title_relation_refusal = options.fetch(:title_relation_refusal, true)
+      # How near a genre word must be, in words, to keep a bare literary name; nil is anywhere.
+      literary_cue_window = options.fetch(:literary_cue_window, Candidates::DEFAULT_LITERARY_CUE_WINDOW)
 
       # Adlib renders over the numbered restore map, so it refuses without one
       # rather than ship placeholders under a setting that promised prose.
@@ -173,6 +175,7 @@ module Vicary
             headings_are_orthographic: headings_are_orthographic,
             relation_refusal: relation_refusal,
             title_relation_refusal: title_relation_refusal,
+            literary_cue_window: literary_cue_window,
           ),
         )
         n += count

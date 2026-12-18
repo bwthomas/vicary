@@ -81,6 +81,7 @@ work and it will both miss names and over-fire on ordinary words. See
 
 from __future__ import annotations
 
+import bisect
 import enum
 import re
 import string
@@ -2030,8 +2031,10 @@ def find_candidates(
                 continue
             # ...and the other half of the same question, for the capital the
             # rule above reads as evidence. Only in a document that has shown
-            # its capitals are worth less than that.
+            # its capitals are worth less than that. A town the settlement tier
+            # knows is evidence from outside the document, so it is not dropped.
             if (stray_capitals and given_name is not None
+                    and not (settlement is not None and settlement(joined))
                     and suppressed_as_a_stray_mid_sentence_capital(
                         run, start, start + len(joined), text, starts,
                         given_name,
@@ -2455,6 +2458,118 @@ def relation_led_title_is_internally_mixed(text: str, start: int, end: int) -> b
     return tokens[-1][:1].isupper() and any(t.islower() for t in tokens[1:3])
 
 
+#: Words that say an essay is about literature or myth. Closed and hand-written,
+#: like :data:`_RELATION_CUES`: "story", "hero", "chapter" and "legendary" are left
+#: out because a narrative about a classmate writes them as readily as an essay on
+#: a myth does. "god" counts only in lower case, so church ("God") is no cue.
+_LITERARY_CUES: frozenset[str] = frozenset({
+    "myth", "myths", "mythology", "mythological", "gods", "goddess", "goddesses",
+    "deity", "deities", "legend", "legends", "epic", "novel", "novels", "novella",
+    "poem", "poems", "poet", "playwright", "author", "authors", "protagonist",
+    "antagonist", "character", "characters", "narrator",
+})
+#: Everyday phrases that spell a cue word without being about literature.
+_NOT_A_LITERARY_CUE = re.compile(
+    r"(?<![A-Za-z])(?:oh,? my god|oh,? god|my god|thank god|thank the gods|god knows"
+    r"|swear to god|for god'?s sake|god forbid|god bless"
+    r"|(?:great|good|strong|bad|real|nice|such a|what a|of|in|out of) characters?"
+    r"|(?:a|the|total|living|absolute|local) legend|legend (?:in|on|at|of our)"
+    r"|(?:so|was|is|pretty|really|totally|super|kind of|kinda) epic"
+    r"|epic (?:fail|win|day|time|night|game|moment|party)|novel idea)(?![A-Za-z])",
+    re.IGNORECASE,
+)
+_LITERARY_WORD = re.compile(r"[A-Za-z][A-Za-z'’]*")
+#: How many words may separate a bare literary name from its cue. Measured
+#: 2026-12-16 on 599 held-out names: 4 leaks 48 classmates where 8 leaks 86.
+DEFAULT_LITERARY_CUE_WINDOW = 4
+
+
+def check_literary_cue_window(window: int | None) -> int | None:
+    """``window`` if it is usable: a count of words, or ``None`` for the whole text."""
+    if window is not None and (
+        isinstance(window, bool) or not isinstance(window, int) or window < 0
+    ):
+        raise ValueError(
+            f"literary_cue_window must be a whole number >= 0 or None, got {window!r}"
+        )
+    return window
+
+
+def _without_possessive(word: str) -> str:
+    return word.lower().removesuffix("'s").removesuffix("’s")
+
+
+class LiteraryEvidence:
+    """Which bare literary-tier names one document vouches for.
+
+    The literary tier keeps "Zeus" and "Gatsby", but the same tokens are real
+    classmates' first names (Krishna, Juno, Thor, Min), and in "Yesterday Thor and
+    I walked home" nothing but the bare name is there to judge. So a single token
+    keeps only on evidence: it also stands inside a title or full name ("The Great
+    Gatsby", "Jay Gatsby"), or a word from :data:`_LITERARY_CUES` is within
+    ``window`` words of one of its mentions (anywhere, when ``window`` is ``None``).
+    A literary possessive is no cue: "Thor's mom and Krishna" would vouch for both.
+
+    The text is read once, on the first question, and each name answered once, so
+    a long essay costs its length rather than its square.
+    """
+
+    def __init__(
+        self, text: str, notability_tier: NotabilityTierOracle,
+        window: int | None = DEFAULT_LITERARY_CUE_WINDOW,
+    ) -> None:
+        self._text = text
+        self._tier = notability_tier
+        self._window = check_literary_cue_window(window)
+        self._answers: dict[str, bool] = {}
+        self._words: list[tuple[int, int]] | None = None
+        self._mentions: dict[str, list[int]] = {}
+        self._cues: list[int] = []
+
+    def vouches_for(self, name: str) -> bool:
+        """Whether a bare ``name`` should keep in this document."""
+        key = _without_possessive(name)
+        if key not in self._answers:
+            self._answers[key] = self._decide(key)
+        return self._answers[key]
+
+    def _read(self) -> list[tuple[int, int]]:
+        # Blanked, not cut, so every offset still points into the writer's text.
+        text = _NOT_A_LITERARY_CUE.sub(lambda m: " " * len(m.group(0)), self._text)
+        words = []
+        for i, match in enumerate(_LITERARY_WORD.finditer(text)):
+            word = match.group(0)
+            words.append(match.span())
+            self._mentions.setdefault(_without_possessive(word), []).append(i)
+            if word == "god" or word.lower() in _LITERARY_CUES:
+                self._cues.append(i)
+        return words
+
+    def _decide(self, key: str) -> bool:
+        if self._words is None:
+            self._words = self._read()
+        if self._window is None and self._cues:
+            return True
+        return any(
+            self._cue_near(i) or self._inside_a_longer_name(i, self._words)
+            for i in self._mentions.get(key, ())
+        )
+
+    def _cue_near(self, i: int) -> bool:
+        if self._window is None:
+            return False
+        at = bisect.bisect_left(self._cues, i - self._window)
+        return at < len(self._cues) and self._cues[at] <= i + self._window
+
+    def _inside_a_longer_name(self, i: int, words: list[tuple[int, int]]) -> bool:
+        for lo in range(max(0, i - 4), i + 1):
+            for hi in range(max(i, lo + 1), min(len(words), lo + 5)):
+                span = self._text[words[lo][0]: words[hi][1]]
+                if self._tier(span) in ("title", "full_name"):
+                    return True
+        return False
+
+
 def names_someone_the_writer_knows(text: str, start: int, end: int) -> bool:
     """Whether a first-person relation is syntactically attached to this name.
 
@@ -2571,6 +2686,7 @@ def mask_candidates(
     minter: PlaceholderMinter | None = None,
     relation_refusal: bool = True,
     title_relation_refusal: bool = True,
+    literary_cue_window: int | None = DEFAULT_LITERARY_CUE_WINDOW,
     headings_are_orthographic: bool = True,
     mid_sentence_corroboration: bool = True,
 ) -> tuple[str, int]:
@@ -2613,6 +2729,9 @@ def mask_candidates(
             :func:`names_someone_the_writer_knows`. Needs ``notability_tier``:
             the boolean oracle cannot say which tier vouched for a name, and
             overriding every tier would redact "my hero Abraham Lincoln".
+        literary_cue_window: How near a genre word must be, in words, to keep a
+            bare literary name. ``None`` accepts one anywhere. See
+            :class:`LiteraryEvidence`.
         mid_sentence_corroboration: Forwarded to :func:`find_candidates`. A
             measurement control rather than a host knob — it is deliberately not
             exposed on :class:`~vicary.redaction.Redactor`, because a flag that
@@ -2622,6 +2741,7 @@ def mask_candidates(
     Returns:
         ``(masked_text, spans_masked)``.
     """
+    check_literary_cue_window(literary_cue_window)
     lowered_keep = {k.lower() for k in keep}
     candidates = find_candidates(
         text, given_name=given_name,
@@ -2638,6 +2758,11 @@ def mask_candidates(
             candidates, notable, keep, tier=notability_tier
         )
     n = 0
+    # Built on the writer's text, before any of it is masked.
+    literary = (
+        LiteraryEvidence(text, notability_tier, literary_cue_window)
+        if notability_tier is not None else None
+    )
     # Right to left so earlier offsets stay valid as the text shrinks.
     for candidate in sorted(candidates, key=lambda c: c.start, reverse=True):
         name = candidate.text
@@ -2659,12 +2784,20 @@ def mask_candidates(
         if not _resolve(classify_tags(name.split(), settlement)).mask:
             continue
         if notable is not None and notable(name):
+            # A bare literary token keeps only where the document vouches for it.
+            uncued_literary = (
+                literary is not None
+                and notability_tier is not None
+                and " " not in name
+                and notability_tier(name) == "literary"
+                and not literary.vouches_for(name)
+            )
             # ...unless a work title is standing in for a person the writer
             # knows. "Alice Adams" is a 1921 novel and also 589 real people's
             # names in this tier alone; no threshold separates them from the
             # curriculum (Atticus Finch sits BELOW the hole in sitelinks), so the
             # separation has to come from the sentence.
-            if not (
+            if not uncued_literary and not (
                 title_relation_refusal
                 and notability_tier is not None
                 and notability_tier(name) in OVERRIDABLE_TIERS

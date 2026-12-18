@@ -4,7 +4,7 @@
 #
 # The counterpart of `typescript/test/structured.test.ts`, and this port had no
 # equivalent until now. `structured.rb` and `minter.rb` were reached only through
-# `Vicary.redact` — by the 54 conformance frames, which carry PHONE, EMAIL,
+# `Vicary.redact` — by the 63 conformance frames, which carry PHONE, EMAIL,
 # ADDRESS, URL, AGE, SSN, USERNAME and CARD spans, and by the `structured` probe
 # in `conformance/probes.json`.
 #

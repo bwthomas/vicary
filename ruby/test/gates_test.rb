@@ -5,7 +5,7 @@
 # All nine are measured on a bare checkout — the corpus and the surname table
 # both ship, in `conformance/corpora/` and `conformance/census/`. Their values are
 # checked against the Python gate report rather than against a hand-written
-# expectation — held-out recall 16/16, KEEP precision 21/21, round-trip 54/54,
+# expectation — held-out recall 16/16, KEEP precision 27/27, round-trip 63/63,
 # unaccounted violations 0, asset entries 360,793. A port that agrees only with
 # itself proves nothing about the claim the repository makes.
 #
@@ -104,9 +104,9 @@ class GatesTest < Minitest::Test
     assert_in_delta 100.0, measurement("held_out_recall").value
     assert_match(%r{\A16/16 }, measurement("held_out_recall").detail)
     assert_in_delta 100.0, measurement("keep_precision").value
-    assert_match(%r{\A21/21 }, measurement("keep_precision").detail)
+    assert_match(%r{\A27/27 }, measurement("keep_precision").detail)
     assert_in_delta 100.0, measurement("round_trip").value
-    assert_match(%r{\A54/54 }, measurement("round_trip").detail)
+    assert_match(%r{\A63/63 }, measurement("round_trip").detail)
     assert_equal 0, measurement("unaccounted_violations").value
     assert_equal 363_023, measurement("asset_entries").value
   end

@@ -30,6 +30,7 @@
  */
 
 import {
+  DEFAULT_LITERARY_CUE_WINDOW,
   maskCandidates,
   type GivenNameOracle,
   type NotabilityOracle,
@@ -246,6 +247,9 @@ export interface RedactOptions {
   /** Refuse a title-tier keep where a first-person relation is attached to the
    * name. On; overridable so the arm stays measurable. */
   readonly titleRelationRefusal?: boolean;
+  /** How near a genre word must be, in words, to keep a bare literary name
+   * ("Thor"). Default 4; `null` accepts one anywhere in the document. */
+  readonly literaryCueWindow?: number | null;
   /** `"placeholder"` (default) or `"adlib"`: invented values in place of every
    * placeholder (see `adlib.ts`). Adlib needs numbered placeholders. */
   readonly render?: "placeholder" | "adlib";
@@ -280,6 +284,7 @@ export function redactWithReport(
     corroborate = true,
     relationRefusal = true,
     titleRelationRefusal = true,
+    literaryCueWindow = DEFAULT_LITERARY_CUE_WINDOW,
     render = "placeholder",
     adlibSeed = 0,
   } = options;
@@ -292,7 +297,7 @@ export function redactWithReport(
   }
   const placeholders = redactPlaceholders(text, identity, {
     names, keep, numberPlaceholders, headingsAreOrthographic, corroborate,
-    relationRefusal, titleRelationRefusal,
+    relationRefusal, titleRelationRefusal, literaryCueWindow,
   });
   if (render !== "adlib") return placeholders;
   return renderAdlib(placeholders, text, {
@@ -308,11 +313,12 @@ function redactPlaceholders(
     names: string | undefined; keep: ReadonlySet<string>; numberPlaceholders: boolean;
     headingsAreOrthographic: boolean; corroborate: boolean; relationRefusal: boolean;
     titleRelationRefusal: boolean;
+    literaryCueWindow: number | null;
   },
 ): RedactionResult {
   const {
     names, keep, numberPlaceholders, headingsAreOrthographic, corroborate,
-    relationRefusal, titleRelationRefusal,
+    relationRefusal, titleRelationRefusal, literaryCueWindow,
   } = resolved;
   const minter = new PlaceholderMinter({ number: numberPlaceholders });
   if (!text) return { text, nMasked: 0, restoreMap: minter.assigned };
@@ -333,6 +339,7 @@ function redactPlaceholders(
       headingsAreOrthographic,
       relationRefusal,
       titleRelationRefusal,
+      literaryCueWindow,
     });
     masked = found.text;
     n += found.count;

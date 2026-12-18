@@ -1,15 +1,18 @@
 {
   "corpora": {
     "asap-aes-set8": {
-      "carrier_text_sha256": "f4dc0e994eb882eb28ff7e19776257236ce031d86126d3e6575d28e133084763",
+      "carrier_text_sha256": "b4677edb54d2f29ddec908b23cd2e2b98c32341310e25b0d1f6313caf14ba688",
       "corpus_gates": {
         "asap_rewrites_per_essay": 0.0,
         "essays": 23,
-        "over_fire_spans_per_essay": 0.6086956521739131,
-        "over_fire_spans_total": 14,
-        "recall_held_out_passed": 24,
+        "over_fire_spans_per_essay": 0.7391304347826086,
+        "over_fire_spans_total": 17,
+        "recall_all_passed": 55,
+        "recall_all_pct": 100.0,
+        "recall_all_total": 55,
+        "recall_held_out_passed": 19,
         "recall_held_out_pct": 100.0,
-        "recall_held_out_total": 24
+        "recall_held_out_total": 19
       },
       "envelope": {
         "arm": "local-gazetteer-lowercase",
@@ -20,23 +23,23 @@
           "name": "ASAP-AES",
           "selection": "Rows whose essay_set column is 8, in file order, first N. Recorded so a port cannot quietly measure a different slice of the corpus and report it under the same gate."
         },
-        "fixture_version": "2026-08-11.2",
+        "fixture_version": "2026-12-16.2",
         "reference": "python"
       }
     },
     "persuade-20": {
-      "carrier_text_sha256": "90e6cbdad307863357ae85dd3570ee2b0d4781a7e4b4d36ecef8724bd8e3c1a7",
+      "carrier_text_sha256": "75ca40628d35f70122fe3abc5c233d354321d1d3c39d51f5c1604d7c7a6b0ea5",
       "corpus_gates": {
         "asap_rewrites_per_essay": 0.0,
         "essays": 20,
-        "over_fire_spans_per_essay": 6.55,
-        "over_fire_spans_total": 131,
-        "recall_all_passed": 50,
+        "over_fire_spans_per_essay": 6.9,
+        "over_fire_spans_total": 138,
+        "recall_all_passed": 46,
         "recall_all_pct": 100.0,
-        "recall_all_total": 50,
-        "recall_held_out_passed": 19,
+        "recall_all_total": 46,
+        "recall_held_out_passed": 16,
         "recall_held_out_pct": 100.0,
-        "recall_held_out_total": 19
+        "recall_held_out_total": 16
       },
       "envelope": {
         "arm": "local-gazetteer-lowercase",
@@ -47,7 +50,7 @@
           "name": "PERSUADE 2.0",
           "selection": "Essays whose character length falls within ASAP-AES set 8's own first-quartile-to-maximum band, ordered by id ascending, first N. The band holds essay length comparable to the ASAP-AES baseline so the latency bar keeps its meaning; the naive first-N rule yields a median of 1,607 characters against that baseline's 3,421 and would have weakened the one gate that constrains a port."
         },
-        "fixture_version": "2026-08-11.2",
+        "fixture_version": "2026-12-16.2",
         "reference": "python"
       }
     }

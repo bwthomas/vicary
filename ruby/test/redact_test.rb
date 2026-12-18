@@ -275,4 +275,13 @@ class RedactTest < Minitest::Test
 
     assert_equal Vicary.redact(joined, IDENTITY), masked.join(Vicary::BATCH_SEPARATOR)
   end
+
+  def test_the_caller_sets_how_near_a_genre_word_must_be
+    text = "We read a novel in class last week and then Thor and I walked home."
+    refute_includes Vicary.redact(text, IDENTITY), "Thor"
+    assert_includes Vicary.redact(text, IDENTITY, literary_cue_window: nil), "Thor"
+    near = "The god Thor carried a hammer."
+    assert_includes Vicary.redact(near, IDENTITY), "Thor"
+    refute_includes Vicary.redact(near, IDENTITY, literary_cue_window: 0), "Thor"
+  end
 end

@@ -4164,6 +4164,372 @@
       "text": "I am Kendall Patil-Nishimura and this is my final essay."
     },
     {
+      "adlib_map": [
+        [
+          "Krishna",
+          "Frankie"
+        ]
+      ],
+      "adlib_tokens": [
+        [
+          "Frankie",
+          "Krishna"
+        ]
+      ],
+      "case_id": "frame:classmate-named-for-a-figure@0",
+      "original": "Yesterday Krishna and I walked home from school together.",
+      "placeholder_restore_map": [
+        [
+          "{NAME_1}",
+          "Krishna"
+        ]
+      ],
+      "placeholder_text": "Yesterday {NAME_1} and I walked home from school together.",
+      "restore_map": [
+        [
+          "Frankie",
+          "Krishna"
+        ]
+      ],
+      "seed": 0,
+      "spans": [
+        [
+          10,
+          17,
+          10,
+          17,
+          "Krishna"
+        ]
+      ],
+      "text": "Yesterday Frankie and I walked home from school together."
+    },
+    {
+      "adlib_map": [
+        [
+          "Krishna",
+          "Daylin"
+        ]
+      ],
+      "adlib_tokens": [
+        [
+          "Daylin",
+          "Krishna"
+        ]
+      ],
+      "case_id": "frame:classmate-named-for-a-figure@7",
+      "original": "Yesterday Krishna and I walked home from school together.",
+      "placeholder_restore_map": [
+        [
+          "{NAME_1}",
+          "Krishna"
+        ]
+      ],
+      "placeholder_text": "Yesterday {NAME_1} and I walked home from school together.",
+      "restore_map": [
+        [
+          "Daylin",
+          "Krishna"
+        ]
+      ],
+      "seed": 7,
+      "spans": [
+        [
+          10,
+          17,
+          10,
+          16,
+          "Krishna"
+        ]
+      ],
+      "text": "Yesterday Daylin and I walked home from school together."
+    },
+    {
+      "adlib_map": [
+        [
+          "Juno",
+          "Ripley"
+        ]
+      ],
+      "adlib_tokens": [
+        [
+          "Ripley",
+          "Juno"
+        ]
+      ],
+      "case_id": "frame:classmate-named-for-a-figure-sentence-initial@0",
+      "original": "Juno sat next to me at lunch and shared her chips.",
+      "placeholder_restore_map": [
+        [
+          "{NAME_1}",
+          "Juno"
+        ]
+      ],
+      "placeholder_text": "{NAME_1} sat next to me at lunch and shared her chips.",
+      "restore_map": [
+        [
+          "Ripley",
+          "Juno"
+        ]
+      ],
+      "seed": 0,
+      "spans": [
+        [
+          0,
+          4,
+          0,
+          6,
+          "Juno"
+        ]
+      ],
+      "text": "Ripley sat next to me at lunch and shared her chips."
+    },
+    {
+      "adlib_map": [
+        [
+          "Juno",
+          "Kristian"
+        ]
+      ],
+      "adlib_tokens": [
+        [
+          "Kristian",
+          "Juno"
+        ]
+      ],
+      "case_id": "frame:classmate-named-for-a-figure-sentence-initial@7",
+      "original": "Juno sat next to me at lunch and shared her chips.",
+      "placeholder_restore_map": [
+        [
+          "{NAME_1}",
+          "Juno"
+        ]
+      ],
+      "placeholder_text": "{NAME_1} sat next to me at lunch and shared her chips.",
+      "restore_map": [
+        [
+          "Kristian",
+          "Juno"
+        ]
+      ],
+      "seed": 7,
+      "spans": [
+        [
+          0,
+          4,
+          0,
+          8,
+          "Juno"
+        ]
+      ],
+      "text": "Kristian sat next to me at lunch and shared her chips."
+    },
+    {
+      "adlib_map": [
+        [
+          "Thor's",
+          "Shia's"
+        ],
+        [
+          "Krishna",
+          "Kamari"
+        ]
+      ],
+      "adlib_tokens": [
+        [
+          "Shia",
+          "Thor"
+        ],
+        [
+          "Kamari",
+          "Krishna"
+        ]
+      ],
+      "case_id": "frame:classmate-beside-a-possessive-classmate@0",
+      "original": "Thor's mom and Krishna came over for dinner on Friday.",
+      "placeholder_restore_map": [
+        [
+          "{NAME_1}",
+          "Krishna"
+        ],
+        [
+          "{NAME_2}",
+          "Thor's"
+        ]
+      ],
+      "placeholder_text": "{NAME_2} mom and {NAME_1} came over for dinner on Friday.",
+      "restore_map": [
+        [
+          "Shia's",
+          "Thor's"
+        ],
+        [
+          "Kamari",
+          "Krishna"
+        ]
+      ],
+      "seed": 0,
+      "spans": [
+        [
+          0,
+          6,
+          0,
+          6,
+          "Thor's"
+        ],
+        [
+          15,
+          22,
+          15,
+          21,
+          "Krishna"
+        ]
+      ],
+      "text": "Shia's mom and Kamari came over for dinner on Friday."
+    },
+    {
+      "adlib_map": [
+        [
+          "Thor's",
+          "Dakoda's"
+        ],
+        [
+          "Krishna",
+          "Lian"
+        ]
+      ],
+      "adlib_tokens": [
+        [
+          "Dakoda",
+          "Thor"
+        ],
+        [
+          "Lian",
+          "Krishna"
+        ]
+      ],
+      "case_id": "frame:classmate-beside-a-possessive-classmate@7",
+      "original": "Thor's mom and Krishna came over for dinner on Friday.",
+      "placeholder_restore_map": [
+        [
+          "{NAME_1}",
+          "Krishna"
+        ],
+        [
+          "{NAME_2}",
+          "Thor's"
+        ]
+      ],
+      "placeholder_text": "{NAME_2} mom and {NAME_1} came over for dinner on Friday.",
+      "restore_map": [
+        [
+          "Dakoda's",
+          "Thor's"
+        ],
+        [
+          "Lian",
+          "Krishna"
+        ]
+      ],
+      "seed": 7,
+      "spans": [
+        [
+          0,
+          6,
+          0,
+          8,
+          "Thor's"
+        ],
+        [
+          15,
+          22,
+          17,
+          21,
+          "Krishna"
+        ]
+      ],
+      "text": "Dakoda's mom and Lian came over for dinner on Friday."
+    },
+    {
+      "adlib_map": [
+        [
+          "Akron",
+          "Briarhurst"
+        ]
+      ],
+      "adlib_tokens": [
+        [
+          "Briarhurst",
+          "Akron"
+        ]
+      ],
+      "case_id": "frame:hometown-after-a-stray-capital@0",
+      "original": "In The United States people drive a lot. We drove from Akron to my school last week.",
+      "placeholder_restore_map": [
+        [
+          "{LOCATION_1}",
+          "Akron"
+        ]
+      ],
+      "placeholder_text": "In The United States people drive a lot. We drove from {LOCATION_1} to my school last week.",
+      "restore_map": [
+        [
+          "Briarhurst",
+          "Akron"
+        ]
+      ],
+      "seed": 0,
+      "spans": [
+        [
+          55,
+          60,
+          55,
+          65,
+          "Akron"
+        ]
+      ],
+      "text": "In The United States people drive a lot. We drove from Briarhurst to my school last week."
+    },
+    {
+      "adlib_map": [
+        [
+          "Akron",
+          "Briarridge"
+        ]
+      ],
+      "adlib_tokens": [
+        [
+          "Briarridge",
+          "Akron"
+        ]
+      ],
+      "case_id": "frame:hometown-after-a-stray-capital@7",
+      "original": "In The United States people drive a lot. We drove from Akron to my school last week.",
+      "placeholder_restore_map": [
+        [
+          "{LOCATION_1}",
+          "Akron"
+        ]
+      ],
+      "placeholder_text": "In The United States people drive a lot. We drove from {LOCATION_1} to my school last week.",
+      "restore_map": [
+        [
+          "Briarridge",
+          "Akron"
+        ]
+      ],
+      "seed": 7,
+      "spans": [
+        [
+          55,
+          60,
+          55,
+          65,
+          "Akron"
+        ]
+      ],
+      "text": "In The United States people drive a lot. We drove from Briarridge to my school last week."
+    },
+    {
       "adlib_map": [],
       "adlib_tokens": [],
       "case_id": "frame:notable-possessive@0",
@@ -4578,6 +4944,126 @@
       "seed": 7,
       "spans": [],
       "text": "I read Harry Potter out loud with my little brother almost every night that winter."
+    },
+    {
+      "adlib_map": [],
+      "adlib_tokens": [],
+      "case_id": "frame:figure-of-myth-with-a-genre-cue@0",
+      "original": "In the myth, Zeus punishes Prometheus for stealing fire.",
+      "placeholder_restore_map": [],
+      "placeholder_text": "In the myth, Zeus punishes Prometheus for stealing fire.",
+      "restore_map": [],
+      "seed": 0,
+      "spans": [],
+      "text": "In the myth, Zeus punishes Prometheus for stealing fire."
+    },
+    {
+      "adlib_map": [],
+      "adlib_tokens": [],
+      "case_id": "frame:figure-of-myth-with-a-genre-cue@7",
+      "original": "In the myth, Zeus punishes Prometheus for stealing fire.",
+      "placeholder_restore_map": [],
+      "placeholder_text": "In the myth, Zeus punishes Prometheus for stealing fire.",
+      "restore_map": [],
+      "seed": 7,
+      "spans": [],
+      "text": "In the myth, Zeus punishes Prometheus for stealing fire."
+    },
+    {
+      "adlib_map": [],
+      "adlib_tokens": [],
+      "case_id": "frame:character-inside-its-work-title@0",
+      "original": "Gatsby waits at the dock in The Great Gatsby, staring at a green light.",
+      "placeholder_restore_map": [],
+      "placeholder_text": "Gatsby waits at the dock in The Great Gatsby, staring at a green light.",
+      "restore_map": [],
+      "seed": 0,
+      "spans": [],
+      "text": "Gatsby waits at the dock in The Great Gatsby, staring at a green light."
+    },
+    {
+      "adlib_map": [],
+      "adlib_tokens": [],
+      "case_id": "frame:character-inside-its-work-title@7",
+      "original": "Gatsby waits at the dock in The Great Gatsby, staring at a green light.",
+      "placeholder_restore_map": [],
+      "placeholder_text": "Gatsby waits at the dock in The Great Gatsby, staring at a green light.",
+      "restore_map": [],
+      "seed": 7,
+      "spans": [],
+      "text": "Gatsby waits at the dock in The Great Gatsby, staring at a green light."
+    },
+    {
+      "adlib_map": [],
+      "adlib_tokens": [],
+      "case_id": "frame:character-inside-its-full-name@0",
+      "original": "Jay Gatsby throws a party every weekend, and Gatsby never once enjoys it.",
+      "placeholder_restore_map": [],
+      "placeholder_text": "Jay Gatsby throws a party every weekend, and Gatsby never once enjoys it.",
+      "restore_map": [],
+      "seed": 0,
+      "spans": [],
+      "text": "Jay Gatsby throws a party every weekend, and Gatsby never once enjoys it."
+    },
+    {
+      "adlib_map": [],
+      "adlib_tokens": [],
+      "case_id": "frame:character-inside-its-full-name@7",
+      "original": "Jay Gatsby throws a party every weekend, and Gatsby never once enjoys it.",
+      "placeholder_restore_map": [],
+      "placeholder_text": "Jay Gatsby throws a party every weekend, and Gatsby never once enjoys it.",
+      "restore_map": [],
+      "seed": 7,
+      "spans": [],
+      "text": "Jay Gatsby throws a party every weekend, and Gatsby never once enjoys it."
+    },
+    {
+      "adlib_map": [],
+      "adlib_tokens": [],
+      "case_id": "frame:literary-owner-of-a-work@0",
+      "original": "Homer's Odyssey took our class three weeks to finish.",
+      "placeholder_restore_map": [],
+      "placeholder_text": "Homer's Odyssey took our class three weeks to finish.",
+      "restore_map": [],
+      "seed": 0,
+      "spans": [],
+      "text": "Homer's Odyssey took our class three weeks to finish."
+    },
+    {
+      "adlib_map": [],
+      "adlib_tokens": [],
+      "case_id": "frame:literary-owner-of-a-work@7",
+      "original": "Homer's Odyssey took our class three weeks to finish.",
+      "placeholder_restore_map": [],
+      "placeholder_text": "Homer's Odyssey took our class three weeks to finish.",
+      "restore_map": [],
+      "seed": 7,
+      "spans": [],
+      "text": "Homer's Odyssey took our class three weeks to finish."
+    },
+    {
+      "adlib_map": [],
+      "adlib_tokens": [],
+      "case_id": "frame:figure-of-myth-called-a-god@0",
+      "original": "The god Thor carried a hammer that nobody else could lift.",
+      "placeholder_restore_map": [],
+      "placeholder_text": "The god Thor carried a hammer that nobody else could lift.",
+      "restore_map": [],
+      "seed": 0,
+      "spans": [],
+      "text": "The god Thor carried a hammer that nobody else could lift."
+    },
+    {
+      "adlib_map": [],
+      "adlib_tokens": [],
+      "case_id": "frame:figure-of-myth-called-a-god@7",
+      "original": "The god Thor carried a hammer that nobody else could lift.",
+      "placeholder_restore_map": [],
+      "placeholder_text": "The god Thor carried a hammer that nobody else could lift.",
+      "restore_map": [],
+      "seed": 7,
+      "spans": [],
+      "text": "The god Thor carried a hammer that nobody else could lift."
     },
     {
       "adlib_map": [

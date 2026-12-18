@@ -692,6 +692,31 @@ PRIMITIVE_NAME_FORMS: tuple[str, ...] = (
 )
 
 
+#: What `LiteraryEvidence` is asked, as `(text, name, window)`. Distances are exact
+#: (the cue is N words away), because a port that is off by one still passes every
+#: frame. `None` is the whole document.
+PRIMITIVE_LITERARY_QUESTIONS: tuple[tuple[str, str, int | None], ...] = (
+    *(("The myth one two three Thor left.", "Thor", w) for w in (0, 3, 4, None)),
+    *(("Thor one two three four novel.", "Thor", w) for w in (4, 5, None)),
+    ("Thor left. Then a b c d e f g the gods met Thor.", "Thor", 4),
+    ("The god Thor’s hammer fell.", "Thor", 4),
+    ("The god Thor's hammer fell.", "Thor’s", 4),
+    ("We prayed to God and Thor sat down.", "Thor", None),
+    ("Oh my god, Thor was late.", "Thor", None),
+    ("Thor is a good character.", "Thor", None),
+    ("Thor is the main character.", "Thor", 4),
+    ("A legendary chapter about Thor.", "Thor", None),
+    ("Thor met Krishna.", "Thor", None),
+    ("The Great Gatsby is long. Gatsby waits.", "Gatsby", 0),
+    ("Jay Gatsby waits.", "Gatsby", 0),
+    ("The myth is old.", "Thor", 4),
+    ("", "Thor", 4),
+)
+PRIMITIVE_LITERARY_TIERS: dict[str, str] = {
+    "the great gatsby": "title", "jay gatsby": "full_name",
+}
+
+
 def _primitive_settlement(name: str) -> bool:
     return name.lower() in PRIMITIVE_SETTLEMENTS
 
@@ -863,6 +888,21 @@ def build_primitives_document() -> dict[str, Any]:
         # nothing and pass every case above, because a corroboration that never
         # fires is invisible in output that was already going to be masked.
         "corroboration": {"tier": nc.CORROBORATING_TIER},
+        # A bare literary name's evidence, outside `cases` because each question
+        # carries its own window rather than sharing the corpus.
+        "literary_evidence": {
+            "default_window": nc.DEFAULT_LITERARY_CUE_WINDOW,
+            "cues": sorted(nc._LITERARY_CUES),
+            "tiers": PRIMITIVE_LITERARY_TIERS,
+            "cases": [
+                {"text": text, "name": name, "window": window,
+                 "vouches": nc.LiteraryEvidence(
+                     text, lambda n: PRIMITIVE_LITERARY_TIERS.get(n.lower(), "not_notable"),
+                     window,
+                 ).vouches_for(name)}
+                for text, name, window in PRIMITIVE_LITERARY_QUESTIONS
+            ],
+        },
         "constants": {
             "allcaps_run": nc._ALLCAPS_RUN,
             "drops_capitals_min_rate": nc._DROPS_CAPITALS_MIN_RATE,

@@ -203,6 +203,23 @@ class PrimitivesTest < Minitest::Test
     assert_equal SPEC["corroboration"]["tier"], C::CORROBORATING_TIER
   end
 
+  def test_a_bare_literary_names_evidence_matches_the_reference
+    spec = SPEC["literary_evidence"]
+    assert_equal spec["default_window"], C::DEFAULT_LITERARY_CUE_WINDOW
+    assert_equal spec["cues"], C::LITERARY_CUES.to_a.sort
+    tier = ->(name) { spec["tiers"].fetch(name.downcase, "not_notable") }
+    spec["cases"].each do |row|
+      got = C::LiteraryEvidence.new(row["text"], tier, row["window"]).vouches_for?(row["name"])
+      assert_equal row["vouches"], got, row.inspect
+    end
+  end
+
+  def test_a_window_that_is_not_a_count_of_words_is_refused
+    [-1, 1.5, "4", true].each do |bad|
+      assert_raises(ArgumentError) { C.mask_candidates("Thor left.", literary_cue_window: bad) }
+    end
+  end
+
   # -------------------------------------------------------------------------
   # The sections
   # -------------------------------------------------------------------------

@@ -702,6 +702,91 @@ module Vicary
     # `PARTICLES` as a set, for the membership tests the surname folding does.
     PARTICLE_SET = Set.new(PARTICLES).freeze
 
+    # Words that say an essay is about literature or myth; mirrors Python's _LITERARY_CUES.
+    LITERARY_CUES = Set.new(%w[
+      myth myths mythology mythological gods goddess goddesses deity deities legend
+      legends epic novel novels novella poem poems poet playwright author authors
+      protagonist antagonist character characters narrator
+    ]).freeze
+    # Everyday phrases that spell a cue word without being about literature.
+    NOT_A_LITERARY_CUE = /
+      (?<![A-Za-z])(?:
+      oh,?[ ]my[ ]god|oh,?[ ]god|my[ ]god|thank[ ]god|thank[ ]the[ ]gods|god[ ]knows
+      |swear[ ]to[ ]god|for[ ]god'?s[ ]sake|god[ ]forbid|god[ ]bless
+      |(?:great|good|strong|bad|real|nice|such[ ]a|what[ ]a|of|in|out[ ]of)[ ]characters?
+      |(?:a|the|total|living|absolute|local)[ ]legend|legend[ ](?:in|on|at|of[ ]our)
+      |(?:so|was|is|pretty|really|totally|super|kind[ ]of|kinda)[ ]epic
+      |epic[ ](?:fail|win|day|time|night|game|moment|party)|novel[ ]idea
+      )(?![A-Za-z])
+    /xi
+    # How many words may separate a bare literary name from its cue.
+    DEFAULT_LITERARY_CUE_WINDOW = 4
+
+    # Which bare literary-tier names one document vouches for: the token also
+    # stands inside a title or full name ("The Great Gatsby", "Jay Gatsby"), or a
+    # word from LITERARY_CUES is within +window+ words of one of its mentions
+    # (anywhere, when +window+ is nil). "Yesterday Thor and I walked home" has
+    # neither, so it masks. The text is read once and each name answered once.
+    # Mirrors Python's LiteraryEvidence.
+    class LiteraryEvidence
+      def initialize(text, tier, window = DEFAULT_LITERARY_CUE_WINDOW)
+        @text = text
+        @tier = tier
+        @window = Candidates.check_literary_cue_window(window)
+        @answers = {}
+        @mentions = Hash.new { |hash, key| hash[key] = [] }
+        @cues = []
+      end
+
+      def vouches_for?(name)
+        key = without_possessive_s(name)
+        @answers.fetch(key) { @answers[key] = decide(key) }
+      end
+
+      private
+
+      def without_possessive_s(word)
+        lower = word.downcase
+        lower.end_with?("'s", "\u2019s") ? lower[0...-2] : lower
+      end
+
+      def read
+        # Blanked, not cut, so every offset still points into the writer's text.
+        text = @text.gsub(NOT_A_LITERARY_CUE) { |phrase| " " * phrase.length }
+        words = []
+        text.scan(/[A-Za-z][A-Za-z'\u2019]*/) do |word|
+          @mentions[without_possessive_s(word)] << words.length
+          # "god" counts only in lower case, so "God" in a church narrative is no cue.
+          @cues << words.length if word == "god" || LITERARY_CUES.include?(word.downcase)
+          at = Regexp.last_match.begin(0)
+          words << [at, at + word.length]
+        end
+        words
+      end
+
+      def decide(key)
+        @words ||= read
+        return true if @window.nil? && @cues.any?
+
+        @mentions.fetch(key, []).any? { |i| cue_near?(i) || inside_a_longer_name?(i) }
+      end
+
+      def cue_near?(index)
+        return false if @window.nil?
+
+        cue = @cues.bsearch { |at| at >= index - @window }
+        !cue.nil? && cue <= index + @window
+      end
+
+      def inside_a_longer_name?(index)
+        ([0, index - 4].max..index).any? do |lo|
+          ([index, lo + 1].max...[@words.length, lo + 5].min).any? do |hi|
+            %w[title full_name].include?(@tier.call(@text[@words[lo][0]...@words[hi][1]]))
+          end
+        end
+      end
+    end
+
     class << self
       # ---------------------------------------------------------------------
       # Primitives
@@ -1720,6 +1805,13 @@ module Vicary
         starts_upper && tokens[1, 2].to_a.any? { |token| lower?(token) }
       end
 
+      # +window+ if it is usable: a count of words, or nil for the whole text.
+      def check_literary_cue_window(window)
+        return window if window.nil? || (window.is_a?(Integer) && window >= 0)
+
+        raise ArgumentError, "literary_cue_window must be a whole number >= 0 or nil, got #{window.inspect}"
+      end
+
       # Whether a first-person relation is syntactically attached to this name.
       #
       # The strict sibling of {.names_someone_in_the_writers_life?}, and strict
@@ -2187,6 +2279,8 @@ module Vicary
             # rule above reads as evidence. Only in a document that has shown its
             # capitals are worth less than that.
             if stray_capitals &&
+               # A town the settlement tier knows is evidence from outside the document.
+               !settlement&.call(joined) &&
                suppressed_as_a_stray_mid_sentence_capital?(run, start, start + joined.length,
                                                            text, starts, given_name)
               next
@@ -2275,7 +2369,12 @@ module Vicary
         minter = options[:minter]
         relation_refusal = options.fetch(:relation_refusal, true)
         title_relation_refusal = options.fetch(:title_relation_refusal, true)
+        literary_cue_window = check_literary_cue_window(
+          options.fetch(:literary_cue_window, DEFAULT_LITERARY_CUE_WINDOW),
+        )
 
+        # Built on the writer's text, before any of it is masked.
+        literary = notability_tier && LiteraryEvidence.new(text, notability_tier, literary_cue_window)
         lowered_keep = Set.new(keep.map(&:downcase))
         candidates = find_candidates(text, options)
         established =
@@ -2308,6 +2407,10 @@ module Vicary
           next unless resolve(classify_tags(words(name), settlement)).mask
 
           if !notable.nil? && notable.call(name)
+            # A bare literary token keeps only where the document vouches for it.
+            uncued_literary = !notability_tier.nil? && !name.include?(" ") &&
+                              notability_tier.call(name) == "literary" &&
+                              !literary.vouches_for?(name)
             # ...unless a work title is standing in for a person the writer
             # knows. "Alice Adams" is a 1921 novel and also 589 real people's
             # names in this tier alone; no threshold separates them from the
@@ -2315,7 +2418,7 @@ module Vicary
             overridden = title_relation_refusal && !notability_tier.nil? &&
                          OVERRIDABLE_TIERS.include?(notability_tier.call(name)) &&
                          names_someone_the_writer_knows?(text, candidate.start, candidate.end)
-            next unless overridden
+            next unless uncued_literary || overridden
           end
 
           # Only the bare form corroborates. "Coach Wright" and "Priya Wright"

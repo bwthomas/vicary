@@ -3039,6 +3039,405 @@
       ]
     },
     {
+      "case_id": "frame:classmate-named-for-a-figure",
+      "masked": "Yesterday {NAME_1} and I walked home from school together.",
+      "original": "Yesterday Krishna and I walked home from school together.",
+      "restore_map": {
+        "{NAME_1}": "Krishna"
+      },
+      "spans": [
+        {
+          "new_end": 18,
+          "new_start": 10,
+          "orig_end": 17,
+          "orig_start": 10
+        }
+      ],
+      "to_original": [
+        [
+          0,
+          0
+        ],
+        [
+          9,
+          9
+        ],
+        [
+          10,
+          10
+        ],
+        [
+          11,
+          10
+        ],
+        [
+          14,
+          10
+        ],
+        [
+          17,
+          10
+        ],
+        [
+          18,
+          17
+        ],
+        [
+          19,
+          18
+        ],
+        [
+          58,
+          57
+        ]
+      ],
+      "to_redacted": [
+        [
+          0,
+          0
+        ],
+        [
+          9,
+          9
+        ],
+        [
+          10,
+          10
+        ],
+        [
+          11,
+          10
+        ],
+        [
+          13,
+          10
+        ],
+        [
+          16,
+          10
+        ],
+        [
+          17,
+          18
+        ],
+        [
+          18,
+          19
+        ],
+        [
+          57,
+          58
+        ]
+      ]
+    },
+    {
+      "case_id": "frame:classmate-named-for-a-figure-sentence-initial",
+      "masked": "{NAME_1} sat next to me at lunch and shared her chips.",
+      "original": "Juno sat next to me at lunch and shared her chips.",
+      "restore_map": {
+        "{NAME_1}": "Juno"
+      },
+      "spans": [
+        {
+          "new_end": 8,
+          "new_start": 0,
+          "orig_end": 4,
+          "orig_start": 0
+        }
+      ],
+      "to_original": [
+        [
+          0,
+          0
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          4,
+          0
+        ],
+        [
+          7,
+          0
+        ],
+        [
+          8,
+          4
+        ],
+        [
+          9,
+          5
+        ],
+        [
+          54,
+          50
+        ]
+      ],
+      "to_redacted": [
+        [
+          0,
+          0
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          3,
+          0
+        ],
+        [
+          4,
+          8
+        ],
+        [
+          5,
+          9
+        ],
+        [
+          50,
+          54
+        ]
+      ]
+    },
+    {
+      "case_id": "frame:classmate-beside-a-possessive-classmate",
+      "masked": "{NAME_2} mom and {NAME_1} came over for dinner on Friday.",
+      "original": "Thor's mom and Krishna came over for dinner on Friday.",
+      "restore_map": {
+        "{NAME_1}": "Krishna",
+        "{NAME_2}": "Thor's"
+      },
+      "spans": [
+        {
+          "new_end": 8,
+          "new_start": 0,
+          "orig_end": 6,
+          "orig_start": 0
+        },
+        {
+          "new_end": 25,
+          "new_start": 17,
+          "orig_end": 22,
+          "orig_start": 15
+        }
+      ],
+      "to_original": [
+        [
+          0,
+          0
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          4,
+          0
+        ],
+        [
+          7,
+          0
+        ],
+        [
+          8,
+          6
+        ],
+        [
+          9,
+          7
+        ],
+        [
+          16,
+          14
+        ],
+        [
+          17,
+          15
+        ],
+        [
+          18,
+          15
+        ],
+        [
+          21,
+          15
+        ],
+        [
+          24,
+          15
+        ],
+        [
+          25,
+          22
+        ],
+        [
+          26,
+          23
+        ],
+        [
+          57,
+          54
+        ]
+      ],
+      "to_redacted": [
+        [
+          0,
+          0
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          3,
+          0
+        ],
+        [
+          5,
+          0
+        ],
+        [
+          6,
+          8
+        ],
+        [
+          7,
+          9
+        ],
+        [
+          14,
+          16
+        ],
+        [
+          15,
+          17
+        ],
+        [
+          16,
+          17
+        ],
+        [
+          18,
+          17
+        ],
+        [
+          21,
+          17
+        ],
+        [
+          22,
+          25
+        ],
+        [
+          23,
+          26
+        ],
+        [
+          54,
+          57
+        ]
+      ]
+    },
+    {
+      "case_id": "frame:hometown-after-a-stray-capital",
+      "masked": "In The United States people drive a lot. We drove from {LOCATION_1} to my school last week.",
+      "original": "In The United States people drive a lot. We drove from Akron to my school last week.",
+      "restore_map": {
+        "{LOCATION_1}": "Akron"
+      },
+      "spans": [
+        {
+          "new_end": 67,
+          "new_start": 55,
+          "orig_end": 60,
+          "orig_start": 55
+        }
+      ],
+      "to_original": [
+        [
+          0,
+          0
+        ],
+        [
+          54,
+          54
+        ],
+        [
+          55,
+          55
+        ],
+        [
+          56,
+          55
+        ],
+        [
+          61,
+          55
+        ],
+        [
+          66,
+          55
+        ],
+        [
+          67,
+          60
+        ],
+        [
+          68,
+          61
+        ],
+        [
+          91,
+          84
+        ]
+      ],
+      "to_redacted": [
+        [
+          0,
+          0
+        ],
+        [
+          54,
+          54
+        ],
+        [
+          55,
+          55
+        ],
+        [
+          56,
+          55
+        ],
+        [
+          57,
+          55
+        ],
+        [
+          59,
+          55
+        ],
+        [
+          60,
+          67
+        ],
+        [
+          61,
+          68
+        ],
+        [
+          84,
+          91
+        ]
+      ]
+    },
+    {
       "case_id": "frame:relation-led-title-written-as-a-title",
       "masked": "We stayed with the {NAME_1} family in July. My Cousin Vinny is my favorite movie and I have seen it four times.",
       "original": "We stayed with the Alvarez family in July. My Cousin Vinny is my favorite movie and I have seen it four times.",
@@ -5062,6 +5461,6 @@
     "to_redacted": "an offset inside a replaced span maps to the start of its placeholder"
   },
   "document_version": 1,
-  "fixture_version": "2026-08-11.2",
+  "fixture_version": "2026-12-16.2",
   "reference_arm": "local-gazetteer-lowercase"
 }

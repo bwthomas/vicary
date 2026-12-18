@@ -12765,6 +12765,163 @@
     "Marisol",
     "Narciso"
   ],
+  "literary_evidence": {
+    "cases": [
+      {
+        "name": "Thor",
+        "text": "The myth one two three Thor left.",
+        "vouches": false,
+        "window": 0
+      },
+      {
+        "name": "Thor",
+        "text": "The myth one two three Thor left.",
+        "vouches": false,
+        "window": 3
+      },
+      {
+        "name": "Thor",
+        "text": "The myth one two three Thor left.",
+        "vouches": true,
+        "window": 4
+      },
+      {
+        "name": "Thor",
+        "text": "The myth one two three Thor left.",
+        "vouches": true,
+        "window": null
+      },
+      {
+        "name": "Thor",
+        "text": "Thor one two three four novel.",
+        "vouches": false,
+        "window": 4
+      },
+      {
+        "name": "Thor",
+        "text": "Thor one two three four novel.",
+        "vouches": true,
+        "window": 5
+      },
+      {
+        "name": "Thor",
+        "text": "Thor one two three four novel.",
+        "vouches": true,
+        "window": null
+      },
+      {
+        "name": "Thor",
+        "text": "Thor left. Then a b c d e f g the gods met Thor.",
+        "vouches": true,
+        "window": 4
+      },
+      {
+        "name": "Thor",
+        "text": "The god Thor’s hammer fell.",
+        "vouches": true,
+        "window": 4
+      },
+      {
+        "name": "Thor’s",
+        "text": "The god Thor's hammer fell.",
+        "vouches": true,
+        "window": 4
+      },
+      {
+        "name": "Thor",
+        "text": "We prayed to God and Thor sat down.",
+        "vouches": false,
+        "window": null
+      },
+      {
+        "name": "Thor",
+        "text": "Oh my god, Thor was late.",
+        "vouches": false,
+        "window": null
+      },
+      {
+        "name": "Thor",
+        "text": "Thor is a good character.",
+        "vouches": false,
+        "window": null
+      },
+      {
+        "name": "Thor",
+        "text": "Thor is the main character.",
+        "vouches": true,
+        "window": 4
+      },
+      {
+        "name": "Thor",
+        "text": "A legendary chapter about Thor.",
+        "vouches": false,
+        "window": null
+      },
+      {
+        "name": "Thor",
+        "text": "Thor met Krishna.",
+        "vouches": false,
+        "window": null
+      },
+      {
+        "name": "Gatsby",
+        "text": "The Great Gatsby is long. Gatsby waits.",
+        "vouches": true,
+        "window": 0
+      },
+      {
+        "name": "Gatsby",
+        "text": "Jay Gatsby waits.",
+        "vouches": true,
+        "window": 0
+      },
+      {
+        "name": "Thor",
+        "text": "The myth is old.",
+        "vouches": false,
+        "window": 4
+      },
+      {
+        "name": "Thor",
+        "text": "",
+        "vouches": false,
+        "window": 4
+      }
+    ],
+    "cues": [
+      "antagonist",
+      "author",
+      "authors",
+      "character",
+      "characters",
+      "deities",
+      "deity",
+      "epic",
+      "goddess",
+      "goddesses",
+      "gods",
+      "legend",
+      "legends",
+      "myth",
+      "mythological",
+      "mythology",
+      "myths",
+      "narrator",
+      "novel",
+      "novella",
+      "novels",
+      "playwright",
+      "poem",
+      "poems",
+      "poet",
+      "protagonist"
+    ],
+    "default_window": 4,
+    "tiers": {
+      "jay gatsby": "full_name",
+      "the great gatsby": "title"
+    }
+  },
   "name_forms": [
     "Richard Wright",
     "Wright",

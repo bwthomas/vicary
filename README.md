@@ -634,6 +634,28 @@ relative and are therefore evidence of nothing. That is why the cue list is
 closed and hand-written rather than "any noun between *my* and the name", and it
 is pinned by a held-out frame.
 
+### A literary name needs the essay to vouch for it
+
+Figures of myth and fiction sit in an eighth tier, `literary`. Krishna, Thor and
+Gatsby are also classmates' names, so a single word from that tier is kept only on
+evidence in the essay itself: it stands inside a title or full name the essay
+writes ("The Great Gatsby", "Jay Gatsby"), or a genre word (*myth*, *gods*,
+*novel*, *character*, ...) is within four words of one of its mentions.
+
+```
+The god Thor carried a hammer that nobody else could lift.  -> keep
+Yesterday Thor and I walked home from school together.      -> {NAME_1}
+```
+
+The distance is the caller's choice, because the right one depends on who is
+writing: a wider window keeps more characters and leaks more classmates.
+
+| | option | default | whole document | genre words off |
+|---|---|---|---|---|
+| Python | `literary_cue_window` | `4` | `None` | `0` |
+| TypeScript | `literaryCueWindow` | `4` | `null` | `0` |
+| Ruby | `literary_cue_window` | `4` | `nil` | `0` |
+
 ### Carrying a keep across the two passes
 
 Feedback about a memoir by Narciso Rodriguez reads *"introducing who Narciso

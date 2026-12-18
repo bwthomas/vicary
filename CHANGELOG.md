@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+### A classmate named for a god or a hero is masked again
+
+0.3.2 kept a single literary-tier name on the bare name, so "Yesterday Krishna and I walked home" leaked Krishna, and with it Lakshmi, Rama, Sita, Min, Juno, Thor, Apollo and about 60 more of 138 probed figure names (0.3.1 leaked 6). A bare literary name now keeps only when the document vouches for it.
+
+- Evidence: the token inside a title or full name the essay writes ("The Great Gatsby", "Jay Gatsby"), or a genre word (myth, gods, goddess, epic, novel, poem, author, character, …) within 4 words of one of its mentions. "story", "hero", "chapter", "legendary" and capitalised "God" are not genre words, and neither are everyday phrases such as "oh my god", "good character" and "epic fail".
+- **New option**, `literary_cue_window` in Python and Ruby and `literaryCueWindow` in TypeScript: how many words may separate the name from the genre word. Default 4; `None`/`null`/`nil` accepts one anywhere in the document; 0 ignores genre words. Anything else that is not a whole number of words raises.
+- A multi-word literary name ("Homer's Odyssey") and a name from the assignment text keep as before.
+- **What this costs:** an essay about a myth or a novel that names no title and uses no genre word near the character has the character masked. "Odysseus spends ten years trying to get home." on its own comes back as "{NAME_1} spends ten years…", which 0.3.2 kept. On a 30-mention literature probe the default masks 17, a window of 8 masks 11 and the whole document masks 7; on a 387-mention classmate probe they leak 16, 17 and 66.
+- The document is read once per call and each name is answered once, so an essay that repeats a name does not rescan its text.
+- Fixture 2026-12-16.2 adds three classmate frames, five keep frames and a hometown frame to every port, and `conformance/primitives.json` carries a `literary_evidence` table that checks the window at its exact edges.
+- The latency pair builds its frame pool from `conformance/frames.json`, so the previous release can replay a plan that names frames it predates.
+
+### A hometown is masked in an essay with a stray capital
+
+One capitalised "The" in mid-sentence ("In The United States") marks a writer whose capitals prove little, and from then on a lone capital needed other evidence to be read as a name. A town in the gazetteer's own settlement tier was not counted as evidence, so "We drove from Akron" leaked. It now counts.
+
+- Probe: the sentence placed in 300 ASAP 2.0 essays leaked Akron in 51 before and in none after. 0.3.2 has the leak.
+- Cost: 0.11 more masked spans per essay over 1,000 ASAP 2.0 essays (5.76 to 5.87), about half of them "Earth", which essays without a stray capital already masked.
+
 ## 0.3.2 — 2026-12-15
 
 ### Figures, works and places of literature and myth are no longer read as names

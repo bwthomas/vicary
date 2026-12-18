@@ -25,11 +25,14 @@ sys.path.insert(0, os.environ.get("VICARY_MEASURE_SRC", "src"))
 
 from vicary.eval import carrier  # noqa: E402
 from vicary.eval import corpus as corpus_mod  # noqa: E402
+from vicary.eval.conformance import (  # noqa: E402
+    frames_from_document,
+    load_frames_document,
+)
 from vicary.eval.recall import (  # noqa: E402
     LATENCY_REPEATS,
     build_cases_from_plan,
     build_redactor,
-    select_frames,
 )
 
 #: The arm the gate measures: the shipped gazetteer, lowercase-tolerant.
@@ -66,7 +69,9 @@ def sweep(redactor, cases, timed: bool) -> list[list[float]]:
 def main() -> int:
     corpus_id, essays = corpus_mod.load_essays()
     plan = carrier.load_plan(corpus_id)
-    cases = build_cases_from_plan(essays, plan, pool=select_frames())
+    # The pool comes from the shared frames.json, like the plan: the previous
+    # release's own fixture.py lacks any frame added since, and the plan names them.
+    cases = build_cases_from_plan(essays, plan, pool=frames_from_document(load_frames_document()))
     if not cases:
         print(json.dumps({"error": "no corpus in this checkout"}))
         return 1

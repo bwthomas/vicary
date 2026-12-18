@@ -30,11 +30,14 @@ import {
   CANDIDATE_RE,
   CLITICS,
   CORROBORATING_TIER,
+  DEFAULT_LITERARY_CUE_WINDOW,
   DROPS_CAPITALS_MIN_RATE,
   FIRST_PERSON,
   HEADING_MAX_CHARS,
   HONORIFICS,
   LANDMARK_SUFFIXES,
+  LITERARY_CUES,
+  LiteraryEvidence,
   LOWERCASE_MIN_TOKENS,
   LOWER_TOKEN,
   MARKS_PROPER_NOUNS_MIN,
@@ -382,6 +385,23 @@ test("the spec's corroborating tier is this build's", () => {
   // corpus entry still passes because the spans involved were being masked
   // either way. The failure is silent in output and visible only here.
   assert.equal(CORROBORATING_TIER, spec.corroboration.tier);
+});
+
+test("a bare literary name's evidence matches the reference, window by window", () => {
+  const { defaultWindow, cues, tiers, cases } = spec.literaryEvidence;
+  assert.equal(DEFAULT_LITERARY_CUE_WINDOW, defaultWindow);
+  assert.deepEqual([...LITERARY_CUES].sort(), cues);
+  const tier = (name: string) => tiers[name.toLowerCase()] ?? "not_notable";
+  for (const { text, name, window, vouches } of cases) {
+    const got = new LiteraryEvidence(text, tier, window).vouchesFor(name);
+    assert.equal(got, vouches, `${name} / ${window} / ${text}`);
+  }
+});
+
+test("a window that is not a count of words is refused", () => {
+  for (const bad of [-1, 1.5, Number.NaN]) {
+    assert.throws(() => maskCandidates("Thor left.", { literaryCueWindow: bad }), RangeError);
+  }
 });
 
 test("every section the spec carries is checked by this file", () => {

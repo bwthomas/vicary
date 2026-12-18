@@ -295,3 +295,12 @@ test("the batch's masked bytes equal one pass over the joined document", () => {
     redact(texts.join(BATCH_SEPARATOR), IDENTITY),
   );
 });
+
+test("the caller sets how near a genre word must be", () => {
+  const text = "We read a novel in class last week and then Thor and I walked home.";
+  assert.ok(!redact(text, IDENTITY).includes("Thor"));
+  assert.ok(redact(text, IDENTITY, { literaryCueWindow: null }).includes("Thor"));
+  const near = "The god Thor carried a hammer.";
+  assert.ok(redact(near, IDENTITY).includes("Thor"));
+  assert.ok(!redact(near, IDENTITY, { literaryCueWindow: 0 }).includes("Thor"));
+});

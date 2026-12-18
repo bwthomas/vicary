@@ -39,12 +39,14 @@ import re
 from dataclasses import dataclass, field
 
 from vicary.name_candidates import (
+    DEFAULT_LITERARY_CUE_WINDOW,
     GivenNameOracle,
     NotabilityOracle,
     NotabilityTierOracle,
     PlaceholderMinter,
     SettlementOracle,
     TitleOracle,
+    check_literary_cue_window,
     mask_candidates,
 )
 
@@ -425,6 +427,7 @@ class LocalNameClassifier:
         headings_are_orthographic: bool = True,
         relation_refusal: bool = True,
         title_relation_refusal: bool = True,
+        literary_cue_window: int | None = DEFAULT_LITERARY_CUE_WINDOW,
     ) -> None:
         self.identity = identity or StudentIdentity()
         self.candidates = candidates
@@ -453,6 +456,9 @@ class LocalNameClassifier:
         #: to the name — the neighbour whose name is also a novel. On by
         #: default; overridable so the arm stays measurable.
         self.title_relation_refusal = title_relation_refusal
+        #: How near a genre word must be to keep a bare literary name, in words;
+        #: ``None`` accepts one anywhere in the document.
+        self.literary_cue_window = check_literary_cue_window(literary_cue_window)
         #: Turns on the lowercase route through candidate generation, which is
         #: the only one that reaches a student who writes without capitals.
         self.given_name = given_name
@@ -571,6 +577,7 @@ class LocalNameClassifier:
                 headings_are_orthographic=self.headings_are_orthographic,
                 relation_refusal=self.relation_refusal,
                 title_relation_refusal=self.title_relation_refusal,
+                literary_cue_window=self.literary_cue_window,
             )
             n += extra
 

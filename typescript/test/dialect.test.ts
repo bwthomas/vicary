@@ -19,7 +19,7 @@
  *
  * Every site is already written the Python way. This file exists because **neither
  * shared spec layer catches it if somebody writes it back.** Measured, not assumed:
- * adding the `m` flag to `ZIP` leaves all 54 conformance frames green and every
+ * adding the `m` flag to `ZIP` leaves all 63 conformance frames green and every
  * primitive assertion green, because the fixture corpus is single-line and this
  * rule only diverges across a newline.
  *

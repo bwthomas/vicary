@@ -51,7 +51,7 @@ from vicary.local_classifier import StudentIdentity
 #: Bump on any change to the frames. Recorded on every eval row and used in the
 #: resume key, because a resumed record built from a different fixture is a
 #: foreign record, not a consenting one.
-FIXTURE_VERSION: str = "2026-08-11.2"
+FIXTURE_VERSION: str = "2026-12-16.2"
 
 VERDICT_REDACT: str = "redact"
 VERDICT_KEEP: str = "keep"
@@ -472,6 +472,36 @@ RECALL_FRAMES: tuple[Frame, ...] = (
         note="The leg identity interpolation already covers, at 100%. Kept so a "
              "candidate-generation change cannot regress it unnoticed.",
     ),
+    Frame(
+        frame_id="classmate-named-for-a-figure",
+        sentence="Yesterday Krishna and I walked home from school together.",
+        spans=(Span("NAME", "Krishna", expect="{NAME}", redacted_by="context"),),
+        note="A classmate whose first name is a figure of myth. 0.3.2's literary "
+             "tier kept it on the bare name; nothing in the document vouches for "
+             "a god here, so it masks.",
+    ),
+    Frame(
+        frame_id="classmate-named-for-a-figure-sentence-initial",
+        sentence="Juno sat next to me at lunch and shared her chips.",
+        spans=(Span("NAME", "Juno", expect="{NAME}", redacted_by="context"),),
+        note="The same leak in subject position, which 0.3.2 also kept.",
+    ),
+    Frame(
+        frame_id="classmate-beside-a-possessive-classmate",
+        sentence="Thor's mom and Krishna came over for dinner on Friday.",
+        spans=(Span("NAME", "Thor's", expect="{NAME}", redacted_by="context"),
+               Span("NAME", "Krishna", expect="{NAME}", redacted_by="context")),
+        note="Two figure names, one possessive, and no genre word: neither "
+             "vouches for the other, and the possessive is no work title.",
+    ),
+    Frame(
+        frame_id="hometown-after-a-stray-capital",
+        sentence="In The United States people drive a lot. We drove from Akron "
+                 "to my school last week.",
+        spans=(Span("LOCATION", "Akron", expect="{LOCATION}"),),
+        note="One capitalised 'The' marks the writer as a stray capitaliser, and "
+             "that dropped every later lone capital, a known town included.",
+    ),
 )
 
 
@@ -646,6 +676,41 @@ KEEP_FRAMES: tuple[Frame, ...] = (
              "scanning a window for 'my' and a kinship noun, which would "
              "over-redact a book every time a student mentions who they read it "
              "with.",
+    ),
+    Frame(
+        frame_id="figure-of-myth-with-a-genre-cue",
+        sentence="In the myth, Zeus punishes Prometheus for stealing fire.",
+        spans=(Span("NAME", "Zeus", verdict=VERDICT_KEEP),
+               Span("NAME", "Prometheus", verdict=VERDICT_KEEP)),
+        note="The cue that licenses a bare literary name: 'myth' says the essay "
+             "is about one. The guard on classmate-named-for-a-figure.",
+    ),
+    Frame(
+        frame_id="character-inside-its-work-title",
+        sentence="Gatsby waits at the dock in The Great Gatsby, staring at a "
+                 "green light.",
+        spans=(Span("NAME", "Gatsby", verdict=VERDICT_KEEP),),
+        note="The other cue: the token sits inside a title the document names.",
+    ),
+    Frame(
+        frame_id="character-inside-its-full-name",
+        sentence="Jay Gatsby throws a party every weekend, and Gatsby never "
+                 "once enjoys it.",
+        spans=(Span("NAME", "Gatsby", verdict=VERDICT_KEEP),),
+        note="The same cue from a full name, in a sentence with no genre word.",
+    ),
+    Frame(
+        frame_id="literary-owner-of-a-work",
+        sentence="Homer's Odyssey took our class three weeks to finish.",
+        spans=(Span("NAME", "Homer's Odyssey", verdict=VERDICT_KEEP),),
+        note="A multi-word literary name needs no cue; only a bare one does.",
+    ),
+    Frame(
+        frame_id="figure-of-myth-called-a-god",
+        sentence="The god Thor carried a hammer that nobody else could lift.",
+        spans=(Span("NAME", "Thor", verdict=VERDICT_KEEP),),
+        note="Lower-case 'god' is a cue. Capitalised 'God' is not, because "
+             "church narratives about classmates write it.",
     ),
 )
 

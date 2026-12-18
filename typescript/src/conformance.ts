@@ -273,6 +273,13 @@ export interface Primitives {
    * a port comparing against another string corroborates nothing and every case
    * still passes, because the spans involved were being masked either way. */
   corroboration: { tier: string };
+  /** What a bare literary name's evidence answers, each row with its own window. */
+  literaryEvidence: {
+    defaultWindow: number;
+    cues: string[];
+    tiers: Record<string, string>;
+    cases: { text: string; name: string; window: number | null; vouches: boolean }[];
+  };
   constants: Record<string, number>;
   cases: Record<string, Record<string, unknown>>;
 }
@@ -315,6 +322,12 @@ export function loadPrimitives(directory?: string): Primitives {
       overridableTiers: raw.relation.overridable_tiers as string[],
     },
     corroboration: { tier: raw.corroboration.tier as string },
+    literaryEvidence: {
+      defaultWindow: raw.literary_evidence.default_window,
+      cues: raw.literary_evidence.cues,
+      tiers: raw.literary_evidence.tiers,
+      cases: raw.literary_evidence.cases,
+    },
     constants: raw.constants as Record<string, number>,
     cases: raw.cases as Record<string, Record<string, unknown>>,
   };

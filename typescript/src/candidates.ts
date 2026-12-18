@@ -1970,6 +1970,123 @@ export function relationLedTitleIsInternallyMixed(
   return startsUpper && tokens.slice(1, 3).some(isLower);
 }
 
+/** Words that say an essay is about literature or myth; mirrors Python's _LITERARY_CUES. */
+export const LITERARY_CUES: ReadonlySet<string> = new Set([
+  "myth", "myths", "mythology", "mythological", "gods", "goddess", "goddesses",
+  "deity", "deities", "legend", "legends", "epic", "novel", "novels", "novella",
+  "poem", "poems", "poet", "playwright", "author", "authors", "protagonist",
+  "antagonist", "character", "characters", "narrator",
+]);
+/** Everyday phrases that spell a cue word without being about literature. */
+const NOT_A_LITERARY_CUE = new RegExp(
+  "(?<![A-Za-z])(?:" +
+    "oh,? my god|oh,? god|my god|thank god|thank the gods|god knows" +
+    "|swear to god|for god'?s sake|god forbid|god bless" +
+    "|(?:great|good|strong|bad|real|nice|such a|what a|of|in|out of) characters?" +
+    "|(?:a|the|total|living|absolute|local) legend|legend (?:in|on|at|of our)" +
+    "|(?:so|was|is|pretty|really|totally|super|kind of|kinda) epic" +
+    "|epic (?:fail|win|day|time|night|game|moment|party)|novel idea" +
+    ")(?![A-Za-z])",
+  "gi",
+);
+/** How many words may separate a bare literary name from its cue. */
+export const DEFAULT_LITERARY_CUE_WINDOW = 4;
+
+/** `window` if it is usable: a count of words, or `null` for the whole text. */
+export function checkLiteraryCueWindow(window: number | null): number | null {
+  if (window !== null && (!Number.isInteger(window) || window < 0)) {
+    throw new RangeError(
+      `literaryCueWindow must be a whole number >= 0 or null, got ${String(window)}`,
+    );
+  }
+  return window;
+}
+
+function withoutPossessiveS(word: string): string {
+  const lower = word.toLowerCase();
+  return lower.endsWith("'s") || lower.endsWith("\u2019s") ? lower.slice(0, -2) : lower;
+}
+
+/**
+ * Which bare literary-tier names one document vouches for: the token also stands
+ * inside a title or full name ("The Great Gatsby", "Jay Gatsby"), or a word from
+ * LITERARY_CUES is within `window` words of one of its mentions (anywhere, when
+ * `window` is `null`). "Yesterday Thor and I walked home" has neither, so it masks.
+ * The text is read once and each name answered once. Mirrors Python's LiteraryEvidence.
+ */
+export class LiteraryEvidence {
+  private readonly window: number | null;
+  private readonly answers = new Map<string, boolean>();
+  private readonly mentions = new Map<string, number[]>();
+  private readonly cues: number[] = [];
+  private words: (readonly [number, number])[] | undefined;
+
+  constructor(
+    private readonly text: string,
+    private readonly tier: NotabilityTierOracle,
+    window: number | null = DEFAULT_LITERARY_CUE_WINDOW,
+  ) {
+    this.window = checkLiteraryCueWindow(window);
+  }
+
+  vouchesFor(name: string): boolean {
+    const key = withoutPossessiveS(name);
+    let answer = this.answers.get(key);
+    if (answer === undefined) {
+      answer = this.decide(key);
+      this.answers.set(key, answer);
+    }
+    return answer;
+  }
+
+  private read(): (readonly [number, number])[] {
+    // Blanked, not cut, so every offset still points into the writer's text.
+    const text = this.text.replace(NOT_A_LITERARY_CUE, (m) => " ".repeat(m.length));
+    const words: (readonly [number, number])[] = [];
+    for (const match of text.matchAll(/[A-Za-z][A-Za-z'\u2019]*/g)) {
+      const word = match[0];
+      const key = withoutPossessiveS(word);
+      const at = this.mentions.get(key);
+      if (at === undefined) this.mentions.set(key, [words.length]);
+      else at.push(words.length);
+      // "god" counts only in lower case, so "God" in a church narrative is no cue.
+      if (word === "god" || LITERARY_CUES.has(word.toLowerCase())) this.cues.push(words.length);
+      words.push([match.index, match.index + word.length]);
+    }
+    return words;
+  }
+
+  private decide(key: string): boolean {
+    const words = (this.words ??= this.read());
+    if (this.window === null && this.cues.length > 0) return true;
+    return (this.mentions.get(key) ?? []).some(
+      (i) => this.cueNear(i) || this.insideALongerName(i, words),
+    );
+  }
+
+  private cueNear(i: number): boolean {
+    if (this.window === null) return false;
+    let lo = 0;
+    let hi = this.cues.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (this.cues[mid]! < i - this.window) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo < this.cues.length && this.cues[lo]! <= i + this.window;
+  }
+
+  private insideALongerName(i: number, words: (readonly [number, number])[]): boolean {
+    for (let lo = Math.max(0, i - 4); lo <= i; lo++) {
+      for (let hi = Math.max(i, lo + 1); hi < Math.min(words.length, lo + 5); hi++) {
+        const tier = this.tier(this.text.slice(words[lo]![0], words[hi]![1]));
+        if (tier === "title" || tier === "full_name") return true;
+      }
+    }
+    return false;
+  }
+}
+
 /**
  * Whether a first-person relation is syntactically attached to this name.
  *
@@ -2567,6 +2684,8 @@ export function findCandidates(
       if (
         strayCapitals &&
         givenName !== undefined &&
+        // A town the settlement tier knows is evidence from outside the document.
+        !(settlement?.(joined) ?? false) &&
         suppressedAsAStrayMidSentenceCapital(
           run, start, start + joined.length, text, starts, givenName,
         )
@@ -2661,6 +2780,9 @@ export interface MaskOptions extends CandidateOptions {
   /** Refuse corroboration for a bare surname whose local context marks it as
    * someone in the writer's life. No effect without `corroborate`. */
   readonly relationRefusal?: boolean;
+  /** How near a genre word must be, in words, to keep a bare literary name.
+   * Default 4; `null` accepts one anywhere in the document. */
+  readonly literaryCueWindow?: number | null;
 }
 
 /**
@@ -2687,8 +2809,15 @@ export function maskCandidates(
     minter,
     relationRefusal = true,
     titleRelationRefusal = true,
+    literaryCueWindow = DEFAULT_LITERARY_CUE_WINDOW,
   } = options;
 
+  checkLiteraryCueWindow(literaryCueWindow);
+  // Built on the writer's text, before any of it is masked.
+  const literary =
+    notabilityTier === undefined
+      ? undefined
+      : new LiteraryEvidence(text, notabilityTier, literaryCueWindow);
   const loweredKeep = new Set([...keep].map((k) => k.toLowerCase()));
   const candidates = findCandidates(text, options);
   const established =
@@ -2721,11 +2850,18 @@ export function maskCandidates(
       continue;
     }
     if (notable !== undefined && notable(name)) {
+      // A bare literary token keeps only where the document vouches for it.
+      const uncuedLiterary =
+        notabilityTier !== undefined &&
+        !name.includes(" ") &&
+        notabilityTier(name) === "literary" &&
+        !literary!.vouchesFor(name);
       // ...unless a work title is standing in for a person the writer knows.
       // "Alice Adams" is a 1921 novel and also 589 real people's names in this
       // tier alone; no threshold separates them from the curriculum, so the
       // separation has to come from the sentence.
       if (
+        !uncuedLiterary &&
         !(
           titleRelationRefusal &&
           notabilityTier !== undefined &&

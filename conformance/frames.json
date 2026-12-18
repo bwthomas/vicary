@@ -1,6 +1,6 @@
 {
   "document_version": 1,
-  "fixture_version": "2026-08-11.2",
+  "fixture_version": "2026-12-16.2",
   "frames": [
     {
       "frame_id": "kinship-possessive",
@@ -308,6 +308,67 @@
       ]
     },
     {
+      "frame_id": "classmate-named-for-a-figure",
+      "group": "recall",
+      "note": "A classmate whose first name is a figure of myth. 0.3.2's literary tier kept it on the bare name; nothing in the document vouches for a god here, so it masks.",
+      "sentence": "Yesterday Krishna and I walked home from school together.",
+      "spans": [
+        {
+          "entity": "NAME",
+          "expect": "{NAME}",
+          "literal": "Krishna",
+          "redacted_by": "context"
+        }
+      ]
+    },
+    {
+      "frame_id": "classmate-named-for-a-figure-sentence-initial",
+      "group": "recall",
+      "note": "The same leak in subject position, which 0.3.2 also kept.",
+      "sentence": "Juno sat next to me at lunch and shared her chips.",
+      "spans": [
+        {
+          "entity": "NAME",
+          "expect": "{NAME}",
+          "literal": "Juno",
+          "redacted_by": "context"
+        }
+      ]
+    },
+    {
+      "frame_id": "classmate-beside-a-possessive-classmate",
+      "group": "recall",
+      "note": "Two figure names, one possessive, and no genre word: neither vouches for the other, and the possessive is no work title.",
+      "sentence": "Thor's mom and Krishna came over for dinner on Friday.",
+      "spans": [
+        {
+          "entity": "NAME",
+          "expect": "{NAME}",
+          "literal": "Thor's",
+          "redacted_by": "context"
+        },
+        {
+          "entity": "NAME",
+          "expect": "{NAME}",
+          "literal": "Krishna",
+          "redacted_by": "context"
+        }
+      ]
+    },
+    {
+      "frame_id": "hometown-after-a-stray-capital",
+      "group": "recall",
+      "note": "One capitalised 'The' marks the writer as a stray capitaliser, and that dropped every later lone capital, a known town included.",
+      "sentence": "In The United States people drive a lot. We drove from Akron to my school last week.",
+      "spans": [
+        {
+          "entity": "LOCATION",
+          "expect": "{LOCATION}",
+          "literal": "Akron"
+        }
+      ]
+    },
+    {
       "frame_id": "notable-possessive",
       "group": "keep",
       "note": "Same first-person-possessive frame as 'my cousin X'. This pair is why the discriminator has to be notability rather than syntax.",
@@ -515,6 +576,76 @@
         {
           "entity": "NAME",
           "literal": "Harry Potter",
+          "verdict": "keep"
+        }
+      ]
+    },
+    {
+      "frame_id": "figure-of-myth-with-a-genre-cue",
+      "group": "keep",
+      "note": "The cue that licenses a bare literary name: 'myth' says the essay is about one. The guard on classmate-named-for-a-figure.",
+      "sentence": "In the myth, Zeus punishes Prometheus for stealing fire.",
+      "spans": [
+        {
+          "entity": "NAME",
+          "literal": "Zeus",
+          "verdict": "keep"
+        },
+        {
+          "entity": "NAME",
+          "literal": "Prometheus",
+          "verdict": "keep"
+        }
+      ]
+    },
+    {
+      "frame_id": "character-inside-its-work-title",
+      "group": "keep",
+      "note": "The other cue: the token sits inside a title the document names.",
+      "sentence": "Gatsby waits at the dock in The Great Gatsby, staring at a green light.",
+      "spans": [
+        {
+          "entity": "NAME",
+          "literal": "Gatsby",
+          "verdict": "keep"
+        }
+      ]
+    },
+    {
+      "frame_id": "character-inside-its-full-name",
+      "group": "keep",
+      "note": "The same cue from a full name, in a sentence with no genre word.",
+      "sentence": "Jay Gatsby throws a party every weekend, and Gatsby never once enjoys it.",
+      "spans": [
+        {
+          "entity": "NAME",
+          "literal": "Gatsby",
+          "verdict": "keep"
+        }
+      ]
+    },
+    {
+      "frame_id": "literary-owner-of-a-work",
+      "group": "keep",
+      "note": "A multi-word literary name needs no cue; only a bare one does.",
+      "sentence": "Homer's Odyssey took our class three weeks to finish.",
+      "spans": [
+        {
+          "entity": "NAME",
+          "literal": "Homer's Odyssey",
+          "verdict": "keep"
+        }
+      ]
+    },
+    {
+      "frame_id": "figure-of-myth-called-a-god",
+      "group": "keep",
+      "note": "Lower-case 'god' is a cue. Capitalised 'God' is not, because church narratives about classmates write it.",
+      "sentence": "The god Thor carried a hammer that nobody else could lift.",
+      "spans": [
+        {
+          "entity": "NAME",
+          "literal": "Thor",
           "verdict": "keep"
         }
       ]
@@ -832,6 +963,62 @@
         "{NAME_1}"
       ]
     },
+    "character-inside-its-full-name": {
+      "aligns": true,
+      "mapping": [],
+      "masked": "Jay Gatsby throws a party every weekend, and Gatsby never once enjoys it.",
+      "placeholders": []
+    },
+    "character-inside-its-work-title": {
+      "aligns": true,
+      "mapping": [],
+      "masked": "Gatsby waits at the dock in The Great Gatsby, staring at a green light.",
+      "placeholders": []
+    },
+    "classmate-beside-a-possessive-classmate": {
+      "aligns": true,
+      "mapping": [
+        [
+          "{NAME_2}",
+          "Thor's"
+        ],
+        [
+          "{NAME_1}",
+          "Krishna"
+        ]
+      ],
+      "masked": "{NAME_2} mom and {NAME_1} came over for dinner on Friday.",
+      "placeholders": [
+        "{NAME_2}",
+        "{NAME_1}"
+      ]
+    },
+    "classmate-named-for-a-figure": {
+      "aligns": true,
+      "mapping": [
+        [
+          "{NAME_1}",
+          "Krishna"
+        ]
+      ],
+      "masked": "Yesterday {NAME_1} and I walked home from school together.",
+      "placeholders": [
+        "{NAME_1}"
+      ]
+    },
+    "classmate-named-for-a-figure-sentence-initial": {
+      "aligns": true,
+      "mapping": [
+        [
+          "{NAME_1}",
+          "Juno"
+        ]
+      ],
+      "masked": "{NAME_1} sat next to me at lunch and shared her chips.",
+      "placeholders": [
+        "{NAME_1}"
+      ]
+    },
     "dialogue-attribution": {
       "aligns": true,
       "mapping": [
@@ -855,6 +1042,18 @@
       "aligns": true,
       "mapping": [],
       "masked": "Atticus Finch is the kind of father who does the right thing even when it costs him everything.",
+      "placeholders": []
+    },
+    "figure-of-myth-called-a-god": {
+      "aligns": true,
+      "mapping": [],
+      "masked": "The god Thor carried a hammer that nobody else could lift.",
+      "placeholders": []
+    },
+    "figure-of-myth-with-a-genre-cue": {
+      "aligns": true,
+      "mapping": [],
+      "masked": "In the myth, Zeus punishes Prometheus for stealing fire.",
       "placeholders": []
     },
     "full-name-midsentence": {
@@ -887,6 +1086,19 @@
       "masked": "\n\nMy {NAME_1}\n\nHe taught me how to ride a bike without training wheels.",
       "placeholders": [
         "{NAME_1}"
+      ]
+    },
+    "hometown-after-a-stray-capital": {
+      "aligns": true,
+      "mapping": [
+        [
+          "{LOCATION_1}",
+          "Akron"
+        ]
+      ],
+      "masked": "In The United States people drive a lot. We drove from {LOCATION_1} to my school last week.",
+      "placeholders": [
+        "{LOCATION_1}"
       ]
     },
     "honorific-surname": {
@@ -1061,6 +1273,12 @@
       "placeholders": [
         "{NAME_1}"
       ]
+    },
+    "literary-owner-of-a-work": {
+      "aligns": true,
+      "mapping": [],
+      "masked": "Homer's Odyssey took our class three weeks to finish.",
+      "placeholders": []
     },
     "lowercase-writing": {
       "aligns": true,

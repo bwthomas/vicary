@@ -83,6 +83,7 @@ from vicary import config
 from vicary.adlib import invent
 from vicary.local_classifier import LocalNameClassifier, StudentIdentity
 from vicary.name_candidates import (
+    DEFAULT_LITERARY_CUE_WINDOW,
     GivenNameOracle,
     NotabilityOracle,
     NotabilityTierOracle,
@@ -729,6 +730,7 @@ class Redactor:
         headings_are_orthographic: bool = True,
         relation_refusal: bool = True,
         title_relation_refusal: bool = True,
+        literary_cue_window: int | None = DEFAULT_LITERARY_CUE_WINDOW,
         outbound_oracles: dict | None = None,
         carry_notable_keeps: bool = True,
         render: str = RENDER_PLACEHOLDER,
@@ -778,6 +780,7 @@ class Redactor:
                 headings_are_orthographic=headings_are_orthographic,
                 relation_refusal=relation_refusal,
                 title_relation_refusal=title_relation_refusal,
+                literary_cue_window=literary_cue_window,
             )
             if local
             else None
@@ -802,6 +805,7 @@ class Redactor:
                 headings_are_orthographic=headings_are_orthographic,
                 relation_refusal=relation_refusal,
                 title_relation_refusal=title_relation_refusal,
+                literary_cue_window=literary_cue_window,
                 **{k: v for k, v in outbound_oracles.items()
                    if k != "local_candidates"},
             )
@@ -1276,6 +1280,7 @@ def build_redactor_if_enabled(
     names_outbound: str | None = None,
     render: str | None = None,
     adlib_seed: int | str | None = None,
+    literary_cue_window: int | None = DEFAULT_LITERARY_CUE_WINDOW,
 ) -> Redactor | None:
     """Return a :class:`Redactor` for the resolved mode, or ``None`` (off).
 
@@ -1289,6 +1294,9 @@ def build_redactor_if_enabled(
     * ``stub`` — the older offline masker, kept for the dev seam.
     * ``guard-bedrock`` — the real billed Bedrock pass. Raises when enabled without
       a configured Guardrail ID: fail closed rather than ship PII.
+
+    ``literary_cue_window`` is how many words may separate a bare literary name
+    ("Thor") from the genre word that keeps it; ``None`` accepts one anywhere.
 
     ``names`` selects how hard ``guard-native`` mode looks for names it was not handed
     — see :func:`name_detection`. It is a second dial rather than a fourth mode
@@ -1323,6 +1331,7 @@ def build_redactor_if_enabled(
             outbound_oracles=(_gazetteer_oracles(outbound)
                               if outbound != level else None),
             render=rendering, adlib_seed=seed,
+            literary_cue_window=literary_cue_window,
         )
     if mode == MODE_STUB:
         return Redactor(client=client, simulate=True)
