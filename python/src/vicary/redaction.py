@@ -942,6 +942,13 @@ class Redactor:
                 # `spans()` correctly reports that it cannot place anything.
                 restore_map=result.restore_map,
             )
+        if source != "OUTPUT":
+            # ApplyGuardrail skips ANONYMIZE on INPUT: NONE, 0 units, raw text back.
+            raise ValueError(
+                f"guard-bedrock masks only with source='OUTPUT'; source={source!r} would return "
+                "the text unmasked and report it clean. Pass source='OUTPUT' (the pipeline "
+                "leg goes in `outbound`)."
+            )
         client = self._ensure_client()
         response = client.apply_guardrail(
             guardrailIdentifier=self.guardrail_id,
