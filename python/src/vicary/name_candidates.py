@@ -2690,12 +2690,15 @@ def candidates_to_mask(
     sources: SourceAllowlist | None = None,
     headings_are_orthographic: bool = True,
     mid_sentence_corroboration: bool = True,
+    skip_kinds: frozenset[str] = frozenset(),
 ) -> list[Candidate]:
     """The candidates :func:`mask_candidates` would mask, right to left.
 
     Reads ``text`` and never rewrites it, so a caller can resolve these spans
     against other detectors' before rendering once. Arguments are as for
-    :func:`mask_candidates`.
+    :func:`mask_candidates`, plus ``skip_kinds``: kinds whose detector is
+    switched off, dropped before overlaps resolve so a name inside a skipped
+    organisation still masks.
     """
     check_literary_cue_window(literary_cue_window)
     lowered_keep = {k.lower() for k in keep}
@@ -2778,6 +2781,8 @@ def candidates_to_mask(
                 text, candidate.start, candidate.end
             )):
                 continue
+        if candidate.kind in skip_kinds:
+            continue
         masked.append(candidate)
     return _widest_first(masked)
 

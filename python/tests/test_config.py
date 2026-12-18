@@ -291,6 +291,8 @@ NEW_SINCE_EXTRACTION = {
     config.NAME_DETECTION_ENV_VAR,
     # Adlib rendering is new in this release; unset means placeholders, as before.
     config.RENDER_ENV_VAR,
+    # Detector categories are new in 0.4.0; unset means every type on, as before.
+    config.CATEGORIES_ENV_VAR,
     config.ADLIB_SEED_ENV_VAR,
     # Newer still, and inert unset: outbound inherits inbound, so there is no
     # prior behaviour for a legacy name to preserve.

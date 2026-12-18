@@ -64,6 +64,10 @@ RENDER_ENV_VAR: str = "VICARY_RENDER"
 #: Seed for ``adlib`` rendering. Same document and seed, same invented names.
 ADLIB_SEED_ENV_VAR: str = "VICARY_ADLIB_SEED"
 
+#: Per-category or per-entity-type detector settings, ``contact=skip,EMAIL=keep``.
+#: See :mod:`vicary.categories`.
+CATEGORIES_ENV_VAR: str = "VICARY_CATEGORIES"
+
 #: Bedrock Guardrail wiring, used only by the optional ``guardrail`` mode.
 GUARDRAIL_ID_ENV_VAR: str = "VICARY_BEDROCK_GUARDRAIL_ID"
 GUARDRAIL_VERSION_ENV_VAR: str = "VICARY_BEDROCK_GUARDRAIL_VERSION"

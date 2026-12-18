@@ -36,8 +36,10 @@ name. It is not a claim to have beaten the Guardrail on recall. Re-run
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 
+from vicary import categories
 from vicary.name_candidates import (
     DEFAULT_LITERARY_CUE_WINDOW,
     Candidate,
@@ -373,6 +375,10 @@ def identity_patterns(
 # ---------------------------------------------------------------------------
 
 
+#: The kinds the name pass emits. With all three skipped it does not run.
+_NAME_PASS_KINDS: frozenset[str] = frozenset({"NAME", "LOCATION", "ORGANIZATION"})
+
+
 @dataclass
 class LocalRedactionResult:
     text: str
@@ -431,6 +437,7 @@ class LocalNameClassifier:
         title_relation_refusal: bool = True,
         literary_cue_window: int | None = DEFAULT_LITERARY_CUE_WINDOW,
         sources: SourceAllowlist | None = None,
+        detector_modes: Mapping[str, str] | None = None,
     ) -> None:
         self.identity = identity or StudentIdentity()
         self.candidates = candidates
@@ -463,6 +470,13 @@ class LocalNameClassifier:
         #: ``None`` accepts one anywhere in the document.
         self.literary_cue_window = check_literary_cue_window(literary_cue_window)
         self.sources = sources
+        #: Entity type -> ``on``/``skip``/``keep`` (:mod:`vicary.categories`).
+        #: Absent, every type is on: the classifier never reads the environment;
+        #: :class:`~vicary.redaction.Redactor` resolves it.
+        self.detector_modes: dict[str, str] = (
+            dict(detector_modes) if detector_modes is not None
+            else categories.resolve({})
+        )
         #: Turns on the lowercase route through candidate generation, which is
         #: the only one that reaches a student who writes without capitals.
         self.given_name = given_name
@@ -519,7 +533,13 @@ class LocalNameClassifier:
         # precedence, not sequencing: no pattern reads another's placeholder.
         spans: list[tuple[int, int, str]] = []
 
+        modes = self.detector_modes
+
         def _claim(start: int, end: int, kind: str) -> None:
+            # A skipped type never ran, so it claims nothing and a later pass may
+            # mask the same text. A kept type claims its span like any other.
+            if modes.get(kind, categories.ON) == categories.SKIP:
+                return
             if not any(start < e and s < end for s, e, _ in spans):
                 spans.append((start, end, kind))
 
@@ -550,23 +570,51 @@ class LocalNameClassifier:
         # {NAME_1} never means two people. Minting in claim order (pass by pass,
         # left to right within a pass) keeps every index where it was.
         minter = PlaceholderMinter(number=self.number_placeholders)
-        rendered = {s: minter.mint(kind, text[s:e]) for s, e, kind in spans}
+        masked_spans = [(s, e, kind) for s, e, kind in spans
+                        if modes.get(kind, categories.ON) != categories.KEEP]
+        rendered = {s: minter.mint(kind, text[s:e]) for s, e, kind in masked_spans}
+        # Two texts out of one splice. `masked` is the output, a kept span left as
+        # written. `reading` is what the name pass reads: a kept span stands there
+        # as its bare ``{KIND}``, unminted, so a kept URL or email is no more prose
+        # to the name pass than a masked one. With nothing kept they are one text.
         pieces: list[str] = []
+        reading_pieces: list[str] = []
+        #: (start, end) of each kept span in `reading`, and the output's offset
+        #: minus the reading's just past it.
+        kept_tokens: list[tuple[int, int, int]] = []
+        reading_at = 0
+        shift = 0
         cursor = 0
-        for s, e, _ in sorted(spans):
-            pieces += [text[cursor:s], rendered[s]]
+        for s, e, kind in sorted(spans):
+            gap = text[cursor:s]
+            reading_at += len(gap)
+            if s in rendered:
+                pieces += [gap, rendered[s]]
+                reading_pieces += [gap, rendered[s]]
+                reading_at += len(rendered[s])
+            else:
+                token = "{" + kind + "}"
+                pieces += [gap, text[s:e]]
+                reading_pieces += [gap, token]
+                shift += (e - s) - len(token)
+                kept_tokens.append((reading_at, reading_at + len(token), shift))
+                reading_at += len(token)
             cursor = e
         pieces.append(text[cursor:])
+        reading_pieces.append(text[cursor:])
         masked = "".join(pieces)
+        reading = "".join(reading_pieces) if kept_tokens else masked
 
         # Names read the text with structured spans already replaced: a URL or
         # email is not prose, and "www.Google.com" must not corroborate
         # "Google" as a name. Running last also means a broad capitalised-word
         # match can never claim part of an address or an email's local part.
         names: list[Candidate] = []
-        if self.candidates:
+        skipped = frozenset(kind for kind in _NAME_PASS_KINDS
+                            if modes.get(kind, categories.ON) == categories.SKIP)
+        if self.candidates and skipped != _NAME_PASS_KINDS:
             names = candidates_to_mask(
-                masked,
+                reading,
                 notable=self.notable,
                 keep=self.topical | extra_keep,
                 given_name=self.given_name,
@@ -581,12 +629,24 @@ class LocalNameClassifier:
                 title_relation_refusal=self.title_relation_refusal,
                 literary_cue_window=self.literary_cue_window,
                 sources=self.sources,
+                skip_kinds=skipped,
             )
+            # A kept kind won its overlaps and stays as written; a candidate
+            # inside a kept structured span is part of text already exempted.
+            names = [
+                c for c in names
+                if modes.get(c.kind, categories.ON) != categories.KEEP
+                and not any(c.start < te and ts < c.end for ts, te, _ in kept_tokens)
+            ]
             # Right to left, non-overlapping: the order names are numbered in,
             # and earlier offsets stay valid as the text changes length.
             for c in names:
-                masked = (masked[: c.start] + minter.mint(c.kind, c.text)
-                          + masked[c.end:])
+                offset = next((sh for _, te, sh in reversed(kept_tokens)
+                               if te <= c.start), 0)
+                start, end = c.start + offset, c.end + offset
+                masked = (masked[:start] + minter.mint(c.kind, c.text)
+                          + masked[end:])
 
-        return LocalRedactionResult(text=masked, n_masked=len(spans) + len(names),
+        return LocalRedactionResult(text=masked,
+                                    n_masked=len(masked_spans) + len(names),
                                     restore_map=minter.assigned)

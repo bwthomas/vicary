@@ -214,7 +214,10 @@ class ConfigTest < Minitest::Test
     # one port and not the others shows up here as a failing name rather than as
     # a deployment that configured two of three front doors.
     assert_equal ["VICARY_ASSET_PATH", "VICARY_EVAL_CENSUS_CSV", "VICARY_EVAL_CORPUS_DIR",
-                  "VICARY_EVAL_CORPUS_TSV", "VICARY_NAME_DETECTION"],
-                 [ASSET_VAR, ARM_VAR, TSV_VAR, DIR_VAR, CENSUS_VAR].sort
+                  "VICARY_EVAL_CORPUS_TSV", "VICARY_NAME_DETECTION"].push(
+                   # Detector categories are new in 0.4.0; unset means every type on.
+                   "VICARY_CATEGORIES",
+                 ).sort,
+                 [ASSET_VAR, ARM_VAR, TSV_VAR, DIR_VAR, CENSUS_VAR, Vicary::CATEGORIES_ENV_VAR].sort
   end
 end

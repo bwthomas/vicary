@@ -79,6 +79,17 @@ export {
 export type { PlaceholderMatch, ScrubResult } from "./placeholders.js";
 
 export {
+  ALL_ON,
+  CATEGORIES,
+  CATEGORIES_ENV_VAR,
+  CATEGORY_OF,
+  DEFAULT_CATEGORY_MODES,
+  MODES as CATEGORY_MODES,
+  allOn,
+  parse as parseCategories,
+  resolve as resolveCategories,
+} from "./categories.js";
+export {
   BATCH_SEPARATOR,
   DEFAULT_NAME_DETECTION,
   DETECTS_NAMES,

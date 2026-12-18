@@ -37,6 +37,7 @@
  *   source produces and buys nothing on a pattern that is ASCII by construction.
  */
 
+import { ALL_ON, KEEP, ON, SKIP } from "./categories.js";
 import { global, PlaceholderMinter } from "./minter.js";
 
 // ---------------------------------------------------------------------------
@@ -436,8 +437,15 @@ export function resetIdentityCache(): void {
 // ---------------------------------------------------------------------------
 
 export interface StructuredResult {
+  /** The output: a kept span left as written. */
   text: string;
   nMasked: number;
+  /** What the name pass reads: each kept span stands as its bare, unminted
+   * `{KIND}`. With nothing kept it is `text`. */
+  reading: string;
+  /** `[start, end, shift]` of each kept span in `reading`: the output's offset
+   * minus the reading's just past it. */
+  keptTokens: ReadonlyArray<readonly [number, number, number]>;
 }
 
 /**
@@ -451,14 +459,19 @@ export function maskStructured(
   text: string,
   identity: StudentIdentity,
   minter: PlaceholderMinter,
+  detectorModes: Readonly<Record<string, string>> = ALL_ON,
 ): StructuredResult {
-  if (!text) return { text, nMasked: 0 };
+  if (!text) return { text, nMasked: 0, reading: text, keptTokens: [] };
+  const modeOf = (kind: string): string => detectorModes[kind] ?? ON;
 
   // The detectors read the writer's text and report spans; an overlap goes to
   // whichever pass is listed first. Pass order is precedence, not sequencing: no
   // pattern reads another's placeholder.
   const spans: Array<[number, number, string]> = [];
   const claim = (start: number, end: number, kind: string): void => {
+    // A skipped type never ran, so it claims nothing and a later pass may mask the
+    // same text. A kept type claims its span like any other.
+    if (modeOf(kind) === SKIP) return;
     if (!spans.some(([s, e]) => start < e && s < end)) spans.push([start, end, kind]);
   };
 
@@ -496,15 +509,42 @@ export function maskStructured(
 
   // Minting in claim order (pass by pass, left to right within a pass) keeps
   // every index where it was; the text is then spliced once, in position order.
+  // A kept span is not minted: the output leaves it as written, and `reading`
+  // shows it to the name pass as its bare `{KIND}`.
+  const maskedSpans = spans.filter(([, , kind]) => modeOf(kind) !== KEEP);
   const rendered = new Map<number, string>();
-  for (const [s, e, kind] of spans) rendered.set(s, minter.mint(kind, text.slice(s, e)));
+  for (const [s, e, kind] of maskedSpans) rendered.set(s, minter.mint(kind, text.slice(s, e)));
   let masked = "";
+  let reading = "";
+  const keptTokens: Array<readonly [number, number, number]> = [];
+  let readingAt = 0;
+  let shift = 0;
   let cursor = 0;
-  for (const [s, e] of [...spans].sort((x, y) => x[0] - y[0] || x[1] - y[1])) {
-    masked += text.slice(cursor, s) + rendered.get(s)!;
+  for (const [s, e, kind] of [...spans].sort((x, y) => x[0] - y[0] || x[1] - y[1])) {
+    const gap = text.slice(cursor, s);
+    readingAt += gap.length;
+    const mint = rendered.get(s);
+    if (mint !== undefined) {
+      masked += gap + mint;
+      reading += gap + mint;
+      readingAt += mint.length;
+    } else {
+      const token = `{${kind}}`;
+      masked += gap + text.slice(s, e);
+      reading += gap + token;
+      shift += e - s - token.length;
+      keptTokens.push([readingAt, readingAt + token.length, shift]);
+      readingAt += token.length;
+    }
     cursor = e;
   }
   masked += text.slice(cursor);
+  reading += text.slice(cursor);
 
-  return { text: masked, nMasked: spans.length };
+  return {
+    text: masked,
+    nMasked: maskedSpans.length,
+    reading: keptTokens.length > 0 ? reading : masked,
+    keptTokens,
+  };
 }

@@ -2786,6 +2786,13 @@ export interface MaskOptions extends CandidateOptions {
   readonly literaryCueWindow?: number | null;
   /** Names the assignment's sources supply. See `sources.ts`. */
   readonly sources?: SourceAllowlist;
+  /** Kinds whose detector is switched off, dropped before overlaps resolve so a
+   * name inside a skipped organisation still masks. */
+  readonly skipKinds?: ReadonlySet<string>;
+  /** Stands in for {@link findCandidates}. A seam for tests: an ES module cannot be
+   * monkeypatched the way the reference's is, and no natural text yet makes
+   * generation emit one span inside another of a different kind. */
+  readonly generate?: (text: string, options: CandidateOptions) => Candidate[];
 }
 
 /**
@@ -2809,6 +2816,8 @@ export function candidatesToMask(
     titleRelationRefusal = true,
     literaryCueWindow = DEFAULT_LITERARY_CUE_WINDOW,
     sources,
+    skipKinds = new Set<string>(),
+    generate = findCandidates,
   } = options;
 
   checkLiteraryCueWindow(literaryCueWindow);
@@ -2818,7 +2827,7 @@ export function candidatesToMask(
       ? undefined
       : new LiteraryEvidence(text, notabilityTier, literaryCueWindow);
   const loweredKeep = new Set([...keep].map((k) => k.toLowerCase()));
-  const candidates = findCandidates(text, options);
+  const candidates = generate(text, options);
   const established =
     corroborate && notable !== undefined
       ? corroboratedSurnames(candidates, notable, keep, notabilityTier)
@@ -2890,6 +2899,7 @@ export function candidatesToMask(
         continue;
       }
     }
+    if (skipKinds.has(candidate.kind)) continue;
     masked.push(candidate);
   }
   // Generation can emit a span twice, or one inside another ("TEENAGE GIRL" and

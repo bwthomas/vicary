@@ -52,6 +52,7 @@ from dataclasses import fields
 from pathlib import Path
 from typing import Any
 
+from vicary import config
 from vicary.eval import fixture as fx
 from vicary.sources import (
     ASSOCIATION_CUES,
@@ -940,6 +941,65 @@ def _finds(pattern: Any, text: str) -> list[list[Any]]:
     return [[m.start(), m.end(), m.group(0)] for m in pattern.finditer(text)]
 
 
+#: Detector-category questions (D2): (text, settings, name pass on). Each runs the
+#: guard-native classifier with :data:`PRIMITIVE_CATEGORY_IDENTITY` and no
+#: oracles, so the name pass is the recall-maximal arm every port builds alike.
+PRIMITIVE_CATEGORY_IDENTITY: dict[str, str] = {
+    "first_name": "Jane", "last_name": "Smith", "school_name": "Lincoln High",
+}
+_STRUCTURED_KINDS_TEXT = (
+    "Card 4111 1111 1111 1111 and SSN 123-45-6789; call 555-123-4567 at "
+    "42 Maple Street, zip 62704, ok."
+)
+PRIMITIVE_CATEGORY_QUESTIONS: tuple[tuple[str, str, bool], ...] = (
+    # Today's behaviour, spelled out and left empty: the two must agree.
+    ("Write to jane.smith@example.com, Jane.", "", False),
+    ("Write to jane.smith@example.com, Jane.", "contact=on,people=on", False),
+    # Skip: the detector never ran, so identity reaches the email's local part.
+    ("Write to jane.smith@example.com today.", "contact=skip", False),
+    # Keep: whole, unminted, and nothing after it renumbers.
+    ("Write to jane.smith@example.com, Jane.", "contact=keep", False),
+    # A type beats its category, in both directions.
+    ("Mail jane@example.com or call 555-123-4567.", "contact=skip,EMAIL=keep", False),
+    ("Mail jane@example.com or call 555-123-4567.", "contact=keep,PHONE=on", False),
+    # A kept span is not prose to the name pass, and names after it land at
+    # their own offsets once the kept text is longer than its token.
+    ("See www.Google.com for it. Maria Lopez helped.", "online=keep", True),
+    ("Mail jane.smith@example.com now; Maria Lopez and Carlos Ruiz came.",
+     "contact=keep", True),
+    # Skipped SCHOOL leaves its words to the name pass; kept AGE is the digits only.
+    ("I am 14 years old and go to Lincoln High.", "identity=keep,affiliation=skip", True),
+    # The one text where all three modes differ: on masks the name, skip lets the
+    # address pattern take the whole line, keep shields it from that pattern.
+    ("Visit 12 Jane Smith Road today.", "", False),
+    ("Visit 12 Jane Smith Road today.", "people=skip", False),
+    ("Visit 12 Jane Smith Road today.", "people=keep", False),
+    # Every name-pass kind skipped: the pass does not run; identity names keep.
+    ("Maria Lopez and Jane met in Springfield.",
+     "people=skip,location=skip,affiliation=skip", True),
+    ("Maria Lopez and Jane met in Springfield.", "people=keep", True),
+    # One skip per hard-wired structured kind, set on the TYPE so a claim filed
+    # under a sibling type in the same category (card as PIN, ZIP as ADDRESS)
+    # would still mask and fail the case.
+    (_STRUCTURED_KINDS_TEXT, "", False),
+    (_STRUCTURED_KINDS_TEXT, "CREDIT_DEBIT_CARD_NUMBER=skip", False),
+    (_STRUCTURED_KINDS_TEXT, "CREDIT_DEBIT_CARD_NUMBER=keep", False),
+    (_STRUCTURED_KINDS_TEXT, "US_SOCIAL_SECURITY_NUMBER=skip", False),
+    (_STRUCTURED_KINDS_TEXT, "PHONE=skip", False),
+    (_STRUCTURED_KINDS_TEXT, "ADDRESS=skip", False),
+    (_STRUCTURED_KINDS_TEXT, "ZIP_CODE=skip", False),
+    (_STRUCTURED_KINDS_TEXT, "ZIP_CODE=keep", False),
+    # A trailing no-break space is whitespace in every port's parse.
+    ("Write to jane.smith@example.com today.", "contact=skip\u00a0", False),
+)
+#: Settings a port must refuse, as a string (``VICARY_CATEGORIES``'s form).
+PRIMITIVE_CATEGORY_REFUSALS: tuple[str, ...] = (
+    "contct=skip", "contact=off", "email=keep", "Contact=skip", "contact",
+    # A key no plain-object lookup may swallow.
+    "__proto__=keep",
+)
+
+
 def build_primitives_document() -> dict[str, Any]:
     """Every tokenisation and capitalisation primitive, over the shared corpus.
 
@@ -1358,6 +1418,40 @@ def build_primitives_document() -> dict[str, Any]:
                 )
             ),
         },
+        # Detector categories (D2): the table, the modes, and the classifier's
+        # output under each setting. `modes` is the resolved per-type map, so a
+        # port that resolves an override wrongly is told which type, not just
+        # that some text came out different.
+        "detector_categories": _category_section(),
+    }
+
+
+def _category_section() -> dict[str, Any]:
+    from vicary import categories
+    from vicary.local_classifier import LocalNameClassifier, StudentIdentity
+
+    who = PRIMITIVE_CATEGORY_IDENTITY
+    identity = StudentIdentity(first_name=who["first_name"], last_name=who["last_name"],
+                               school_name=who["school_name"])
+
+    def case(text: str, settings: str, names: bool) -> dict[str, Any]:
+        modes = categories.resolve(settings)
+        result = LocalNameClassifier(
+            identity, candidates=names, detector_modes=modes
+        ).mask(text)
+        return {"text": text, "settings": settings, "candidates": names,
+                "modes": modes, "masked": result.text,
+                "n_masked": result.n_masked,
+                "restore_map": dict(result.restore_map)}
+
+    return {
+        "categories": {k: list(v) for k, v in categories.CATEGORIES.items()},
+        "modes": list(categories.MODES),
+        "default_category_modes": categories.DEFAULT_CATEGORY_MODES,
+        "env_var": config.CATEGORIES_ENV_VAR,
+        "identity": PRIMITIVE_CATEGORY_IDENTITY,
+        "cases": [case(*q) for q in PRIMITIVE_CATEGORY_QUESTIONS],
+        "refusals": list(PRIMITIVE_CATEGORY_REFUSALS),
     }
 
 

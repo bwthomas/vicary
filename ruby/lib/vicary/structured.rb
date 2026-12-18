@@ -352,14 +352,35 @@ module Vicary
       # and a second minter would emit `{NAME_1}` for two different people.
       #
       # Returns `[masked_text, n_masked]`.
-      def mask(text, identity, minter)
-        return [text, 0] if text.nil? || text.empty?
+      def mask(text, identity, minter, modes = nil)
+        masked, n, = mask_with_reading(text, identity, minter, modes)
+        [masked, n]
+      end
+
+      # {.mask}, plus what the name pass reads. `modes` is entity type -> on/skip/keep
+      # (Vicary::Categories; absent, every type is on). A skipped type claims nothing, so a
+      # later pass may mask the same text; a kept type claims its span like any other but is
+      # rendered as written and not minted. `reading` is the text the name pass reads: each
+      # kept span stands there as its bare `{KIND}`, so a kept URL or email is no more prose
+      # to the name pass than a masked one. `kept_tokens` is `[[start, end, shift], ...]`,
+      # each kept span's token offsets in `reading` and the output's offset minus the
+      # reading's just past it. With nothing kept, `reading` is `masked` itself.
+      #
+      # Returns `[masked_text, n_masked, reading, kept_tokens]`.
+      def mask_with_reading(text, identity, minter, modes = nil)
+        return [text, 0, text, []] if text.nil? || text.empty?
+
+        modes ||= {}
 
         # The structured detectors read the writer's text and report spans; an
         # overlap goes to whichever pass is listed first. Pass order is
         # precedence, not sequencing: no pattern reads another's placeholder.
         spans = []
         claim = lambda do |start, finish, kind|
+          # A skipped type never ran, so it claims nothing and a later pass may mask
+          # the same text. A kept type claims its span like any other.
+          next if modes.fetch(kind, Categories::ON) == Categories::SKIP
+
           spans << [start, finish, kind] unless spans.any? { |s, e, _| start < e && s < finish }
         end
 
@@ -388,18 +409,37 @@ module Vicary
 
         # Minting in claim order (pass by pass, left to right within a pass)
         # keeps every index where it was.
-        rendered = spans.to_h { |s, e, kind| [s, minter.mint(kind, text[s...e])] }
+        masked_spans = spans.reject { |_, _, kind| modes.fetch(kind, Categories::ON) == Categories::KEEP }
+        rendered = masked_spans.to_h { |s, e, kind| [s, minter.mint(kind, text[s...e])] }
         pieces = []
+        reading_pieces = []
+        kept_tokens = []
+        reading_at = 0
+        shift = 0
         cursor = 0
-        spans.sort.each do |s, e, _|
-          pieces << text[cursor...s] << rendered[s]
+        spans.sort.each do |s, e, kind|
+          gap = text[cursor...s]
+          reading_at += gap.length
+          if rendered.key?(s)
+            pieces << gap << rendered[s]
+            reading_pieces << gap << rendered[s]
+            reading_at += rendered[s].length
+          else
+            token = "{#{kind}}"
+            pieces << gap << text[s...e]
+            reading_pieces << gap << token
+            shift += (e - s) - token.length
+            kept_tokens << [reading_at, reading_at + token.length, shift]
+            reading_at += token.length
+          end
           cursor = e
         end
         pieces << text[cursor..].to_s
+        reading_pieces << text[cursor..].to_s
         masked = pieces.join
-        n = spans.length
+        reading = kept_tokens.empty? ? masked : reading_pieces.join
 
-        [masked, n]
+        [masked, masked_spans.length, reading, kept_tokens]
       end
 
       private

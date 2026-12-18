@@ -79,6 +79,7 @@ from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
+from vicary import categories as detector_categories
 from vicary import config
 from vicary.adlib import invent
 from vicary.local_classifier import LocalNameClassifier, StudentIdentity
@@ -738,6 +739,7 @@ class Redactor:
         source_association_settings: Mapping[str, Mapping[str, object]] | None = None,
         outbound_oracles: dict | None = None,
         carry_notable_keeps: bool = True,
+        categories: Mapping[str, str] | str | None = None,
         render: str = RENDER_PLACEHOLDER,
         adlib_seed: int | str = 0,
     ) -> None:
@@ -756,6 +758,18 @@ class Redactor:
         #: Inbound only. Outbound text is a model's reply, already written over
         #: whatever stood in the inbound text; inventing a second set of names
         #: for it would give one person two aliases.
+        #: Entity type -> on/skip/keep, from the call site, VICARY_CATEGORIES or
+        #: the defaults (every type on).
+        self.detector_modes = detector_categories.resolve(categories)
+        if not local and not detector_categories.all_on(self.detector_modes):
+            # The Guardrail anonymises every entity it is configured for on AWS's
+            # side and returns only the masked text, so there is nothing to put a
+            # switched-off category back from. It is a benchmark arm; refuse
+            # rather than mask what the host asked to keep.
+            raise ValueError(
+                "detector categories apply to guard-native redaction only; "
+                "guard-bedrock masks every entity"
+            )
         self.render = render
         self.adlib_seed = adlib_seed
         self.simulate = simulate
@@ -793,6 +807,7 @@ class Redactor:
                 title_relation_refusal=title_relation_refusal,
                 literary_cue_window=literary_cue_window,
                 sources=self.source_allowlist,
+                detector_modes=self.detector_modes,
             )
             if local
             else None
@@ -819,6 +834,7 @@ class Redactor:
                 title_relation_refusal=title_relation_refusal,
                 literary_cue_window=literary_cue_window,
                 sources=self.source_allowlist,
+                detector_modes=self.detector_modes,
                 **{k: v for k, v in outbound_oracles.items()
                    if k != "local_candidates"},
             )
@@ -1307,6 +1323,7 @@ def build_redactor_if_enabled(
     source_rule: str = DEFAULT_SOURCE_RULE,
     source_associations: Iterable[str] = DEFAULT_SOURCE_ASSOCIATIONS,
     source_association_settings: Mapping[str, Mapping[str, object]] | None = None,
+    categories: Mapping[str, str] | str | None = None,
 ) -> Redactor | None:
     """Return a :class:`Redactor` for the resolved mode, or ``None`` (off).
 
@@ -1345,6 +1362,11 @@ def build_redactor_if_enabled(
     name — ``placeholder`` (default) or ``adlib`` — and ``adlib_seed``
     (``VICARY_ADLIB_SEED``) seeds the invented names. See :func:`render_mode`.
     Adlib applies to ``guard-native`` mode only; any other mode raises when asked for it.
+
+    ``categories`` (``VICARY_CATEGORIES``) sets each detector category or entity
+    type ``on``, ``skip`` or ``keep`` — see :mod:`vicary.categories`. Every type is
+    on by default; any other setting needs ``guard-native`` mode and raises
+    elsewhere.
     """
     mode = redaction_mode(kwarg_value)
     rendering = render_mode(render)
@@ -1369,7 +1391,8 @@ def build_redactor_if_enabled(
             literary_cue_window=literary_cue_window,
             sources=sources, source_rule=source_rule, source_associations=source_associations,
             source_association_settings=source_association_settings,
+            categories=categories,
         )
     if mode == MODE_STUB:
-        return Redactor(client=client, simulate=True)
-    return Redactor(client=client)
+        return Redactor(client=client, simulate=True, categories=categories)
+    return Redactor(client=client, categories=categories)

@@ -2389,6 +2389,9 @@ module Vicary
         literary_cue_window = check_literary_cue_window(
           options.fetch(:literary_cue_window, DEFAULT_LITERARY_CUE_WINDOW),
         )
+        # Kinds whose detector is switched off, dropped before overlaps resolve so a
+        # name inside a skipped organisation still masks.
+        skip_kinds = options[:skip_kinds] || Set.new
 
         # Built on the writer's text, before any of it is masked.
         literary = notability_tier && LiteraryEvidence.new(text, notability_tier, literary_cue_window)
@@ -2452,6 +2455,8 @@ module Vicary
                       names_someone_in_the_writers_life?(text, candidate.start, candidate.end)
             next unless refused
           end
+
+          next if skip_kinds.include?(candidate.kind)
 
           masked << candidate
         end

@@ -496,6 +496,41 @@ CAPS if the match's letters are (more than one), lower case if they are lower,
 else as written. `adlib_tokens` holds each name token and each school, org, place
 and street stem.
 
+### Detector categories
+
+Every entity type belongs to one category, and a host can set each category, or
+any type inside it, to one of three modes (`categories=` in every port, or
+`VICARY_CATEGORIES`):
+
+| mode | what happens |
+|---|---|
+| `on` | detect and mask. Every category's default, which is today's behaviour |
+| `skip` | the detector does not run, as if absent, so another pass may still mask that text: with `contact=skip`, the student's name inside their email is masked as a name |
+| `keep` | detect, leave the text as written, and exempt it from every later pass: with `contact=keep`, the email comes through whole |
+
+| category | entity types |
+|---|---|
+| `people` | NAME, PERSON |
+| `contact` | EMAIL, PHONE |
+| `online` | URL, USERNAME, IP_ADDRESS, MAC_ADDRESS |
+| `location` | ADDRESS, ZIP_CODE, LOCATION |
+| `identity` | AGE, DATE_OF_BIRTH, US_SOCIAL_SECURITY_NUMBER, US_PASSPORT_NUMBER, DRIVER_ID, LICENSE_PLATE |
+| `finance` | CREDIT_DEBIT_CARD_NUMBER, CREDIT_DEBIT_CARD_CVV, CREDIT_DEBIT_CARD_EXPIRY, US_BANK_ACCOUNT_NUMBER, US_BANK_ROUTING_NUMBER, PIN |
+| `credentials` | PASSWORD, AWS_ACCESS_KEY, AWS_SECRET_KEY |
+| `affiliation` | ORGANIZATION, SCHOOL |
+
+A type's mode beats its category's, so `contact=skip,EMAIL=keep` keeps emails
+whole and lets phone numbers through to the other passes. Categories are
+lower case and types upper case; a name that is neither, or a mode that is not
+one of the three, is refused at construction rather than ignored. Some types
+are only ever minted by the Guardrail arm; setting them is accepted and changes
+nothing locally.
+
+Categories apply to `guard-native` only. The Guardrail anonymises every entity
+it is configured for on AWS's side and returns only the masked text, so a
+`stub` or `guard-bedrock` redactor with any mode other than `on` refuses at
+construction.
+
 ## Configuration
 
 Every variable vicary reads, resolved in `vicary/config.py` and by each port's
@@ -508,6 +543,7 @@ equivalent:
 | `VICARY_NAME_DETECTION_OUTBOUND` | the same dial for the outbound pass. Unset, it inherits the inbound one |
 | `VICARY_RENDER` | how the inbound pass writes a redacted span: `placeholder` (default) / `adlib` |
 | `VICARY_ADLIB_SEED` | seed for `adlib` stand-ins; default `0` |
+| `VICARY_CATEGORIES` | per-category or per-type detector modes, `contact=skip,EMAIL=keep`; unset, every type is `on` |
 | `VICARY_DEPLOY_ENV` | environment name; a production one defaults the mode to `guard-native` |
 | `VICARY_ASSET_PATH` | load a different gazetteer asset (file or directory) |
 | `VICARY_BEDROCK_GUARDRAIL_ID` | Guardrail identifier, `guard-bedrock` mode only |

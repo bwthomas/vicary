@@ -32,6 +32,9 @@ module Vicary
 
   NAME_DETECTION_ENV_VAR = "VICARY_NAME_DETECTION"
 
+  # The kinds the name pass emits. With all three skipped it does not run.
+  NAME_PASS_KINDS = Set.new(%w[NAME LOCATION ORGANIZATION]).freeze
+
   # Separator for a batched pass, byte-identical to the Python reference's
   # `BATCH_SEPARATOR`. Chosen to be something a writing-coach model will not
   # emit and a PII policy will not touch: no words, no digits, no name-shaped or
@@ -172,19 +175,27 @@ module Vicary
         raise ArgumentError, "adlib rendering needs local mode with numbered placeholders"
       end
 
+      # Entity type -> on/skip/keep, from `:categories` (a Hash or a VICARY_CATEGORIES string),
+      # then `VICARY_CATEGORIES`, then every type on. Resolved before the empty-text return, so
+      # a bad setting refuses on any input. This port has no guard-bedrock mode, so every
+      # setting applies.
+      modes = Categories.resolve(options[:categories])
+
       minter = PlaceholderMinter.new(number: number_placeholders)
       return [text, 0, minter.assigned] if text.nil? || text.empty?
 
-      masked, n = Structured.mask(text, identity, minter)
+      masked, n, reading, kept_tokens = Structured.mask_with_reading(text, identity, minter, modes)
 
       # Names read the text with structured spans already replaced: a URL or
       # email is not prose, and "www.Google.com" must not corroborate "Google"
       # as a name. Running last also means a broad capitalised-word match can
       # never claim part of an address or an email's local part.
       oracles = gazetteer_oracles(name_detection(names))
-      if oracles.delete(:candidates)
+      # With every kind the name pass emits skipped, it does not run.
+      skipped = NAME_PASS_KINDS.select { |kind| modes.fetch(kind, Categories::ON) == Categories::SKIP }.to_set
+      if oracles.delete(:candidates) && skipped != NAME_PASS_KINDS
         names_to_mask = Candidates.candidates_to_mask(
-          masked,
+          reading,
           oracles.merge(
             keep: keep,
             corroborate: corroborate,
@@ -193,12 +204,22 @@ module Vicary
             title_relation_refusal: title_relation_refusal,
             literary_cue_window: literary_cue_window,
             sources: sources,
+            skip_kinds: skipped,
           ),
         )
+        # A kept kind won its overlaps and stays as written; a candidate inside a kept
+        # structured span is part of text already exempted.
+        names_to_mask = names_to_mask.reject do |c|
+          modes.fetch(c.kind, Categories::ON) == Categories::KEEP ||
+            kept_tokens.any? { |ts, te, _| c.start < te && ts < c.end }
+        end
         # Right to left, non-overlapping: the order names are numbered in, and
-        # earlier offsets stay valid as the text changes length.
+        # earlier offsets stay valid as the text changes length. A candidate sits at
+        # its offset in the reading text; the output is longer by each kept span's
+        # length over its token's, for those ending at or before the candidate.
         names_to_mask.each do |c|
-          masked = masked[0, c.start] + minter.mint(c.kind, c.text) + masked[c.end..].to_s
+          offset = kept_tokens.reverse_each.find { |_, te, _| te <= c.start }&.last || 0
+          masked = masked[0, c.start + offset] + minter.mint(c.kind, c.text) + masked[(c.end + offset)..].to_s
         end
         n += names_to_mask.length
       end

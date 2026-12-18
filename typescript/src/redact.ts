@@ -29,9 +29,11 @@
  * while implementing a different arm is measuring two changes at once.
  */
 
+import { KEEP, SKIP, ON, resolve as resolveCategories } from "./categories.js";
 import {
   DEFAULT_LITERARY_CUE_WINDOW,
   candidatesToMask,
+  type MaskOptions,
   type GivenNameOracle,
   type NotabilityOracle,
   type NotabilityTierOracle,
@@ -273,6 +275,11 @@ export interface RedactOptions {
   readonly render?: "placeholder" | "adlib";
   /** Varies adlib's draw. Default 0. */
   readonly adlibSeed?: Seed;
+  /** Each detector category or entity type `on`, `skip` or `keep`, as a mapping or
+   * a `VICARY_CATEGORIES` string (see `categories.ts`). Absent, the environment is
+   * read, then every type is on. The TypeScript redactor is always local, so the
+   * guard-bedrock refusal has nothing to refuse. */
+  readonly categories?: Readonly<Record<string, string>> | string;
 }
 
 function toStudentIdentity(identity: Identity): StudentIdentity {
@@ -309,6 +316,7 @@ export function redactWithReport(
     sourceAssociationSettings,
     render = "placeholder",
     adlibSeed = 0,
+    categories,
   } = options;
   if (render !== "placeholder" && render !== "adlib") {
     throw new Error(`render must be "placeholder" or "adlib", got ${JSON.stringify(render)}`);
@@ -317,8 +325,9 @@ export function redactWithReport(
   if (render === "adlib" && !numberPlaceholders) {
     throw new Error("adlib rendering needs local mode with numbered placeholders");
   }
+  const detectorModes = resolveCategories(categories);
   const placeholders = redactPlaceholders(text, identity, {
-    names, keep, numberPlaceholders, headingsAreOrthographic, corroborate,
+    detectorModes, names, keep, numberPlaceholders, headingsAreOrthographic, corroborate,
     relationRefusal, titleRelationRefusal, literaryCueWindow,
     sources: sources instanceof SourceAllowlist ? sources : new SourceAllowlist(
       sources, sourceRule, sourceAssociations, sourceAssociationSettings,
@@ -335,6 +344,7 @@ function redactPlaceholders(
   text: string,
   identity: Identity,
   resolved: {
+    detectorModes: Readonly<Record<string, string>>;
     names: string | undefined; keep: ReadonlySet<string>; numberPlaceholders: boolean;
     headingsAreOrthographic: boolean; corroborate: boolean; relationRefusal: boolean;
     titleRelationRefusal: boolean;
@@ -343,23 +353,15 @@ function redactPlaceholders(
   },
 ): RedactionResult {
   const {
-    names, keep, numberPlaceholders, headingsAreOrthographic, corroborate,
+    detectorModes, names, keep, numberPlaceholders, headingsAreOrthographic, corroborate,
     relationRefusal, titleRelationRefusal, literaryCueWindow, sources,
   } = resolved;
-  const minter = new PlaceholderMinter({ number: numberPlaceholders });
-  if (!text) return { text, nMasked: 0, restoreMap: minter.assigned };
-
-  const structured = maskStructured(text, toStudentIdentity(identity), minter);
-  let masked = structured.text;
-  let n = structured.nMasked;
-
-  // Names read the text with structured spans already replaced: a URL or email
-  // is not prose, and "www.Google.com" must not corroborate "Google" as a name.
-  // Running last also means a broad capitalised-word match can never claim part
-  // of an address or an email's local part.
   const { candidates, ...oracles } = gazetteerOracles(nameDetection(names));
-  if (candidates) {
-    const found = candidatesToMask(masked, {
+  return maskLocal(text, identity, {
+    candidates,
+    detectorModes,
+    numberPlaceholders,
+    candidateOptions: {
       ...oracles,
       keep,
       corroborate,
@@ -368,11 +370,76 @@ function redactPlaceholders(
       titleRelationRefusal,
       literaryCueWindow,
       sources,
-    });
+    },
+  });
+}
+
+/** The kinds the name pass emits. With all three skipped it does not run. */
+const NAME_PASS_KINDS: readonly string[] = ["NAME", "LOCATION", "ORGANIZATION"];
+
+export interface LocalMaskOptions {
+  /** Whether the name pass runs at all. */
+  readonly candidates: boolean;
+  /** Entity type -> `on`/`skip`/`keep`. Absent, every type is on: this never reads
+   * the environment, {@link redactWithReport} resolves it. */
+  readonly detectorModes?: Readonly<Record<string, string>>;
+  readonly numberPlaceholders?: boolean;
+  /** Oracles and arms for the name pass; `minter` and `skipKinds` are this
+   * function's to set. */
+  readonly candidateOptions?: Omit<MaskOptions, "minter" | "skipKinds">;
+}
+
+/**
+ * The local classifier: the identity and structured pass, then the name pass, one
+ * minter for both.
+ *
+ * Detector modes: `skip` claims nothing, so another pass may take the text; `keep`
+ * claims the span (it wins overlaps) but leaves it as written, unminted and
+ * uncounted. The name pass reads a text where each kept span is its bare
+ * `{KIND}`; the output keeps the original, and each name is spliced in at its
+ * reading offset plus the kept spans' length difference before it.
+ */
+export function maskLocal(
+  text: string,
+  identity: Identity,
+  options: LocalMaskOptions,
+): RedactionResult {
+  const { candidates, detectorModes, numberPlaceholders = true, candidateOptions = {} } = options;
+  const modeOf = (kind: string): string => detectorModes?.[kind] ?? ON;
+  const minter = new PlaceholderMinter({ number: numberPlaceholders });
+  if (!text) return { text, nMasked: 0, restoreMap: minter.assigned };
+
+  const structured = maskStructured(text, toStudentIdentity(identity), minter, detectorModes);
+  let masked = structured.text;
+  let n = structured.nMasked;
+  const { reading, keptTokens } = structured;
+
+  // Names read the text with structured spans already replaced: a URL or email
+  // is not prose, and "www.Google.com" must not corroborate "Google" as a name.
+  // Running last also means a broad capitalised-word match can never claim part
+  // of an address or an email's local part.
+  const skipped = new Set(NAME_PASS_KINDS.filter((kind) => modeOf(kind) === SKIP));
+  if (candidates && skipped.size !== NAME_PASS_KINDS.length) {
+    // A kept kind won its overlaps and stays as written; a candidate inside a kept
+    // structured span is part of text already exempted.
+    const found = candidatesToMask(reading, { ...candidateOptions, skipKinds: skipped }).filter(
+      (c) =>
+        modeOf(c.kind) !== KEEP &&
+        !keptTokens.some(([ts, te]) => c.start < te && ts < c.end),
+    );
     // Right to left, non-overlapping: the order names are numbered in, and
     // earlier offsets stay valid as the text changes length.
     for (const c of found) {
-      masked = masked.slice(0, c.start) + minter.mint(c.kind, c.text) + masked.slice(c.end);
+      let offset = 0;
+      for (let i = keptTokens.length - 1; i >= 0; i--) {
+        const [, te, sh] = keptTokens[i]!;
+        if (te <= c.start) {
+          offset = sh;
+          break;
+        }
+      }
+      masked =
+        masked.slice(0, c.start + offset) + minter.mint(c.kind, c.text) + masked.slice(c.end + offset);
     }
     n += found.length;
   }

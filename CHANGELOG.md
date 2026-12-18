@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Detector categories: mask, skip or keep each kind of PII
+
+Every entity type now belongs to one of eight categories (`people`, `contact`, `online`, `location`, `identity`, `finance`, `credentials`, `affiliation`), and a host sets each category, or any type in it, to `on` (mask; every default), `skip` (the detector does not run, so other passes may still mask the text) or `keep` (left as written and exempt from every later pass). A type's mode beats its category's.
+
+- **New option**, `categories` in every port, and the variable `VICARY_CATEGORIES` (`contact=skip,EMAIL=keep`). Unset, output is byte-identical to before: 12,976 ASAP essays inbound and outbound, every fixture frame and every probe.
+- An unknown category or type, or a mode other than the three, is refused at construction.
+- `guard-native` only: a `stub` or `guard-bedrock` redactor with any mode other than `on` refuses at construction, because the Guardrail masks on AWS's side and keeps nothing to put back.
+
 ### Names from the assignment's sources are kept
 
 Redaction can now read the texts the assignment gave the student and keep the names they use (option `sources`). The default rule, `strict`, still masks a listed name the essay ties to the writer ("my friend Thor", "Thor and I", "I live in Akron") or that the sources only use as the front of a longer name. `every` keeps them all. `SourceAllowlist(...).terms` is the explicit list.

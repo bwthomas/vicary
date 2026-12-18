@@ -24,6 +24,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { CATEGORIES_ENV_VAR } from "../src/categories.js";
 
 import {
   ASSET_PATH_ENV_VAR,
@@ -253,6 +254,7 @@ test("every variable this port reads is spelled the way the others spell it", ()
   assert.deepEqual(
     [
       ASSET_PATH_ENV_VAR,
+      CATEGORIES_ENV_VAR,
       NAME_DETECTION_ENV_VAR,
       EVAL_CORPUS_TSV_ENV_VAR,
       EVAL_CORPUS_DIR_ENV_VAR,
@@ -260,6 +262,7 @@ test("every variable this port reads is spelled the way the others spell it", ()
     ].sort(),
     [
       "VICARY_ASSET_PATH",
+      "VICARY_CATEGORIES",
       "VICARY_EVAL_CENSUS_CSV",
       "VICARY_EVAL_CORPUS_DIR",
       "VICARY_EVAL_CORPUS_TSV",

@@ -82,6 +82,11 @@ instead, for a verbatim quote of the writer's words.
 hard `guard-native` looks for names it was not handed. The earlier names `local` and
 `guardrail` (and `classifier`, `bedrock`, `aws`) still resolve to the same modes.
 
+`categories={"contact": "skip", "EMAIL": "keep"}` (`VICARY_CATEGORIES=contact=skip,EMAIL=keep`)
+sets each detector category, or a type inside it, to `on` (mask, the default),
+`skip` (the detector does not run) or `keep` (left as written and exempt from later
+passes). `guard-native` only; see the repository README's "Detector categories".
+
 `render="adlib"` (`VICARY_RENDER=adlib`, seed `adlib_seed` / `VICARY_ADLIB_SEED`)
 writes each redacted span as an invented value of its kind instead of a `{KIND_n}`
 placeholder, so the result reads as prose. It needs `guard-native` mode and applies
