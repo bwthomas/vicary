@@ -316,6 +316,8 @@ export interface Primitives {
     defaultAssociations: string[];
     cues: string[];
     proximitySentence: string;
+    maxProximity: number;
+    abbreviations: string[];
     associationSettings: Record<string, {
       terms: string[]; cue: string; proximity: string | number; ignore: string[];
     }>;
@@ -385,6 +387,8 @@ export function loadPrimitives(directory?: string): Primitives {
       defaultAssociations: raw.source_allowlist.default_associations,
       cues: raw.source_allowlist.cues,
       proximitySentence: raw.source_allowlist.proximity_sentence,
+      maxProximity: raw.source_allowlist.max_proximity,
+      abbreviations: raw.source_allowlist.abbreviations,
       associationSettings: raw.source_allowlist.association_settings,
       interaction: raw.source_allowlist.interaction,
       cases: raw.source_allowlist.cases,

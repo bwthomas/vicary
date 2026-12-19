@@ -28,7 +28,7 @@ export type AssociationCue = "role" | "context";
 export const ASSOCIATION_CUES: readonly AssociationCue[] = ["role", "context"];
 /** How near a term must stand: anywhere in the name's sentence, or a number of words. */
 export const PROXIMITY_SENTENCE = "sentence";
-const MAX_PROXIMITY = 50;
+export const MAX_PROXIMITY = 50;
 
 export type AssociationType =
   "familial" | "social" | "academic" | "professional" | "organizational" | "setting";
@@ -406,7 +406,7 @@ class InteractionPatterns {
 const SENTENCE_END = /[.!?\n]/g;
 // Abbreviations whose period never ends a sentence. Spelled with two-case classes, not a
 // case-insensitive flag, because the ports fold case differently ("ſ" is "s").
-const ABBREVIATIONS = [
+export const ABBREVIATIONS = [
   "mr", "mrs", "ms", "mx", "dr", "prof", "st", "jr", "sr", "vs", "etc", "e.g", "i.e",
 ];
 

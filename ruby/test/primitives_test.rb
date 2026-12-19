@@ -247,6 +247,8 @@ class PrimitivesTest < Minitest::Test
     assert_equal spec["default_associations"], Vicary::Sources::DEFAULT_ASSOCIATIONS.sort
     assert_equal spec["cues"], Vicary::Sources::ASSOCIATION_CUES
     assert_equal spec["proximity_sentence"], Vicary::Sources::PROXIMITY_SENTENCE
+    assert_equal spec["max_proximity"], Vicary::Sources::MAX_PROXIMITY
+    assert_equal spec["abbreviations"], Vicary::Sources::ABBREVIATIONS
     assert_equal spec["association_settings"], Vicary::Sources::DEFAULT_ASSOCIATION_SETTINGS
     assert_equal spec["interaction"], Vicary::Sources::DEFAULT_INTERACTION
     allowlist = Vicary::Sources::Allowlist.new(spec["sources"])

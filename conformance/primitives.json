@@ -15774,6 +15774,21 @@
     ]
   },
   "source_allowlist": {
+    "abbreviations": [
+      "mr",
+      "mrs",
+      "ms",
+      "mx",
+      "dr",
+      "prof",
+      "st",
+      "jr",
+      "sr",
+      "vs",
+      "etc",
+      "e.g",
+      "i.e"
+    ],
     "association_settings": {
       "academic": {
         "cue": "role",
@@ -16933,6 +16948,54 @@
           "academic",
           "professional"
         ],
+        "keeps": true,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "The rabbi lent ccccccccccccccc ccccccccccccccc ccccccccccccccc cccccccccccccc Thor came."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": false,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "Thor fought. I lent my calculator to Thor."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": false,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "Thor’s mom told me."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": false,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "Thor's mom told me."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
         "keeps": false,
         "name": "Thor",
         "rule": "strict",
@@ -16954,6 +17017,70 @@
         "name": "Luke",
         "rule": "strict",
         "text": "My friend LuKe came."
+      },
+      {
+        "associations": [
+          "setting"
+        ],
+        "keeps": false,
+        "name": "Thor",
+        "rule": "strict",
+        "settings": {
+          "setting": {
+            "proximity": 5
+          }
+        },
+        "text": "Thor sat İİİİ İİİİ at lunch."
+      },
+      {
+        "associations": [
+          "setting"
+        ],
+        "keeps": true,
+        "name": "Thor",
+        "rule": "strict",
+        "settings": {
+          "setting": {
+            "proximity": 4
+          }
+        },
+        "text": "Thor sat İİİİ İİİİ at lunch."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": false,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "My İİİİ cousin Thor came."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": false,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "My Kind cousin Thor came."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": false,
+        "name": "Thor",
+        "rule": "strict",
+        "text": "My kind cousin Thor came."
       },
       {
         "associations": [
@@ -17566,6 +17693,7 @@
         "trust"
       ]
     },
+    "max_proximity": 50,
     "proximity_sentence": "sentence",
     "rules": [
       "strict",

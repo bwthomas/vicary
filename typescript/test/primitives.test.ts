@@ -24,9 +24,9 @@ import { test } from "node:test";
 
 import { loadPrimitives } from "../src/conformance.js";
 import {
-  ASSOCIATION_CUES, ASSOCIATION_TYPES, DEFAULT_ASSOCIATION_SETTINGS, DEFAULT_INTERACTION,
+  ABBREVIATIONS, ASSOCIATION_CUES, ASSOCIATION_TYPES, DEFAULT_ASSOCIATION_SETTINGS, DEFAULT_INTERACTION,
   DEFAULT_SOURCE_ASSOCIATIONS, DEFAULT_SOURCE_RULE, DocumentSources, FUNCTION_WORDS,
-  PROXIMITY_SENTENCE, SOURCE_RULES, SourceAllowlist, checkAssociationSettings,
+  MAX_PROXIMITY, PROXIMITY_SENTENCE, SOURCE_RULES, SourceAllowlist, checkAssociationSettings,
 } from "../src/sources.js";
 import { normalize } from "../src/gazetteer.js";
 import { stringItems } from "../src/items.js";
@@ -428,6 +428,8 @@ test("an assignment's sources give the reference's list and answers", () => {
   assert.deepEqual([...DEFAULT_SOURCE_ASSOCIATIONS].sort(), table.defaultAssociations);
   assert.deepEqual([...ASSOCIATION_CUES], table.cues);
   assert.equal(PROXIMITY_SENTENCE, table.proximitySentence);
+  assert.equal(MAX_PROXIMITY, table.maxProximity);
+  assert.deepEqual([...ABBREVIATIONS], table.abbreviations);
   assert.deepEqual(JSON.parse(JSON.stringify(DEFAULT_ASSOCIATION_SETTINGS)), table.associationSettings);
   assert.deepEqual(JSON.parse(JSON.stringify(DEFAULT_INTERACTION)), table.interaction);
   assert.deepEqual([...FUNCTION_WORDS].sort(), functionWords);

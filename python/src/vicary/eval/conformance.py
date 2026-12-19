@@ -55,6 +55,8 @@ from typing import Any
 from vicary import config
 from vicary.eval import fixture as fx
 from vicary.sources import (
+    _ABBREVIATIONS,
+    _MAX_PROXIMITY,
     ASSOCIATION_CUES,
     ASSOCIATION_TYPES,
     DEFAULT_ASSOCIATION_SETTINGS,
@@ -963,6 +965,17 @@ PRIMITIVE_SOURCE_QUESTIONS: tuple[tuple, ...] = (
     ("My friend Thor came.", "Thor", "strict", _ROLE),
     ("Thor is brave. thor is my friend.", "Thor", "strict", _ROLE),
     ("Thor is brave. Thor helped me.", "Thor", "strict", _ROLE),
+    # The 70-character writer-action window cuts inside "rabbi": its tail "i" is no writer.
+    (
+        "The rabbi lent ccccccccccccccc ccccccccccccccc ccccccccccccccc cccccccccccccc Thor came.",
+        "Thor",
+        "strict",
+        _ROLE,
+    ),
+    # A later writer action ties every mention; a possessive mention still counts.
+    ("Thor fought. I lent my calculator to Thor.", "Thor", "strict", _ROLE),
+    ("Thor’s mom told me.", "Thor", "strict", _ROLE),
+    ("Thor's mom told me.", "Thor", "strict", _ROLE),
     # "İ" lower-cases to two characters and "K" (Kelvin) is not a "K": neither
     # shifts a word window or ties a name by its case folding.
     (
@@ -970,6 +983,18 @@ PRIMITIVE_SOURCE_QUESTIONS: tuple[tuple, ...] = (
         {"familial": {"proximity": 3}},
     ),
     ("My friend Lu\u212Ae came.", "Luke", "strict", _ROLE),
+    # The same folding in a context window and inside a "my … relation" span.
+    (
+        "Thor sat \u0130\u0130\u0130\u0130 \u0130\u0130\u0130\u0130 at lunch.", "Thor", "strict",
+        ("setting",), {"setting": {"proximity": 5}},
+    ),
+    (
+        "Thor sat \u0130\u0130\u0130\u0130 \u0130\u0130\u0130\u0130 at lunch.", "Thor", "strict",
+        ("setting",), {"setting": {"proximity": 4}},
+    ),
+    ("My \u0130\u0130\u0130\u0130 cousin Thor came.", "Thor", "strict", _ROLE),
+    ("My \u212Aind cousin Thor came.", "Thor", "strict", _ROLE),
+    ("My kind cousin Thor came.", "Thor", "strict", _ROLE),
     ("My friend Luke came.", "Luke", "strict", _ROLE),
     # A caller's word list replaces that one list and leaves the others.
     ("My sidekick Thor came.", "Thor", "strict", _ROLE),
@@ -1516,6 +1541,8 @@ def build_primitives_document() -> dict[str, Any]:
             "default_associations": sorted(DEFAULT_SOURCE_ASSOCIATIONS),
             "cues": list(ASSOCIATION_CUES),
             "proximity_sentence": PROXIMITY_SENTENCE,
+            "max_proximity": _MAX_PROXIMITY,
+            "abbreviations": list(_ABBREVIATIONS),
             "association_settings": {
                 name: {key: list(value) if isinstance(value, tuple) else value
                        for key, value in settings.items()}
