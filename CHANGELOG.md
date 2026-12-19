@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 — 2026-12-18
 
 ### Source checks: graded clues, a pruned word list, first person in any case
 
