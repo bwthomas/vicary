@@ -2438,6 +2438,47 @@
       ]
     },
     {
+      "case_id": "peer:sex_agrees",
+      "document": "Athena, Zeus and Lakshmi argued.",
+      "identity": [],
+      "oracles": "none",
+      "peers": true,
+      "seed": 0,
+      "spans": [
+        [
+          "NAME",
+          "Athena"
+        ],
+        [
+          "NAME",
+          "Zeus"
+        ],
+        [
+          "NAME",
+          "Lakshmi"
+        ]
+      ],
+      "stand_ins": [
+        "Hestia",
+        "Oceanus",
+        "Durga"
+      ],
+      "tokens": [
+        [
+          "Hestia",
+          "Athena"
+        ],
+        [
+          "Oceanus",
+          "Zeus"
+        ],
+        [
+          "Durga",
+          "Lakshmi"
+        ]
+      ]
+    },
+    {
       "case_id": "exhaustion",
       "document": "",
       "identity": [],

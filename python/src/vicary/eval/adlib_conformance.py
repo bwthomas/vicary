@@ -183,6 +183,9 @@ INVENT_CASES: dict[str, tuple[list[tuple[str, str]], str, int | str, str, list[s
         _names(["Rama"]), "Rama walked.", 2, "none", []),
     # Names with no peer group keep the ordinary roles; a full name is not a peer.
     "peer:with_a_surname": (_names(["Thor Maria", "Thor"]), "Thor Maria and Thor.", 1, "none", []),
+    # A goddess draws a goddess and a god a god, so the essay's pronouns still agree.
+    "peer:sex_agrees": (
+        _names(["Athena", "Zeus", "Lakshmi"]), "Athena, Zeus and Lakshmi argued.", 0, "none", []),
     "exhaustion": ([("NAME", f"Q{i}x Zz{i}") for i in range(2000)], "", 0, "none", []),
 }
 
