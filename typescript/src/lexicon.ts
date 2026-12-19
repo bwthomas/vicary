@@ -70,6 +70,8 @@ export const COMMON_LOWER_CASE = "common_lower_case_words";
 /** Countries and first-level divisions, multi-word names joined with `_`. */
 export const PLACE_COUNTRIES = "place_countries";
 export const PLACE_FIRST_LEVEL = "place_first_level_divisions";
+/** The first-level divisions the default `state` keep level keeps: US and Canadian. */
+export const PLACE_US_CA = "place_us_ca_divisions";
 
 /**
  * A lexicon is absent, unreadable, or not the shape this reader understands.

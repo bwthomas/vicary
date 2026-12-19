@@ -1,0 +1,157 @@
+#!lexicon 1
+#!list place_us_ca_divisions 140
+# US and Canadian first-level divisions: states, DC, territories, provinces.
+#
+# Read by the cued-place detector (`cued_places`): at the default `state` level a
+# place a first-person birth or origin cue names is kept when it is a country or one
+# of these, and masked as LOCATION otherwise. Foreign first-level divisions mask: the
+# worldwide list shares names with US cities (Toledo, Savannah, Yuma), and a bare
+# "born in Toledo" from a US student is the city (Blake, 2026-12-19).
+#
+# One entry per line, case-folded. A multi-word name joins its words with `_`
+# ("british_columbia"); a detector folds the captured span the same way before the
+# lookup. Each name appears as written and with its diacritics stripped.
+#
+# Built 2026-12-19 from ISO 3166-2 (pycountry 26.2.16: US and CA subdivisions with no
+# parent, names and postal codes), intersected with place_first_level_divisions.
+# Not inflected: `vicary_build lexicon` rewrites only the stop-word lists.
+ab
+ak
+al
+alabama
+alaska
+alberta
+american_samoa
+ar
+arizona
+arkansas
+as
+az
+bc
+british_columbia
+ca
+california
+co
+colorado
+connecticut
+ct
+dc
+de
+delaware
+district_of_columbia
+fl
+florida
+ga
+georgia
+gu
+guam
+hawaii
+hi
+ia
+id
+idaho
+il
+illinois
+in
+indiana
+iowa
+kansas
+kentucky
+ks
+ky
+la
+louisiana
+ma
+maine
+manitoba
+maryland
+massachusetts
+mb
+md
+me
+mi
+michigan
+minnesota
+mississippi
+missouri
+mn
+mo
+montana
+mp
+ms
+mt
+nb
+nc
+nd
+ne
+nebraska
+nevada
+new_brunswick
+new_hampshire
+new_jersey
+new_mexico
+new_york
+newfoundland_and_labrador
+nh
+nj
+nl
+nm
+north_carolina
+north_dakota
+northern_mariana_islands
+northwest_territories
+nova_scotia
+ns
+nt
+nu
+nunavut
+nv
+ny
+oh
+ohio
+ok
+oklahoma
+on
+ontario
+or
+oregon
+pa
+pe
+pennsylvania
+pr
+prince_edward_island
+puerto_rico
+qc
+quebec
+rhode_island
+ri
+saskatchewan
+sc
+sd
+sk
+south_carolina
+south_dakota
+tennessee
+texas
+tn
+tx
+um
+united_states_minor_outlying_islands
+united_states_virgin_islands
+ut
+utah
+va
+vermont
+vi
+virginia
+vt
+wa
+washington
+west_virginia
+wi
+wisconsin
+wv
+wy
+wyoming
+yt
+yukon

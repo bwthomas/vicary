@@ -12977,7 +12977,9 @@
       },
       {
         "level": "state",
-        "masks": [],
+        "masks": [
+          "New South Wales"
+        ],
         "text": "I am from New South Wales."
       },
       {
@@ -12989,7 +12991,9 @@
       },
       {
         "level": "state",
-        "masks": [],
+        "masks": [
+          "Jalisco"
+        ],
         "text": "I am from Jalisco."
       },
       {
@@ -13011,7 +13015,9 @@
       },
       {
         "level": "state",
-        "masks": [],
+        "masks": [
+          "Berlin"
+        ],
         "text": "I was born in Berlin."
       },
       {

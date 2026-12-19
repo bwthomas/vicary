@@ -52,7 +52,10 @@ INFLECTED_LISTS: tuple[str, ...] = STOP_WORD_LISTS
 #: stoplist halves but never inflected: a place has no plural to generate.
 PLACE_COUNTRIES = "place_countries"
 PLACE_FIRST_LEVEL_DIVISIONS = "place_first_level_divisions"
-PLACE_LISTS: tuple[str, str] = (PLACE_COUNTRIES, PLACE_FIRST_LEVEL_DIVISIONS)
+PLACE_US_CA_DIVISIONS = "place_us_ca_divisions"
+PLACE_LISTS: tuple[str, str, str] = (
+    PLACE_COUNTRIES, PLACE_FIRST_LEVEL_DIVISIONS, PLACE_US_CA_DIVISIONS
+)
 
 
 def stop_words() -> frozenset[str]:

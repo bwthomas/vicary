@@ -48,6 +48,7 @@ import {
   COMMON_LOWER_CASE as COMMON_LOWER_CASE_LIST,
   PLACE_COUNTRIES as PLACE_COUNTRIES_LIST,
   PLACE_FIRST_LEVEL as PLACE_FIRST_LEVEL_LIST,
+  PLACE_US_CA as PLACE_US_CA_LIST,
 } from "./lexicon.js";
 import { PlaceholderMinter } from "./minter.js";
 import { active as activeLists } from "./listScope.js";
@@ -3250,7 +3251,9 @@ export function candidatesToMask(
     const cued = cuedPlaces(text).filter((c) => !loweredKeep.has(c.text.toLowerCase()));
     // A place the level keeps stays as written, whatever else read it as a name
     // ("China" is also a given name): its inner candidates are dropped too.
-    const keptSpans = cued.filter((c) => keptPlaces.has(placeKeepKey(c.text)));
+    const keptSpans = cued.filter(
+      (c) => keptPlaces.has(placeKeepKey(c.text)) && !placeReadsAsACity(text, c),
+    );
     for (let i = masked.length - 1; i >= 0; i--) {
       const c = masked[i]!;
       if (keptSpans.some((k) => k.start <= c.start && c.end <= k.end)) masked.splice(i, 1);
@@ -3339,7 +3342,17 @@ const PLACE_CUE = new RegExp(
     `|(?:[Mm]y|[Oo]ur) +(?:family|parents|ancestors?) +(?:is|are|was|were|came|comes|come)` +
     ` +(?:originally +)?from` +
     `|(?:[Mm]y|[Oo]ur) +(?:hometown|home +town|birthplace|birth +place) +(?:is|was)(?: +in)?` +
+    `|(?:[Bb]irth ?[Pp]lace|[Pp]lace +of +[Bb]irth|[Hh]ome ?[Tt]own) *:` +
     `) +(${PLACE_WORD}(?: ${PLACE_WORD}){0,2})`,
+  "gu",
+);
+
+/** The same place with its cue after it: "Toledo is the town where I was born". */
+const PLACE_TRAIL = new RegExp(
+  `(?<![${LETTER}])(${PLACE_WORD}(?: ${PLACE_WORD}){0,2})(?=,? +(?:` +
+    `(?:is|was) +(?:my|our) +(?:hometown|home +town|birthplace|birth +place)(?![${LETTER}])` +
+    `|(?:is|was) +(?:the|a) +[^.!?\\n]{0,30}?(?:where|that) +(?:I|we) +(?:was|were) +born` +
+    `))`,
   "gu",
 );
 
@@ -3370,7 +3383,7 @@ export function placeKeepNames(level: PlaceKeepLevel): ReadonlySet<string> {
     placeKeepSets = {
       none: new Set<string>(),
       country: countries,
-      state: new Set([...countries, ...loadLexicon(PLACE_FIRST_LEVEL_LIST)]),
+      state: new Set([...countries, ...loadLexicon(PLACE_US_CA_LIST)]),
     };
   }
   return placeKeepSets[level];
@@ -3389,7 +3402,38 @@ const MONTHS = new Set([
 ]);
 
 /** The words every PLACE_CUE alternative contains; a text with none skips the regex. */
-const PLACE_CUE_WORDS = ["born", "raised", "grew", "from", "home", "birth"];
+const PLACE_CUE_WORDS = ["born", "raised", "grew", "from", "home", "birth", "Birth", "Home", "lace of"];
+
+/**
+ * What follows a kept-level place and makes it a city of the same name instead:
+ * ", <state or postal code>" ("New York, NY"), or a trailing cue that calls it a
+ * town. Mirrors Python's `_place_reads_as_a_city`.
+ */
+const PLACE_THEN_DIVISION = new RegExp(
+  `^,? +(${PLACE_WORD}(?: ${PLACE_WORD}){0,2})(?![${LETTER}])`,
+  "u",
+);
+const PLACE_THEN_TOWN = new RegExp(
+  `^,? +(?:is|was) +(?:the|a|my|our) +(?:[${LOWER}]+ +){0,3}?` +
+    `(?:town|city|village|hometown)(?![${LETTER}])`,
+  "u",
+);
+
+/** True when what follows `place` says it is a city, not the division it is named like. */
+function placeReadsAsACity(text: string, place: Candidate): boolean {
+  const rest = text.slice(place.end, place.end + 80);
+  if (PLACE_THEN_TOWN.test(rest)) return true;
+  const m = PLACE_THEN_DIVISION.exec(rest);
+  if (m === null || !rest.startsWith(",")) return false;
+  const divisions = loadLexicon(PLACE_FIRST_LEVEL_LIST);
+  // The longest prefix that names a division ("Savannah, Georgia" counts though
+  // Georgia is also a country); a country alone after it ("Ohio, USA") does not.
+  const words = m[1]!.split(" ");
+  for (let n = words.length; n > 0; n--) {
+    if (divisions.has(placeKeepKey(words.slice(0, n).join(" ")))) return true;
+  }
+  return false;
+}
 
 /** Every place a first-person birth or origin cue names, as LOCATION candidates. */
 export function cuedPlaces(text: string): Candidate[] {
@@ -3401,6 +3445,12 @@ export function cuedPlaces(text: string): Candidate[] {
     // The place ends the match.
     const start = m.index! + m[0].length - place.length;
     found.push({ text: place, start, end: start + place.length, kind: "LOCATION" });
+  }
+  // The trailing cue's place starts the match.
+  for (const m of text.matchAll(PLACE_TRAIL)) {
+    const place = m[1]!;
+    if (MONTHS.has(place.toLowerCase())) continue;
+    found.push({ text: place, start: m.index!, end: m.index! + place.length, kind: "LOCATION" });
   }
   return found;
 }

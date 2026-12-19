@@ -112,6 +112,36 @@
       "id": "dob-in-prose",
       "why": "Written-out and birthday-cued dates of birth; a bare month after born is not a DOB.",
       "text": "I was born on June 25, 2012 in Ohio. My birthday is 3/14/2011 and I was born 4 July 2010. I was born in May."
+    },
+    {
+      "id": "dob-trailing-birth-cue",
+      "why": "SCRIBLE-678: a lookahead for a first-person birth cue after the date, bounded by the clause; the `[^.!?\\n]` class and `\\b` inside a lookahead are where Ruby and JS can drift from Python.",
+      "text": "Since March 4, 2011, the day I was born, we lived here. My date of birth is 5/3/2010.\n6/3/2011\nI was born then. On July 4, 1776, the nation was born. March 4, 2011 is my birthday."
+    },
+    {
+      "id": "dob-clause-and-parent-cue",
+      "why": "A birth clause before the date claims group 1 only; the parent cue's nested negative lookahead and a comma after a lead cue are where the ports can drift.",
+      "text": "The day I was born was June 3, 2012. It was 6/3/2012 when my mom had me. On 6/3/2012 my mom had me clean my room. My birth date, May 3, 2012, is soon. The day the war ended was May 8, 1945.\nIt was 6/4/2012 when my mom had me\nnext line."
+    },
+    {
+      "id": "student-id-comma-and-where",
+      "why": "A comma after the cue and an at/for/in place phrase; a bare year after 'my ID card' must stay.",
+      "text": "My student number, 4471023, was on the card. My ID at school is 88213. My ID card was lost in 2019. My ID for lunch: 55120."
+    },
+    {
+      "id": "address-usps-suffix-city-and-year-guard",
+      "why": "SCRIBLE-678: USPS suffixes, a unit after a comma, the city before a state code, territory codes, and per-word fixed-width lookbehinds that keep a year or a cited paragraph from reading as a house number; lookbehind support differs per engine.",
+      "text": "We live at 89220 Denise Mountains, Molinashire, PW 29214.\nMail it to 120 Schmidt Well, Suite 643, Joplin, MO 64801 please. In 1998 Jurassic Park came out, and the 2017 Ford Focus parks itself.\nIn paragraph 6 Dr. Huang said it. I live at 1998 Oak Park, Saint Paul, MN 55101."
+    },
+    {
+      "id": "trailing-cue-student-id-and-place-of-birth",
+      "why": "SCRIBLE-678: a cue after the value, in the same sentence, for a student number and a place of birth; zero-width lookaheads carry the cue, so the claimed span starts the match.",
+      "text": "Put 4471023 on the top of the page, which is my student number.\nToledo is the town where I was born, and Kearney was my hometown. I scored 1450, which is my school record. Paris is the city where he was born."
+    },
+    {
+      "id": "place-of-birth-keep-us-ca-and-city-homonyms",
+      "why": "SCRIBLE-678: the state level keeps only countries and US/CA divisions, so a US city named like a foreign province masks; a kept name followed by a division or called a town is a city; a form label cues the place. The `\\A`/`^` anchor and the lazy word run are where engines can drift.",
+      "text": "I was born in Toledo but we moved. I was born in Georgia. Savannah, Georgia is where my mom grew up, and I was born in Savannah, Georgia.\nBirthplace: Tulsa, OK\nPlace of birth: New York, NY\nI'm from Ontario, Canada. We were born in Ohio, USA. I was born in Bavaria, Germany.\nOhio is the state where I was born. Georgia is the town where I was born."
     }
   ],
   "gazetteer_names": [

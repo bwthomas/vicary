@@ -108,33 +108,71 @@ _IP = re.compile(
     r"(?:25[0-5]|2[0-4]\d|1\d{2}|[1-9]?\d)\b"
 )
 
+#: USPS state, district, territory and military codes.
+_USPS_STATES = (
+    "AL|AK|AZ|AR|CA|CO|CT|DE|DC|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV"
+    "|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|PR|GU|VI|AS|MP"
+    "|FM|MH|PW|AA|AE|AP"
+)
+
 #: US street address: number + street words + a suffix. The suffix list is what
 #: keeps this from matching "I ran 3 miles down the road" — a bare
 #: number-plus-words pattern has an unacceptable false-positive rate in prose.
 _STREET_SUFFIX = (
     r"(?:Street|St|Avenue|Ave|Boulevard|Blvd|Road|Rd|Drive|Dr|Lane|Ln|Court|Ct"
     r"|Circle|Cir|Place|Pl|Terrace|Ter|Way|Parkway|Pkwy|Highway|Hwy|Trail|Trl"
-    r"|Square|Sq|Loop|Alley|Commons)"
+    r"|Square|Sq|Loop|Alley|Commons"
+    # USPS Publication 28 primary suffixes, full names only (an abbreviation such as
+    # "Mt" or "Pt" collides with prose). Held-out 0.5.1 address leaks were these.
+    r"|Annex|Arcade|Bayou|Beach|Bend|Bluffs?|Bottom|Branch|Bridge|Brooks?|Burgs?"
+    r"|Bypass|Camp|Canyon|Cape|Causeway|Centers?|Cliffs?|Club|Common|Corners?|Course"
+    r"|Courts|Coves?|Creek|Crescent|Crest|Crossing|Crossroad|Curve|Dale|Dam|Divide"
+    r"|Drives|Estates?|Expressway|Extensions?|Falls?|Ferry|Fields?|Flats?"
+    r"|Forest|Forge|Forks?|Fort|Freeway|Gardens?|Gateway|Glens?|Greens?|Groves?"
+    r"|Harbors?|Haven|Heights|Hills?|Hollow|Inlet|Island|Islands|Isle|Junctions?"
+    r"|Knolls?|Lakes?|Landing|Light|Lights|Lodge|Manors?|Meadows?|Mews|Mills?"
+    r"|Motorway|Mount|Mountains?|Neck|Orchard|Oval|Overpass|Parks|Pass"
+    r"|Passage|Path|Pike|Pines?|Plains?|Plaza|Points?|Ports?|Prairie|Radial|Ramp"
+    r"|Ranch|Rapids?|Rest|Ridges?|River|Roads|Route|Row|Rue|Run|Shoals?|Shores?"
+    r"|Skyway|Springs?|Spurs?|Squares|Station|Stravenue|Stream|Streets|Summit"
+    r"|Throughway|Trace|Track|Trafficway|Tunnel|Turnpike|Underpass|Unions?|Valleys?"
+    r"|Viaduct|Views?|Villages?|Ville|Vista|Walks?|Wall|Ways|Wells?|Park)"
+)
+#: Prepositions that make a four-digit year a date rather than a house number. One
+#: fixed-width lookbehind each, so every port compiles them alike.
+_YEAR_NOT_AFTER = "".join(
+    rf"(?<!\b{w}\s)"
+    for w in ("in", "In", "IN", "by", "By", "of", "Of", "since", "Since", "until", "Until",
+              "from", "From", "after", "After", "before", "Before", "during", "During",
+              "around", "Around", "circa", "Circa", "year", "Year", "the", "The", "a", "A",
+              "new", "New")
+)
+#: A number a document cites is not a house number: "paragraph 24 Carlos Arturo Plaza".
+_NUM_NOT_AFTER = "".join(
+    rf"(?<!\b{w}\s)"
+    for w in ("paragraph", "Paragraph", "page", "Page", "chapter", "Chapter", "section",
+              "Section", "line", "Line", "figure", "Figure", "verse", "Verse")
 )
 _ADDRESS = re.compile(
     rf"""(?x)
-    \b\d{{1,6}}\s+
+    # A year after a preposition is a date, not a house number: "In 1998 Jurassic Park".
+    \b(?=\d){_NUM_NOT_AFTER}(?:(?!(?:1[5-9]|20)\d\d\b)\d{{1,6}}
+    |{_YEAR_NOT_AFTER}(?:1[5-9]|20)\d\d)\s+
     (?:[NSEW]\.?|North|South|East|West|Northeast|Northwest|Southeast|Southwest)?\s*
     (?:[A-Z][A-Za-z.'-]*\s+){{0,4}}
     {_STREET_SUFFIX}\b\.?
-    (?:\s*(?:Apt|Apartment|Suite|Ste|Unit|\#)\s*[\w-]+)?
+    (?:\s*,?\s*(?:Apt|Apartment|Suite|Ste|Unit|\#)\.?\s*[\w-]+)?
+    # The city of a full address: ", Joplin, MO". Only when a USPS state code follows,
+    # which stays (the ZIP after it is its own span).
+    (?:,\s*(?:[A-Z][A-Za-z.'-]*\s+){{0,2}}[A-Z][A-Za-z.'-]*(?=,?\s+(?:{_USPS_STATES})\b))?
     """
 )
 
 #: US ZIP, with the optional +4. Bounded so it can't eat a 5-digit year range.
-_USPS_STATES = (
-    "AL|AK|AZ|AR|CA|CO|CT|DE|DC|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV"
-    "|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|PR|GU|VI|AS|MP"
-)
 _ZIP = re.compile(
     r"\b\d{5}(?:-\d{4})?\b(?=\s*$|\s*[,.]|\s+[A-Z]{2}\b)"
     # After a USPS state code the ZIP is a ZIP whatever follows ("ID 83702 please").
-    rf"|(?<=\b(?:{_USPS_STATES})\s)\d{{5}}(?:-\d{{4}})?\b"
+    rf"|(?<=\s)(?=\d)(?<=\b(?:{_USPS_STATES})\s)\d{{5}}(?:-\d{{4}})?\b"
 )
 
 #: Explicit age statements. Bare numbers are not ages; the phrasing is.
@@ -145,7 +183,8 @@ _AGE = re.compile(
 )
 
 #: A student, school, lunch or library number the sentence names as one: "my ID
-#: number is 12345", "student # 4471023", "ID# 88213". Only the digits are the
+#: number is 12345", "student # 4471023", "ID# 88213", "my ID at school is 12345",
+#: "my student number, 4471023,". Only the digits are the
 #: identifier; the cue stays as the writer's prose. A bare "ID" is a cue only
 #: before a marker (number, no, #, :) or after a possessive, so "Boise, ID 83702"
 #: stays a ZIP. Spaces and tabs only, so a newline ends the cue.
@@ -154,8 +193,19 @@ _STUDENT_ID = re.compile(
     r"(?:id|i\.d\.|identification|number|num|no\.?|#|code)"
     r"|(?:my|his|her|their|your|our)[ \t]+(?:id|i\.d\.)"
     r"|(?:id|i\.d\.)(?=[ \t]*(?:number|num\b|no\b|#|:)))"
-    r"(?:[ \t]*(?:number|num|no\.?|#|code))?[ \t]*(?:(?:is|was|:|-)[ \t]*)*#?[ \t]*"
+    r"(?:[ \t]*(?:number|num|no\.?|#|code))?"
+    r"(?:[ \t]+(?:at|for|in)[ \t]+(?:school|lunch|class|the[ \t]+library))?"
+    r"[ \t]*(?:(?:is|was|:|-|,)[ \t]*)*#?[ \t]*"
     r"([0-9]{4,10})(?![0-9A-Za-z_-]|[.,/][0-9])",
+    re.IGNORECASE,
+)
+
+#: The same number with its cue after it, in the same sentence: "Put 4471023 on the
+#: page, which is my student number." Only the digits are claimed.
+_STUDENT_ID_TRAIL = re.compile(
+    r"\b([0-9]{4,10})(?![0-9A-Za-z_-]|[.,/][0-9])"
+    r"(?=[^.!?\n]{0,60}?\b(?:is|was)\s+(?:my|his|her|their|our)\s+"
+    r"(?:student|school|lunch|pupil|library)\s+(?:id\b|i\.d\.|identification\b|number\b|num\b|no\b|code\b))",
     re.IGNORECASE,
 )
 
@@ -211,11 +261,32 @@ _DOB_DATE = (
     rf"|{_MONTH}\s+\d{{1,2}}(?:st|nd|rd|th)?(?:,?\s+\d{{4}})?"
     rf"|\d{{1,2}}(?:st|nd|rd|th)?\s+(?:of\s+)?{_MONTH}(?:,?\s+\d{{4}})?)"
 )
-#: Date of birth after a cue; the cue is masked with the date, as before.
+#: A leading DOB cue: "date of birth is", "birthdate:", "born on", "my birthday
+#: was on", "came into the world on". The cue is masked with the date, as before.
+_DOB_LEAD = (
+    r"(?:(?:date\s+of\s+birth|birth\s*date|d\.?o\.?b\.?|birthday)(?:\s+(?:is|was))?(?:\s+on)?"
+    r"|born(?:\s+on)?|came\s+into\s+(?:this|the)\s+world(?:\s+on)?)"
+)
+#: A trailing birth cue in the same clause: "June 3, 2011, the day I was born",
+#: "6/3/2011 is my birthday". Only the date is masked; the cue stays as prose. The
+#: cue must be first person, so "July 4, 1776, the nation was born" and a
+#: biography's "he was born" stay.
+_DOB_TRAIL = (
+    r"(?=[^.!?\n]{0,60}?\b(?:(?:i\s+was|we\s+were)\s+born"
+    r"|(?:my\s+(?:mom|mother|mum|parents?)\s+had|gave\s+birth\s+to)\s+me\b(?!\s+(?!(?:at|in)\b)[a-z])"
+    r"|(?:is|was)\s+(?:my|our)\s+(?:birthday|b-?day|birth\s*date|date\s+of\s+birth))\b)"
+)
 _DOB = re.compile(
-    r"\b(?:date\s+of\s+birth|d\.?o\.?b\.?|born(?:\s+on)?|birthday\s+(?:is|was)(?:\s+on)?)"
-    r"\s*:?\s*"
-    rf"{_DOB_DATE}\b",
+    rf"\b{_DOB_LEAD}\s*[:,]?\s*{_DOB_DATE}\b|\b(?=\d|[jfmasond]){_DOB_DATE}\b{_DOB_TRAIL}",
+    re.IGNORECASE,
+)
+
+#: A date the clause before it names as the writer's birth: "The day I was born was
+#: June 3, 2011", "the morning we were born is 6/3/2011". Only the date (group 1) is
+#: claimed; the clause stays as prose.
+_DOB_CLAUSE = re.compile(
+    r"\b(?:day|date|night|morning)\s+(?:that\s+)?(?:i\s+was|we\s+were)\s+born\s+(?:was|is)"
+    rf"(?:\s+on)?\s+({_DOB_DATE})\b",
     re.IGNORECASE,
 )
 
@@ -606,6 +677,9 @@ class LocalNameClassifier:
         for start, end in identifiers.vin_spans(text):
             _claim(start, end, "VEHICLE_IDENTIFICATION_NUMBER")
 
+        for m in _DOB_CLAUSE.finditer(text):
+            _claim(m.start(1), m.end(1), "DATE_OF_BIRTH")
+
         # Cards need the Luhn gate.
         for m in _CARD_CANDIDATE.finditer(text):
             if _luhn_ok(re.sub(r"\D", "", m.group(0))):
@@ -615,6 +689,8 @@ class LocalNameClassifier:
         # 12345." for a ZIP. Only the digits are claimed.
         if _FOUR_DIGITS.search(text) is not None:
             for m in _STUDENT_ID.finditer(text):
+                _claim(m.start(1), m.end(1), "STUDENT_ID")
+            for m in _STUDENT_ID_TRAIL.finditer(text):
                 _claim(m.start(1), m.end(1), "STUDENT_ID")
 
         # ZIP and AGE come last: both are bare digits and would otherwise claim

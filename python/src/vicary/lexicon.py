@@ -129,6 +129,8 @@ COMMON_LOWER_CASE = "common_lower_case_words"
 #: Countries and first-level divisions, multi-word names joined with ``_``.
 PLACE_COUNTRIES = "place_countries"
 PLACE_FIRST_LEVEL = "place_first_level_divisions"
+#: The first-level divisions the default ``state`` keep level keeps: US and Canadian.
+PLACE_US_CA = "place_us_ca_divisions"
 
 
 def stop_words() -> frozenset[str]:

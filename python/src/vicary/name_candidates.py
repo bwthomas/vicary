@@ -2684,9 +2684,10 @@ def check_literary_cue_window(window: float | None) -> int | None:
 
 
 #: How far up the place hierarchy a first-person birth or origin cue keeps a place.
-#: ``state``: first-level divisions (states, provinces, Länder) and countries;
-#: ``country``: countries only; ``none``: nothing. Counties, parishes, cities and
-#: towns always mask.
+#: ``state``: countries and US and Canadian first-level divisions (states, DC,
+#: territories, provinces); ``country``: countries only; ``none``: nothing. Foreign
+#: first-level divisions, counties, parishes, cities and towns always mask: the
+#: worldwide division list shares names with US cities (Toledo, Savannah, Yuma).
 PLACE_KEEP_LEVELS = ("state", "country", "none")
 DEFAULT_PLACE_OF_BIRTH_KEEP = "state"
 
@@ -2716,7 +2717,7 @@ def place_keep_names(level: str) -> frozenset[str]:
         _PLACE_KEEP_SETS.update({
             "none": frozenset(),
             "country": countries,
-            "state": countries | lexicon.load(lexicon.PLACE_FIRST_LEVEL),
+            "state": countries | lexicon.load(lexicon.PLACE_US_CA),
         })
     return _PLACE_KEEP_SETS[level]
 
@@ -3153,7 +3154,8 @@ def candidates_to_mask(
         cued = [c for c in cued_places(text) if c.text.lower() not in lowered_keep]
         # A place the level keeps stays as written, whatever else read it as a name
         # ("China" is also a given name): its inner candidates are dropped too.
-        kept_spans = [c for c in cued if place_keep_key(c.text) in kept_places]
+        kept_spans = [c for c in cued if place_keep_key(c.text) in kept_places
+                      and not _place_reads_as_a_city(text, c)]
         masked = [c for c in masked
                   if not any(k.start <= c.start and c.end <= k.end for k in kept_spans)]
         absorbing.extend(kept_spans)
@@ -3226,7 +3228,17 @@ _PLACE_CUE = re.compile(
     r"|(?:[Mm]y|[Oo]ur) +(?:family|parents|ancestors?) +(?:is|are|was|were|came|comes|come)"
     r" +(?:originally +)?from"
     r"|(?:[Mm]y|[Oo]ur) +(?:hometown|home +town|birthplace|birth +place) +(?:is|was)(?: +in)?"
+    r"|(?:[Bb]irth ?[Pp]lace|[Pp]lace +of +[Bb]irth|[Hh]ome ?[Tt]own) *:"
     r") +(" + _PLACE_WORD + r"(?: " + _PLACE_WORD + r"){0,2})"
+)
+
+#: The same place with its cue after it: "Toledo is the town where I was born",
+#: "Kearney was my hometown". The cue still needs "I", "we", "my" or "our".
+_PLACE_TRAIL = re.compile(
+    r"(?<![" + _LETTER + r"])(" + _PLACE_WORD + r"(?: " + _PLACE_WORD + r"){0,2})(?=,? +(?:"
+    r"(?:is|was) +(?:my|our) +(?:hometown|home +town|birthplace|birth +place)(?![" + _LETTER + r"])"
+    r"|(?:is|was) +(?:the|a) +[^.!?\n]{0,30}?(?:where|that) +(?:I|we) +(?:was|were) +born"
+    r"))"
 )
 
 #: Months, which follow "born in" as often as places do.
@@ -3238,7 +3250,36 @@ _MONTHS = frozenset((
 
 #: The words every :data:`_PLACE_CUE` alternative contains; a text with none of
 #: them skips the regex.
-_PLACE_CUE_WORDS = ("born", "raised", "grew", "from", "home", "birth")
+_PLACE_CUE_WORDS = ("born", "raised", "grew", "from", "home", "birth", "Birth", "Home", "lace of")
+
+#: What follows a kept-level place and makes it a city of the same name instead:
+#: ", <state or postal code>" ("Toledo, Ohio", "Yuma, AZ"), or a trailing cue that
+#: calls it a town ("Savannah is the town where I was born"). The first-level
+#: lexicon holds foreign divisions that share a US city's name (Toledo, Savannah,
+#: Yuma): on two held-out draws they were every cued place-of-birth leak in a sentence.
+_PLACE_THEN_DIVISION = re.compile(
+    r",? +(" + _PLACE_WORD + r"(?: " + _PLACE_WORD + r"){0,2})(?![" + _LETTER + r"])"
+)
+_PLACE_THEN_TOWN = re.compile(
+    r",? +(?:is|was) +(?:the|a|my|our) +(?:[" + _LOWER + r"]+ +){0,3}?"
+    r"(?:town|city|village|hometown)(?![" + _LETTER + r"])"
+)
+
+
+def _place_reads_as_a_city(text: str, place: Candidate) -> bool:
+    """True when what follows ``place`` says it is a city, not the division it is named like."""
+    rest = text[place.end:place.end + 80]
+    if _PLACE_THEN_TOWN.match(rest):
+        return True
+    m = _PLACE_THEN_DIVISION.match(rest)
+    if not m or not rest.startswith(","):
+        return False
+    divisions = lexicon.load(lexicon.PLACE_FIRST_LEVEL)
+    words = m.group(1).split(" ")
+    # The longest prefix that names a division ("Savannah, Georgia" counts though
+    # Georgia is also a country); a country alone after it ("Ohio, USA") does not.
+    return any(place_keep_key(" ".join(words[:n])) in divisions
+               for n in range(len(words), 0, -1))
 
 
 def cued_places(text: str) -> list[Candidate]:
@@ -3247,7 +3288,8 @@ def cued_places(text: str) -> list[Candidate]:
         return []
     return [
         Candidate(m.group(1), m.start(1), m.end(1), "LOCATION")
-        for m in _PLACE_CUE.finditer(text)
+        for rx in (_PLACE_CUE, _PLACE_TRAIL)
+        for m in rx.finditer(text)
         if m.group(1).lower() not in _MONTHS
     ]
 

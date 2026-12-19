@@ -90,35 +90,63 @@ module Vicary
 
     IP = /\b(?:(?:25[0-5]|2[0-4]\d|1\d{2}|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d{2}|[1-9]?\d)\b/
 
+    # USPS state, district, territory and military codes.
+    USPS_STATES =
+      'AL|AK|AZ|AR|CA|CO|CT|DE|DC|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV' \
+      '|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|PR|GU|VI|AS|MP' \
+      '|FM|MH|PW|AA|AE|AP'
+
     # US street address: number + street words + a suffix. The suffix list is
     # what keeps this from matching "I ran 3 miles down the road" — a bare
     # number-plus-words pattern has an unacceptable false-positive rate in prose.
+    # Python's list plus the USPS Publication 28 primary suffixes, full names only.
     STREET_SUFFIX =
-      '(?:Street|St|Avenue|Ave|Boulevard|Blvd|Road|Rd|Drive|Dr|Lane|Ln|Court|Ct' \
-      '|Circle|Cir|Place|Pl|Terrace|Ter|Way|Parkway|Pkwy|Highway|Hwy|Trail|Trl' \
-      '|Square|Sq|Loop|Alley|Commons)'
+      '(?:Street|St|Avenue|Ave|Boulevard|Blvd|Road|Rd|Drive|Dr|Lane|Ln|Court|Ct|Circle|Cir|' \
+      'Place|Pl|Terrace|Ter|Way|Parkway|Pkwy|Highway|Hwy|Trail|Trl|Square|Sq|Loop|Alley|Com' \
+      'mons|Annex|Arcade|Bayou|Beach|Bend|Bluffs?|Bottom|Branch|Bridge|Brooks?|Burgs?|Bypas' \
+      's|Camp|Canyon|Cape|Causeway|Centers?|Cliffs?|Club|Common|Corners?|Course|Courts|Cove' \
+      's?|Creek|Crescent|Crest|Crossing|Crossroad|Curve|Dale|Dam|Divide|Drives|Estates?|Exp' \
+      'ressway|Extensions?|Falls?|Ferry|Fields?|Flats?|Forest|Forge|Forks?|Fort|Freeway|Gar' \
+      'dens?|Gateway|Glens?|Greens?|Groves?|Harbors?|Haven|Heights|Hills?|Hollow|Inlet|Isla' \
+      'nd|Islands|Isle|Junctions?|Knolls?|Lakes?|Landing|Light|Lights|Lodge|Manors?|Meadows' \
+      '?|Mews|Mills?|Motorway|Mount|Mountains?|Neck|Orchard|Oval|Overpass|Parks|Pass|Passag' \
+      'e|Path|Pike|Pines?|Plains?|Plaza|Points?|Ports?|Prairie|Radial|Ramp|Ranch|Rapids?|Re' \
+      'st|Ridges?|River|Roads|Route|Row|Rue|Run|Shoals?|Shores?|Skyway|Springs?|Spurs?|Squa' \
+      'res|Station|Stravenue|Stream|Streets|Summit|Throughway|Trace|Track|Trafficway|Tunnel' \
+      '|Turnpike|Underpass|Unions?|Valleys?|Viaduct|Views?|Villages?|Ville|Vista|Walks?|Wal' \
+      'l|Ways|Wells?|Park)'
+
+    # Prepositions that make a four-digit year a date rather than a house number.
+    YEAR_NOT_AFTER = %w[in In IN by By of Of since Since until Until from From after After
+                        before Before during During around Around circa Circa year Year
+                        the The a A new New].map { |w| "(?<!\\b#{w}\\p{White_Space})" }.join
+    # A number a document cites is not a house number: "paragraph 24 Carlos Arturo Plaza".
+    NUM_NOT_AFTER = %w[paragraph Paragraph page Page chapter Chapter section Section line
+                       Line figure Figure verse Verse].map { |w| "(?<!\\b#{w}\\p{White_Space})" }.join
+    # The city of a full address, only when a USPS state code follows (which stays).
+    ADDRESS_CITY = '(?:,\p{White_Space}*(?:[A-Z][A-Za-z.\'-]*\p{White_Space}+){0,2}[A-Z][A-Za-z.\'-]*' \
+                   "(?=,?\\p{White_Space}+(?:#{USPS_STATES})\\b))?"
 
     ADDRESS = Regexp.new(
-      '\b\d{1,6}\p{White_Space}+' \
+      '\b(?=\d)' "#{NUM_NOT_AFTER}" '(?:(?!(?:1[5-9]|20)\d\d\b)\d{1,6}|' "#{YEAR_NOT_AFTER}" '(?:1[5-9]|20)\d\d)\p{White_Space}+' \
       '(?:[NSEW]\.?|North|South|East|West|Northeast|Northwest|Southeast|Southwest)?\p{White_Space}*' \
       "(?:[A-Z][A-Za-z.'-]*\\p{White_Space}+){0,4}" \
       "#{STREET_SUFFIX}" '\b\.?' \
-      "(?:\\p{White_Space}*(?:Apt|Apartment|Suite|Ste|Unit|\#)\\p{White_Space}*[#{W}-]+)?",
+      "(?:\\p{White_Space}*,?\\p{White_Space}*(?:Apt|Apartment|Suite|Ste|Unit|\#)\\.?\\p{White_Space}*[#{W}-]+)?" \
+      "#{ADDRESS_CITY}",
     )
 
     # US ZIP, with the optional +4. Bounded so it can't eat a 5-digit year range.
     # `\Z` rather than `$` — see the dialect note above.
-    USPS_STATES =
-      'AL|AK|AZ|AR|CA|CO|CT|DE|DC|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV' \
-      '|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|PR|GU|VI|AS|MP'
     # After a USPS state code the ZIP is a ZIP whatever follows ("ID 83702 please").
     ZIP = Regexp.new(
       '\b\d{5}(?:-\d{4})?\b(?=\p{White_Space}*\Z|\p{White_Space}*[,.]|\p{White_Space}+[A-Z]{2}\b)' \
-      "|(?<=\\b(?:#{USPS_STATES})\\p{White_Space})" '\d{5}(?:-\d{4})?\b',
+      "|(?<=\\p{White_Space})(?=\\d)(?<=\\b(?:#{USPS_STATES})\\p{White_Space})" '\d{5}(?:-\d{4})?\b',
     )
 
     # A student, school, lunch or library number the sentence names as one: "my
-    # ID number is 12345", "student # 4471023", "ID# 88213". Only the digits are
+    # ID number is 12345", "student # 4471023", "ID# 88213", "my ID at school is
+    # 12345", "my student number, 4471023,". Only the digits are
     # the identifier; the cue stays as the writer's prose. A bare "ID" is a cue
     # only before a marker (number, no, #, :) or after a possessive, so "Boise,
     # ID 83702" stays a ZIP. Spaces and tabs only, so a newline ends the cue.
@@ -127,8 +155,19 @@ module Vicary
       '(?:id|i\.d\.|identification|number|num|no\.?|#|code)' \
       '|(?:my|his|her|their|your|our)[ \t]+(?:id|i\.d\.)' \
       '|(?:id|i\.d\.)(?=[ \t]*(?:number|num\b|no\b|#|:)))' \
-      '(?:[ \t]*(?:number|num|no\.?|#|code))?[ \t]*(?:(?:is|was|:|-)[ \t]*)*#?[ \t]*' \
+      '(?:[ \t]*(?:number|num|no\.?|#|code))?' \
+      '(?:[ \t]+(?:at|for|in)[ \t]+(?:school|lunch|class|the[ \t]+library))?' \
+      '[ \t]*(?:(?:is|was|:|-|,)[ \t]*)*#?[ \t]*' \
       '([0-9]{4,10})(?![0-9A-Za-z_-]|[.,/][0-9])',
+      Regexp::IGNORECASE,
+    )
+
+    # The same number with its cue after it, in the same sentence: "Put 4471023 on
+    # the page, which is my student number." Only the digits are claimed.
+    STUDENT_ID_TRAIL = Regexp.new(
+      '\b([0-9]{4,10})(?![0-9A-Za-z_-]|[.,/][0-9])' \
+      '(?=[^.!?\n]{0,60}?\b(?:is|was)\p{White_Space}+(?:my|his|her|their|our)\p{White_Space}+' \
+      '(?:student|school|lunch|pupil|library)\p{White_Space}+(?:id\b|i\.d\.|identification\b|number\b|num\b|no\b|code\b))',
       Regexp::IGNORECASE,
     )
 
@@ -175,10 +214,26 @@ module Vicary
       '(?:\d{1,2}[/-]\d{1,2}[/-]\d{2,4}' \
       "|#{MONTH}" '\p{White_Space}+\d{1,2}(?:st|nd|rd|th)?(?:,?\p{White_Space}+\d{4})?' \
       '|\d{1,2}(?:st|nd|rd|th)?\p{White_Space}+(?:of\p{White_Space}+)?' "#{MONTH}" '(?:,?\p{White_Space}+\d{4})?)'
-    # Date of birth after a cue; the cue is masked with the date, as before.
+    # A leading DOB cue: "date of birth is", "birthdate:", "born on", "my birthday was
+    # on", "came into the world on". The cue is masked with the date, as before.
+    DOB_LEAD =
+      '(?:(?:date\p{White_Space}+of\p{White_Space}+birth|birth\p{White_Space}*date|d\.?o\.?b\.?|birthday)(?:\p{White_Space}+(?:is|was))?(?:\p{White_Space}+on)?' \
+      '|born(?:\p{White_Space}+on)?|came\p{White_Space}+into\p{White_Space}+(?:this|the)\p{White_Space}+world(?:\p{White_Space}+on)?)'
+    # A first-person birth cue later in the same clause: "June 3, 2011, the day I was
+    # born", "6/3/2011 is my birthday". Only the date is masked; the cue stays as prose.
+    DOB_TRAIL =
+      '(?=[^.!?\n]{0,60}?\b(?:(?:i\p{White_Space}+was|we\p{White_Space}+were)\p{White_Space}+born' \
+      '|(?:my\p{White_Space}+(?:mom|mother|mum|parents?)\p{White_Space}+had|gave\p{White_Space}+birth\p{White_Space}+to)\p{White_Space}+me\b(?!\p{White_Space}+(?!(?:at|in)\b)[a-z])' \
+      '|(?:is|was)\p{White_Space}+(?:my|our)\p{White_Space}+(?:birthday|b-?day|birth\p{White_Space}*date|date\p{White_Space}+of\p{White_Space}+birth))\b)'
+    # A date the clause before it names as the writer's birth: "The day I was born
+    # was June 3, 2011". Only the date (group 1) is claimed.
+    DOB_CLAUSE = Regexp.new(
+      '\b(?:day|date|night|morning)\p{White_Space}+(?:that\p{White_Space}+)?(?:i\p{White_Space}+was|we\p{White_Space}+were)\p{White_Space}+born\p{White_Space}+(?:was|is)' \
+      '(?:\p{White_Space}+on)?\p{White_Space}+(' "#{DOB_DATE}" ')\b',
+      Regexp::IGNORECASE,
+    )
     DOB = Regexp.new(
-      '\b(?:date\p{White_Space}+of\p{White_Space}+birth|d\.?o\.?b\.?|born(?:\p{White_Space}+on)?|birthday\p{White_Space}+(?:is|was)(?:\p{White_Space}+on)?)' \
-      '\p{White_Space}*:?\p{White_Space}*' "#{DOB_DATE}" '\b',
+      '\b' "#{DOB_LEAD}" '\p{White_Space}*[:,]?\p{White_Space}*' "#{DOB_DATE}" '\b|\b(?=\d|[jfmasond])' "#{DOB_DATE}" '\b' "#{DOB_TRAIL}",
       Regexp::IGNORECASE,
     )
 
@@ -437,6 +492,8 @@ module Vicary
         Identifiers.iban_spans(text).each { |s, e| claim.call(s, e, "INTERNATIONAL_BANK_ACCOUNT_NUMBER") }
         Identifiers.vin_spans(text).each { |s, e| claim.call(s, e, "VEHICLE_IDENTIFICATION_NUMBER") }
 
+        scan_spans(text, DOB_CLAUSE) { |m| claim.call(m.begin(1), m.end(1), "DATE_OF_BIRTH") }
+
         # Cards need the Luhn gate.
         scan_spans(text, CARD_CANDIDATE) do |m|
           claim.call(m.begin(0), m.end(0), "CREDIT_DEBIT_CARD_NUMBER") if luhn_ok?(m[0].gsub(/\D/, ""))
@@ -446,6 +503,7 @@ module Vicary
         # for a ZIP. Only the digits are claimed.
         if text.match?(FOUR_DIGITS)
           scan_spans(text, STUDENT_ID) { |m| claim.call(m.begin(1), m.end(1), "STUDENT_ID") }
+          scan_spans(text, STUDENT_ID_TRAIL) { |m| claim.call(m.begin(1), m.end(1), "STUDENT_ID") }
         end
 
         # ZIP and AGE come last: both are bare digits and would otherwise claim

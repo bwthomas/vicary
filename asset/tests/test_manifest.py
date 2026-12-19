@@ -42,6 +42,7 @@ def test_both_assets_are_described(tmp_path: Path) -> None:
         "notability.txt.gz",
         "place_countries.txt",
         "place_first_level_divisions.txt",
+        "place_us_ca_divisions.txt",
         "stop_words_never_capitalised.txt",
         "stop_words_sometimes_capitalised.txt",
     }

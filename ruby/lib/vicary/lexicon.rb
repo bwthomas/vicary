@@ -63,6 +63,8 @@ module Vicary
     # Countries and first-level divisions, multi-word names joined with `_`.
     PLACE_COUNTRIES = "place_countries"
     PLACE_FIRST_LEVEL = "place_first_level_divisions"
+    # The first-level divisions the default `state` keep level keeps: US and Canadian.
+    PLACE_US_CA = "place_us_ca_divisions"
 
     # Every word that must never become a name candidate: both halves, unioned.
     # Word for word the list that shipped as a single `stop_words.txt` through

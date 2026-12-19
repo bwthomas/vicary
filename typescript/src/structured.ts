@@ -105,30 +105,56 @@ const IP =
  * keeps this from matching "I ran 3 miles down the road" — a bare
  * number-plus-words pattern has an unacceptable false-positive rate in prose.
  */
+/** USPS state, district, territory and military codes. */
+const USPS_STATES =
+  "AL|AK|AZ|AR|CA|CO|CT|DE|DC|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV" +
+  "|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|PR|GU|VI|AS|MP" +
+  "|FM|MH|PW|AA|AE|AP";
+
+// Python's list plus the USPS Publication 28 primary suffixes, full names only.
 const STREET_SUFFIX =
-  "(?:Street|St|Avenue|Ave|Boulevard|Blvd|Road|Rd|Drive|Dr|Lane|Ln|Court|Ct" +
-  "|Circle|Cir|Place|Pl|Terrace|Ter|Way|Parkway|Pkwy|Highway|Hwy|Trail|Trl" +
-  "|Square|Sq|Loop|Alley|Commons)";
+  "(?:Street|St|Avenue|Ave|Boulevard|Blvd|Road|Rd|Drive|Dr|Lane|Ln|Court|Ct|Circle|Cir|" +
+  "Place|Pl|Terrace|Ter|Way|Parkway|Pkwy|Highway|Hwy|Trail|Trl|Square|Sq|Loop|Alley|Com" +
+  "mons|Annex|Arcade|Bayou|Beach|Bend|Bluffs?|Bottom|Branch|Bridge|Brooks?|Burgs?|Bypas" +
+  "s|Camp|Canyon|Cape|Causeway|Centers?|Cliffs?|Club|Common|Corners?|Course|Courts|Cove" +
+  "s?|Creek|Crescent|Crest|Crossing|Crossroad|Curve|Dale|Dam|Divide|Drives|Estates?|Exp" +
+  "ressway|Extensions?|Falls?|Ferry|Fields?|Flats?|Forest|Forge|Forks?|Fort|Freeway|Gar" +
+  "dens?|Gateway|Glens?|Greens?|Groves?|Harbors?|Haven|Heights|Hills?|Hollow|Inlet|Isla" +
+  "nd|Islands|Isle|Junctions?|Knolls?|Lakes?|Landing|Light|Lights|Lodge|Manors?|Meadows" +
+  "?|Mews|Mills?|Motorway|Mount|Mountains?|Neck|Orchard|Oval|Overpass|Parks|Pass|Passag" +
+  "e|Path|Pike|Pines?|Plains?|Plaza|Points?|Ports?|Prairie|Radial|Ramp|Ranch|Rapids?|Re" +
+  "st|Ridges?|River|Roads|Route|Row|Rue|Run|Shoals?|Shores?|Skyway|Springs?|Spurs?|Squa" +
+  "res|Station|Stravenue|Stream|Streets|Summit|Throughway|Trace|Track|Trafficway|Tunnel" +
+  "|Turnpike|Underpass|Unions?|Valleys?|Viaduct|Views?|Villages?|Ville|Vista|Walks?|Wal" +
+  "l|Ways|Wells?|Park)";
+
+/** Prepositions that make a four-digit year a date rather than a house number. */
+const YEAR_NOT_AFTER = ['in', 'In', 'IN', 'by', 'By', 'of', 'Of', 'since', 'Since', 'until', 'Until', 'from', 'From', 'after', 'After', 'before', 'Before', 'during', 'During', 'around', 'Around', 'circa', 'Circa', 'year', 'Year', 'the', 'The', 'a', 'A', 'new', 'New']
+  .map((w) => `(?<!\\b${w}\\s)`)
+  .join("");
+/** A number a document cites is not a house number: "paragraph 24 Carlos Arturo Plaza". */
+const NUM_NOT_AFTER = ['paragraph', 'Paragraph', 'page', 'Page', 'chapter', 'Chapter', 'section', 'Section', 'line', 'Line', 'figure', 'Figure', 'verse', 'Verse']
+  .map((w) => `(?<!\\b${w}\\s)`)
+  .join("");
 
 const ADDRESS = rx(
-  `\\b\\d{1,6}\\s+` +
+  `\\b(?=\\d)${NUM_NOT_AFTER}(?:(?!(?:1[5-9]|20)\\d\\d\\b)\\d{1,6}|${YEAR_NOT_AFTER}(?:1[5-9]|20)\\d\\d)\\s+` +
     `(?:[NSEW]\\.?|North|South|East|West|Northeast|Northwest|Southeast|Southwest)?\\s*` +
     `(?:[A-Z][A-Za-z.'-]*\\s+){0,4}` +
     `${STREET_SUFFIX}\\b\\.?` +
     // `#` unescaped: `\#` is a SyntaxError under the `u` flag and an identity
     // escape without it. The Python source writes `\#`; they mean the same char.
-    `(?:\\s*(?:Apt|Apartment|Suite|Ste|Unit|#)\\s*[${W}-]+)?`,
+    `(?:\\s*,?\\s*(?:Apt|Apartment|Suite|Ste|Unit|#)\\.?\\s*[${W}-]+)?` +
+    // The city of a full address, only when a USPS state code follows (which stays).
+    `(?:,\\s*(?:[A-Z][A-Za-z.'-]*\\s+){0,2}[A-Z][A-Za-z.'-]*(?=,?\\s+(?:${USPS_STATES})\\b))?`,
   "gu",
 );
 
 /** US ZIP, with the optional +4. Bounded so it can't eat a 5-digit year range. */
-const USPS_STATES =
-  "AL|AK|AZ|AR|CA|CO|CT|DE|DC|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV" +
-  "|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|PR|GU|VI|AS|MP";
 export const ZIP = rx(
   `\\b\\d{5}(?:-\\d{4})?\\b(?=\\s*$|\\s*[,.]|\\s+[A-Z]{2}\\b)` +
     // After a USPS state code the ZIP is a ZIP whatever follows ("ID 83702 please").
-    `|(?<=\\b(?:${USPS_STATES})\\s)\\d{5}(?:-\\d{4})?\\b`,
+    `|(?<=\\s)(?=\\d)(?<=\\b(?:${USPS_STATES})\\s)\\d{5}(?:-\\d{4})?\\b`,
   "g",
 );
 
@@ -138,7 +164,8 @@ const AGE =
 
 /**
  * A student, school, lunch or library number the sentence names as one: "my ID
- * number is 12345", "student # 4471023", "ID# 88213". Only the digits are the
+ * number is 12345", "student # 4471023", "ID# 88213", "my ID at school is 12345",
+ * "my student number, 4471023,". Only the digits are the
  * identifier; the cue stays as the writer's prose. A bare "ID" is a cue only
  * before a marker (number, no, #, :) or after a possessive, so "Boise, ID 83702"
  * stays a ZIP. Spaces and tabs only, so a newline ends the cue.
@@ -148,8 +175,18 @@ const STUDENT_ID = new RegExp(
     "(?:id|i\\.d\\.|identification|number|num|no\\.?|#|code)" +
     "|(?:my|his|her|their|your|our)[ \\t]+(?:id|i\\.d\\.)" +
     "|(?:id|i\\.d\\.)(?=[ \\t]*(?:number|num\\b|no\\b|#|:)))" +
-    "(?:[ \\t]*(?:number|num|no\\.?|#|code))?[ \\t]*(?:(?:is|was|:|-)[ \\t]*)*#?[ \\t]*" +
+    "(?:[ \\t]*(?:number|num|no\\.?|#|code))?" +
+    "(?:[ \\t]+(?:at|for|in)[ \\t]+(?:school|lunch|class|the[ \\t]+library))?" +
+    "[ \\t]*(?:(?:is|was|:|-|,)[ \\t]*)*#?[ \\t]*" +
     "([0-9]{4,10})(?![0-9A-Za-z_-]|[.,/][0-9])",
+  "gi",
+);
+
+/** The same number with its cue after it, in the same sentence: "Put 4471023 on the page, which is my student number." */
+const STUDENT_ID_TRAIL = rx(
+  "\\b([0-9]{4,10})(?![0-9A-Za-z_-]|[.,/][0-9])" +
+    "(?=[^.!?\\n]{0,60}?\\b(?:is|was)\\s+(?:my|his|her|their|our)\\s+" +
+    "(?:student|school|lunch|pupil|library)\\s+(?:id\\b|i\\.d\\.|identification\\b|number\\b|num\\b|no\\b|code\\b))",
   "gi",
 );
 
@@ -199,10 +236,26 @@ const DOB_DATE =
   `(?:\\d{1,2}[/-]\\d{1,2}[/-]\\d{2,4}` +
   `|${MONTH}\\s+\\d{1,2}(?:st|nd|rd|th)?(?:,?\\s+\\d{4})?` +
   `|\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTH}(?:,?\\s+\\d{4})?)`;
-/** Date of birth after a cue; the cue is masked with the date, as before. */
+/** A leading DOB cue: "date of birth is", "birthdate:", "born on", "my birthday was on",
+ * "came into the world on". The cue is masked with the date, as before. */
+const DOB_LEAD =
+  `(?:(?:date\\s+of\\s+birth|birth\\s*date|d\\.?o\\.?b\\.?|birthday)(?:\\s+(?:is|was))?(?:\\s+on)?` +
+  `|born(?:\\s+on)?|came\\s+into\\s+(?:this|the)\\s+world(?:\\s+on)?)`;
+/** A first-person birth cue later in the same clause: "June 3, 2011, the day I was born",
+ * "6/3/2011 is my birthday". Only the date is masked; the cue stays as prose. */
+const DOB_TRAIL =
+  `(?=[^.!?\\n]{0,60}?\\b(?:(?:i\\s+was|we\\s+were)\\s+born` +
+  `|(?:my\\s+(?:mom|mother|mum|parents?)\\s+had|gave\\s+birth\\s+to)\\s+me\\b(?!\\s+(?!(?:at|in)\\b)[a-z])` +
+  `|(?:is|was)\\s+(?:my|our)\\s+(?:birthday|b-?day|birth\\s*date|date\\s+of\\s+birth))\\b)`;
+/** A date the clause before it names as the writer's birth: "The day I was born was
+ * June 3, 2011". Only the date (group 1, which ends the match) is claimed. */
+const DOB_CLAUSE = rx(
+  `\\b(?:day|date|night|morning)\\s+(?:that\\s+)?(?:i\\s+was|we\\s+were)\\s+born\\s+(?:was|is)` +
+    `(?:\\s+on)?\\s+(${DOB_DATE})\\b`,
+  "gi",
+);
 const DOB = rx(
-  `\\b(?:date\\s+of\\s+birth|d\\.?o\\.?b\\.?|born(?:\\s+on)?|birthday\\s+(?:is|was)(?:\\s+on)?)` +
-    `\\s*:?\\s*${DOB_DATE}\\b`,
+  `\\b${DOB_LEAD}\\s*[:,]?\\s*${DOB_DATE}\\b|\\b(?=\\d|[jfmasond])${DOB_DATE}\\b${DOB_TRAIL}`,
   "gi",
 );
 
@@ -543,6 +596,11 @@ export function maskStructured(
   for (const [s, e] of ibanSpans(text)) claim(s, e, "INTERNATIONAL_BANK_ACCOUNT_NUMBER");
   for (const [s, e] of vinSpans(text)) claim(s, e, "VEHICLE_IDENTIFICATION_NUMBER");
 
+  for (const m of text.matchAll(DOB_CLAUSE)) {
+    const end = m.index + m[0].length;
+    claim(end - m[1]!.length, end, "DATE_OF_BIRTH");
+  }
+
   // Cards need the Luhn gate.
   for (const m of text.matchAll(CARD_CANDIDATE)) {
     if (luhnOk(m[0].replace(/\D/g, ""))) {
@@ -556,6 +614,9 @@ export function maskStructured(
     for (const m of text.matchAll(STUDENT_ID)) {
       const end = m.index + m[0].length;
       claim(end - m[1]!.length, end, "STUDENT_ID");
+    }
+    for (const m of text.matchAll(STUDENT_ID_TRAIL)) {
+      claim(m.index, m.index + m[1]!.length, "STUDENT_ID");
     }
   }
 

@@ -768,12 +768,22 @@ module Vicary
       "|(?:[Mm]y|[Oo]ur) +(?:family|parents|ancestors?) +(?:is|are|was|were|came|comes|come)" \
       " +(?:originally +)?from" \
       "|(?:[Mm]y|[Oo]ur) +(?:hometown|home +town|birthplace|birth +place) +(?:is|was)(?: +in)?" \
+      "|(?:[Bb]irth ?[Pp]lace|[Pp]lace +of +[Bb]irth|[Hh]ome ?[Tt]own) *:" \
       ") +(#{PLACE_WORD}(?: #{PLACE_WORD}){0,2})",
     )
 
+    # The same place with its cue after it: "Toledo is the town where I was born".
+    PLACE_TRAIL = Regexp.new(
+      "(?<![#{LETTER}])(#{PLACE_WORD}(?: #{PLACE_WORD}){0,2})(?=,? +(?:" \
+      "(?:is|was) +(?:my|our) +(?:hometown|home +town|birthplace|birth +place)(?![#{LETTER}])" \
+      "|(?:is|was) +(?:the|a) +[^.!?\\n]{0,30}?(?:where|that) +(?:I|we) +(?:was|were) +born" \
+      "))",
+    )
+
     # How far up the place hierarchy a first-person birth or origin cue keeps a place:
-    # "state" (first-level divisions and countries), "country", or "none". Counties,
-    # parishes, cities and towns always mask.
+    # "state" (countries and US and Canadian first-level divisions), "country", or
+    # "none". Foreign first-level divisions, counties, parishes, cities and towns
+    # always mask: the worldwide division list shares names with US cities (Toledo).
     PLACE_KEEP_LEVELS = %w[state country none].freeze
     DEFAULT_PLACE_OF_BIRTH_KEEP = "state"
 
@@ -786,7 +796,16 @@ module Vicary
     # What every PLACE_CUE alternative contains: a cue word, or "from" after a
     # word ending m/e/s/y (I'm, am, are, were, came, was, is, originally). A text
     # with none skips the regex; a bare "from" alone would let nearly every essay in.
-    PLACE_CUE_PREFILTER = /born|raised|grew|home|birth|[mesy] +from/
+    PLACE_CUE_PREFILTER = /born|raised|grew|home|birth|Birth|Home|lace of|[mesy] +from/
+
+    # What follows a kept-level place and makes it a city of the same name instead:
+    # ", <state or postal code>" ("New York, NY"), or a trailing cue that calls it a
+    # town. Mirrors Python's `_place_reads_as_a_city`.
+    PLACE_THEN_DIVISION = Regexp.new("\\A,? +(#{PLACE_WORD}(?: #{PLACE_WORD}){0,2})(?![#{LETTER}])")
+    PLACE_THEN_TOWN = Regexp.new(
+      "\\A,? +(?:is|was) +(?:the|a|my|our) +(?:[#{LOWER}]+ +){0,3}?" \
+      "(?:town|city|village|hometown)(?![#{LETTER}])",
+    )
 
     # A surname the sentence itself declares to be one: "my mom's maiden name was
     # Bora", "her last name used to be Montoya", "my last name is Ortiz". The cue
@@ -2064,10 +2083,25 @@ module Vicary
           {
             "none" => Set.new,
             "country" => countries,
-            "state" => countries | Lexicon.load(Lexicon::PLACE_FIRST_LEVEL),
+            "state" => countries | Lexicon.load(Lexicon::PLACE_US_CA),
           }
         end
         @place_keep_names.fetch(level)
+      end
+
+      # True when what follows +place+ says it is a city, not the division it is named like.
+      def place_reads_as_a_city?(text, place)
+        rest = text[place.end, 80] || ""
+        return true if rest.match?(PLACE_THEN_TOWN)
+
+        m = PLACE_THEN_DIVISION.match(rest)
+        return false if m.nil? || !rest.start_with?(",")
+
+        divisions = Lexicon.load(Lexicon::PLACE_FIRST_LEVEL)
+        # The longest prefix that names a division ("Savannah, Georgia" counts though
+        # Georgia is also a country); a country alone after it ("Ohio, USA") does not.
+        words = m[1].split(" ")
+        words.length.downto(1).any? { |n| divisions.include?(place_keep_key(words.first(n).join(" "))) }
       end
 
       # How a place's text is looked up in {place_keep_names}.
@@ -2390,8 +2424,10 @@ module Vicary
         return [] unless text.match?(PLACE_CUE_PREFILTER)
 
         out = []
-        each_match(text, PLACE_CUE) do |m|
-          out << Candidate.new(m[1], m.begin(1), m.end(1), "LOCATION") unless MONTHS.include?(m[1].downcase)
+        [PLACE_CUE, PLACE_TRAIL].each do |rx|
+          each_match(text, rx) do |m|
+            out << Candidate.new(m[1], m.begin(1), m.end(1), "LOCATION") unless MONTHS.include?(m[1].downcase)
+          end
         end
         out
       end
@@ -2854,7 +2890,9 @@ module Vicary
           cued = cued_places(text).reject { |c| lowered_keep.include?(c.text.downcase) }
           # A place the level keeps stays as written, whatever else read it as a name
           # ("China" is also a given name): its inner candidates are dropped too.
-          kept_spans, cued_masked = cued.partition { |c| kept_places.include?(place_keep_key(c.text)) }
+          kept_spans, cued_masked = cued.partition do |c|
+            kept_places.include?(place_keep_key(c.text)) && !place_reads_as_a_city?(text, c)
+          end
           masked.reject! { |c| kept_spans.any? { |k| k.start <= c.start && c.end <= k.end } }
           absorbing.concat(kept_spans)
           masked.concat(cued_masked)

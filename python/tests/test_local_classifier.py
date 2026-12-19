@@ -96,6 +96,17 @@ def test_structured_entities_are_masked(text: str, placeholder: str) -> None:
         # "my idea" is not "my ID", and a newline ends the cue.
         ("my idea 12345 here", "my idea 12345 here"),
         ("my ID\n123456 here", "my ID\n123456 here"),
+        # The cue after the number, in the same sentence.
+        ("Put 4471023 on the top of the page, which is my student number.",
+         "Put {STUDENT_ID} on the top of the page, which is my student number."),
+        ("I scored 1450, which is my school record.", "I scored 1450, which is my school record."),
+        ("Put 4471023 on top. That is my student number.",
+         "Put 4471023 on top. That is my student number."),
+        # A comma after the cue, and where the ID is from.
+        ("My student number, 4471023, was on the card.",
+         "My student number, {STUDENT_ID}, was on the card."),
+        ("My ID at school is 4471023.", "My ID at school is {STUDENT_ID}."),
+        ("My ID card was lost in 2019.", "My ID card was lost in 2019."),
     ],
 )
 def test_a_cued_student_id_masks_only_its_digits(text: str, expected: str) -> None:
@@ -453,6 +464,72 @@ def test_held_out_gap_shapes_are_masked_and_lookalikes_are_not(text: str, expect
     assert redactor.redact_inbound(text).text == expected
 
 
+# SCRIBLE-678: a DOB cue with "is"/"was" after it, more cue words, and a first-person
+# birth cue AFTER the date (the 0.5.1 held-out leak). Only the date is masked then.
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("My date of birth is 5/3/2010.", "My {DATE_OF_BIRTH_1}."),
+        ("Birthdate: 05/03/2010", "{DATE_OF_BIRTH_1}"),
+        ("My birthday was on March 4, 2011.", "My {DATE_OF_BIRTH_1}."),
+        ("I came into this world on March 4, 2011.", "I {DATE_OF_BIRTH_1}."),
+        ("Since March 4, 2011, the day I was born, we lived here.",
+         "Since {DATE_OF_BIRTH_1}, the day I was born, we lived here."),
+        ("March 4, 2011 is my birthday.", "{DATE_OF_BIRTH_1} is my birthday."),
+        ("On 3/4/2011 we were born, my twin and me.",
+         "On {DATE_OF_BIRTH_1} we were born, my twin and me."),
+        # Negatives: no birth cue, not first person, or the cue is in another sentence.
+        ("Ever since May 31, 2009, the day we moved, I liked it.",
+         "Ever since May 31, 2009, the day we moved, I liked it."),
+        ("On July 4, 1776, the nation was born.", "On July 4, 1776, the nation was born."),
+        ("On February 12, 1809 he was born in a cabin.",
+         "On February 12, 1809 he was born in a cabin."),
+        ("We left on May 3, 2010. Years later I was born.",
+         "We left on May 3, 2010. Years later I was born."),
+        # A comma after a lead cue; a "day I was born" clause; the parent had me.
+        ("My birth date, May 3, 2012, is soon.", "My {DATE_OF_BIRTH_1}, is soon."),
+        ("The day I was born was June 3, 2012.", "The day I was born was {DATE_OF_BIRTH_1}."),
+        ("It was 6/3/2012 when my mom had me.", "It was {DATE_OF_BIRTH_1} when my mom had me."),
+        ("The day the war ended was May 8, 1945.", "The day the war ended was May 8, 1945."),
+        ("On 6/3/2012 my mom had me clean my room.",
+         "On 6/3/2012 my mom had me clean my room."),
+        ("I was born in Ohio, and on 6/3/2012 we moved.",
+         "I was born in Ohio, and on 6/3/2012 we moved."),
+    ],
+)
+def test_dob_cues_before_and_after_the_date(text: str, expected: str) -> None:
+    from vicary import build_redactor_if_enabled
+
+    redactor = build_redactor_if_enabled("guard-native", render="placeholder")
+    assert redactor.redact_inbound(text).text == expected
+
+
+# SCRIBLE-678: USPS suffixes, the city before a state code, territory codes; a year after
+# a preposition or a cited paragraph number is not a house number. Names are another
+# detector's business, so only the ADDRESS and ZIP spans are asserted.
+@pytest.mark.parametrize(
+    ("text", "masked", "kept"),
+    [
+        ("Mail it to 120 Schmidt Well, Suite 643, Joplin, MO 64801 please.",
+         "Mail it to {ADDRESS_1}, MO {ZIP_CODE_1} please.", ""),
+        ("We live at 51 Buckley Falls now.", "We live at {ADDRESS_1} now.", ""),
+        ("Write to Koror, PW 96940 soon.", "{ZIP_CODE_1}", ""),
+        ("In 1998 Jurassic Park came out.", "", "1998 Jurassic Park"),
+        ("The 2017 Ford Focus parks itself.", "", "2017"),
+        ("In paragraph 6 Dr. Huang says so.", "", "6"),
+    ],
+)
+def test_address_suffixes_city_and_lookalikes(text: str, masked: str, kept: str) -> None:
+    from vicary import build_redactor_if_enabled
+
+    out = build_redactor_if_enabled("guard-native", render="placeholder").redact_inbound(text).text
+    assert masked in out
+    if kept:
+        assert kept in out and "{ADDRESS" not in out
+    else:
+        assert "96940" not in out
+
+
 def test_a_first_person_birth_cue_masks_the_place_unless_a_country_or_state() -> None:
     from vicary.name_candidates import cued_places
     assert [c.text for c in cued_places("I was born in Joplin, Missouri.")] == ["Joplin"]
@@ -489,3 +566,44 @@ def test_place_of_birth_keep_levels_and_refusals() -> None:
     assert build_redactor_if_enabled("off", place_of_birth_keep="NONE") is None
     redactor = build_redactor_if_enabled("guard-native", place_of_birth_keep="country")
     assert redactor.redact_inbound("I was born in Ohio.").text == "I was born in {LOCATION_1}."
+
+
+def test_a_place_of_birth_cued_after_the_place() -> None:
+    """SCRIBLE-678: "Toledo is the town where I was born"; someone else's birthplace stays."""
+    from vicary.name_candidates import cued_places
+    assert [c.text for c in cued_places("Toledo is the town where I was born.")] == ["Toledo"]
+    assert [c.text for c in cued_places("I said Kearney was my hometown.")] == ["Kearney"]
+    nyc = "New York City is the place that I was born in."
+    assert [c.text for c in cued_places(nyc)] == ["New York City"]
+    assert cued_places("Paris is the city where he was born.") == []
+    assert cued_places("Toledo is the town. I was born in May.") == []
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # A US city named like a foreign province (Spain's Toledo) masks.
+        ("I was born in Toledo.", None),
+        # US states, Canadian provinces and countries stay.
+        ("I was born in Georgia.", "I was born in Georgia."),
+        ("I'm from Ontario, Canada.", "I'm from Ontario, Canada."),
+        ("I was born in Ohio, USA.", "I was born in Ohio, USA."),
+        # A kept name followed by a division, or called a town, is a city.
+        ("I was born in New York, NY.", "I was born in {LOCATION_1}, NY."),
+        ("Ohio is the state where I was born.", "Ohio is the state where I was born."),
+        # A form label cues the place.
+        ("Birthplace: Tulsa, OK", "Birthplace: {LOCATION_1}, OK"),
+        ("Birthplace: Georgia", "Birthplace: Georgia"),
+    ],
+)
+def test_place_of_birth_keeps_us_ca_divisions_not_their_city_homonyms(
+    text: str, expected: str | None
+) -> None:
+    """SCRIBLE-678: the worldwide division list kept Toledo, Savannah and Yuma as provinces."""
+    from vicary import build_redactor_if_enabled
+    redactor = build_redactor_if_enabled("guard-native")
+    out = redactor.redact_inbound(text).text
+    if expected is None:  # masked; which placeholder type is the typing pass's call
+        assert "Toledo" not in out and "{" in out
+    else:
+        assert out == expected
