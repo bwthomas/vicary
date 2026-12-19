@@ -138,6 +138,19 @@ def write(
         ),
     }
 
+    from vicary_build import fame
+
+    fame_path = config.DATA_DIR / fame.FAME_ASSET
+    if fame_path.exists():
+        described = fame.describe(fame_path)
+        entries[fame_path.name] = {
+            "format": described["format"],
+            "sha256": sha256_of(fame_path),
+            "bytes": fame_path.stat().st_size,
+            "bands": described["bands"],
+            "min_package_version": floor(fame_path.name, described["format"]),
+        }
+
     # Checksummed where they are authored, not from a staged copy. A second
     # tracked copy inside `data/` would be a second thing to bump per cut, which
     # is exactly how two front doors end up with different word lists.

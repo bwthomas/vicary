@@ -152,6 +152,10 @@ module Vicary
     # a bad value raises ArgumentError) is how far up the place hierarchy a first-person birth or
     # origin cue keeps a place; counties, cities and towns always mask.
     #
+    # `options[:full_name_min_sitelinks]` (10, 20, 50, 100 or 200; default 10) is the fame dial: a
+    # `full_name`-tier notable keeps only with at least that many Wikidata sitelinks. Any other
+    # value raises ArgumentError.
+    #
     # `options[:candidate_source]` is a host's own detector: called with the text, it returns
     # Candidates that then face every name filter; see {Candidates.join_candidates}.
     # - Offsets are Ruby character indices (`String#index`); Python's are code points and
@@ -174,6 +178,9 @@ module Vicary
         ),
         place_of_birth_keep: Candidates.check_place_of_birth_keep(
           options.fetch(:place_of_birth_keep, Candidates::DEFAULT_PLACE_OF_BIRTH_KEEP)
+        ),
+        full_name_min_sitelinks: Fame.check_full_name_min_sitelinks(
+          options.fetch(:full_name_min_sitelinks, Fame::DEFAULT_FULL_NAME_MIN_SITELINKS)
         )
       )
       if options[:sources].is_a?(Sources::Allowlist) &&
@@ -250,6 +257,7 @@ module Vicary
             skip_kinds: skipped,
             candidate_source: options[:candidate_source],
             place_of_birth_keep: options[:place_of_birth_keep],
+            full_name_min_sitelinks: options[:full_name_min_sitelinks],
           ),
         )
         # A kept kind won its overlaps and stays as written; a candidate inside a kept

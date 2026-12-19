@@ -90,6 +90,7 @@ from typing import NamedTuple
 
 from vicary import _re as re
 from vicary import _whitespace as _ws
+from vicary import fame as _fame
 from vicary import lexicon
 from vicary import lists as _lists
 from vicary.sources import DocumentSources, SourceAllowlist, round_setting, without_possessive
@@ -2872,6 +2873,131 @@ class LiteraryEvidence:
         return False
 
 
+#: Words that put a person in the public record — what they made, did or are
+#: known for, or where a student meets them (class, a book, a screen). A
+#: ``full_name``-tier notable keeps only with one of these in its sentence: on the
+#: held-out draws 96% of whole-name leaks were that tier, a classmate or relative
+#: who shares a famous name ("Taylor Swift lives two doors down from me"), and the
+#: sentence that writes about the famous one almost always says why they are known.
+#: Plain ASCII, matched on the lower-cased sentence, so every port reads it alike.
+_PUBLIC_CUE = re.compile(
+    r"(?<![a-z])(?:"
+    r"(?:learned|learning|read|reading|heard|wrote|writing|report|reports|article"
+    r"|essay|documentary|movie|film|book|video) +(?:about|on)"
+    r"|according +to|once +said|famously|quoted?|quotes|known +for|author|novel"
+    r"|poem|poet|history|historical|historian|president|king|queen|emperor|famous"
+    r"|celebrity|documentary|movie|film|actor|actress|singer|songs?|album|rapper"
+    r"|nba|nfl|mlb|olympics?|championships?|scientist|invented|inventor|discovered"
+    r"|theory|textbook|chapter|biography|speech|war|century|painting|painted|artist"
+    r"|composer|civil +rights|senator|governor|congress|elected|election|news"
+    r"|youtube|nobel|award|museum|statue|hero|legend|studied|studying"
+    r")(?![a-z])"
+    # A year dates the sentence to history: "broke the color line in 1947".
+    r"|(?<![0-9])(?:1[0-9]|20)[0-9]{2}s?(?![0-9])"
+)
+
+#: The name read or cited as a source: "I read Toni Morrison the way…", "As
+#: Malcolm Gladwell argues, …". Checked on the text either side of the name.
+_READ_BEFORE = re.compile(r"(?<![a-z])(?:i|we|you) +(?:read|reread|quote|cite) +\Z")
+#: An author named after the work: "we read Of Mice and Men by John Steinbeck".
+_READ_BY = re.compile(r"(?<![a-z])(?:read|reading|reread)(?![a-z]).* by +\Z")
+#: One encounter is the public figure's mark, not a contact's: "I met Barack
+#: Obama once", "we got to see Simone Biles in person".
+_MET_BEFORE = re.compile(r"(?<![a-z])(?:met|meet|see|saw|seen) +\Z")
+_MET_ONCE = re.compile(r"^ +(?:once|one +time|in +person)(?![a-z])")
+_CITED_AS = re.compile(r"(?:^|,) *as +\Z")
+_CITED_VERB = re.compile(
+    r"^(?:'s)? +(?:argues|argued|writes|wrote|says|said|puts +it|notes|noted"
+    r"|explains|explained|observes|observed|claims|claimed)(?![a-z])"
+)
+
+
+#: A school day or the family's own words for itself, which put the writer's life
+#: in a sentence as surely as "I" does: "At the science fair, Mark Jackson beat
+#: everyone", "Grandma Ann Young turned ninety". Informal kin words only: a
+#: biography says "his mother" and "her brother" too. A public cue still outranks
+#: it. School words that public stories use too are left out: bus (Rosa Parks),
+#: lunch counter, camp, class (working class), coach, practice, gym, grade.
+_WRITERS_LIFE = re.compile(
+    r"(?<![a-z])(?:science +fair|spelling +bee|classmates?"
+    r"|homeroom|recess|cafeteria|tryouts|field +trip|sleepover"
+    r"|playground|locker|homework"
+    r"|mom|moms|mommy|dad|dads|daddy|grandma|grandpa|granny|nana|abuela|abuelo"
+    r"|uncle|aunt|auntie|cousin|cousins|stepmom|stepdad|stepbrother|stepsister)(?![a-z])"
+)
+
+
+def _sentence_around(text: str, start: int, end: int) -> tuple[str, str]:
+    """The lower-cased text of the name's sentence either side of it."""
+    left = re.split(r"[.!?\n]", text[max(0, start - _RELATION_WINDOW):start])[-1].lower()
+    right = re.split(r"[.!?\n]", text[end:end + _RELATION_WINDOW], maxsplit=1)[0].lower()
+    return left, right
+
+
+def puts_the_writer_beside_an_uncued_name(text: str, start: int, end: int) -> bool:
+    """Whether the name's sentence has the writer's life in it and no sign the name is public.
+
+    This is when a ``full_name``-tier notable is masked: such a sentence is about
+    someone in the writer's life who shares a famous name. A sentence with neither
+    the writer nor a public cue ("Rosa Parks did not plan to be the story") gives
+    no reason to doubt the famous reading, and keeps it.
+    """
+    left, right = _sentence_around(text, start, end)
+    sentence = left + " " + right
+    return bool(
+        (
+            any(token in _FIRST_PERSON for token in _ANY_TOKEN.findall(sentence))
+            or _WRITERS_LIFE.search(sentence)
+        )
+        and not has_public_cue(text, start, end)
+    )
+
+
+def has_public_cue(text: str, start: int, end: int) -> bool:
+    """Whether the name's own sentence, the name excluded, says it is a public one."""
+    left, right = _sentence_around(text, start, end)
+    if _PUBLIC_CUE.search(left) or _PUBLIC_CUE.search(right):
+        return True
+    if _READ_BEFORE.search(left) or _READ_BY.search(left):
+        return True
+    if _MET_BEFORE.search(left) and _MET_ONCE.match(right):
+        return True
+    return bool(_CITED_AS.search(left) and _CITED_VERB.match(right))
+
+
+#: More first-person contact shapes around a name, beyond the relation noun and
+#: the contact verb: a superlative "the funniest kid I know is", "my buddy", "in
+#: my class,", "me and", "partners with" before it; "is my", "lives two doors
+#: down", "lets me" after it. "X is my favorite/hero/idol/role model/inspiration"
+#: is admiration, not contact, and stays out — "My Cousin Vinny is my favorite
+#: movie" too.
+_PEOPLE = r"(?:person|people|kid|kids|friend|girl|boy|guy|player|student|teacher|man|woman|lady)"
+_MORE_BEFORE = re.compile(
+    r"(?:(?<![a-z])the +(?:[a-z]+est|most +[a-z]+|best|worst) +" + _PEOPLE
+    + r" +(?:i +(?:know|knew|have +ever +met|ever +met)|in +my +[a-z]+|at +my +[a-z]+)"
+    r" +(?:is|was) +"
+    r"|(?<![a-z])(?:my|our) +(?:buddy|pal|bff|bestie|partner|teammate|lab +partner) +"
+    r"|(?<![a-z])(?:in|from) +my +(?:class|grade|school|neighborhood|street|team|church),? +"
+    r"|(?<![a-z])me +and +|(?<![a-z])partners? +with +)\Z"
+)
+_MORE_AFTER = re.compile(
+    r"^(?:'s)? +(?:is|was) +(?:my|our) +"
+    r"(?!(?:all[ -]+time +)?(?:favou?rite|hero|idol|role +model|inspiration)(?![a-z]))"
+    r"|^ +(?:lives|lived) +(?:next +door|down +the +street|across +the +street"
+    r"|near +(?:me|us)|by +(?:me|us)|on +my +street|[a-z]+ +doors? +down)"
+    r"|^ +(?:always +|sometimes +|never +)?(?:lets|let|lent|lends|gave|gives|drove"
+    r"|drives|picked|picks|beat|beats) +(?:me|us)(?![a-z])"
+)
+
+
+def more_contact_frames(before: str, after: str) -> bool:
+    """Whether a superlative, buddy, classmate or neighbour frame ties the name to the writer.
+
+    ``before`` and ``after`` are the lower-cased text either side of the name.
+    """
+    return bool(_MORE_BEFORE.search(before) or _MORE_AFTER.match(after))
+
+
 def names_someone_the_writer_knows(text: str, start: int, end: int) -> bool:
     """Whether a first-person relation is syntactically attached to this name.
 
@@ -2905,6 +3031,8 @@ def names_someone_the_writer_knows(text: str, start: int, end: int) -> bool:
         return True
     if _COORDINATED_BEFORE.search(before) or _COORDINATED_AFTER.match(after):
         return True
+    if more_contact_frames(before, after):
+        return True
     # The relation expressed as distance — "Alice Adams, who lives two doors down
     # from us". Same attachment requirement (the clause is the appositive that
     # follows the name), plus a first-person pronoun, because "two doors down"
@@ -2923,6 +3051,7 @@ def corroborated_surnames(
     notable: NotabilityOracle,
     keep: frozenset[str] = frozenset(),
     tier: NotabilityTierOracle | None = None,
+    refuse: Callable[[Candidate], bool] | None = None,
 ) -> frozenset[str]:
     """Surnames this document has already established belong to a public figure.
 
@@ -2969,7 +3098,10 @@ def corroborated_surnames(
             # naming him — arguably better, since it is not the student's writing.
             pass
         elif tier is not None:
-            if tier(name) != CORROBORATING_TIER:
+            # `notable` and `refuse` too: a full name the fame dial or a namesake
+            # sentence masks must not vouch for its bare surname elsewhere.
+            if tier(name) != CORROBORATING_TIER or not notable(name) or (
+                    refuse is not None and refuse(candidate)):
                 continue
         elif not notable(name) or is_public_landmark(name):
             continue
@@ -3064,6 +3196,7 @@ def candidates_to_mask(
     candidate_source: CandidateSource | None = None,
     literary_text: str | None = None,
     place_of_birth_keep: str = DEFAULT_PLACE_OF_BIRTH_KEEP,
+    full_name_min_sitelinks: int = _fame.DEFAULT_FULL_NAME_MIN_SITELINKS,
 ) -> list[Candidate]:
     """The candidates :func:`mask_candidates` would mask, right to left.
 
@@ -3082,9 +3215,16 @@ def candidates_to_mask(
     on, when ``text`` has placeholders in it (see :func:`literary_reading`); it
     defaults to ``text``. ``place_of_birth_keep`` is how far up the hierarchy a
     first-person birth or origin cue keeps a place (see :data:`PLACE_KEEP_LEVELS`).
+    ``full_name_min_sitelinks`` is the fame dial: a ``full_name``-tier name whose
+    human has fewer Wikidata sitelinks is not notable (see :mod:`vicary.fame`);
+    10, the default, is the tier as shipped.
     """
     literary_cue_window = check_literary_cue_window(literary_cue_window)
     place_of_birth_keep = check_place_of_birth_keep(place_of_birth_keep)
+    if notable is not None and notability_tier is not None:
+        notable = _fame.dialled(notable, notability_tier, full_name_min_sitelinks)
+    else:
+        _fame.check_full_name_min_sitelinks(full_name_min_sitelinks)
     lowered_keep = {k.lower() for k in keep}
     candidates = find_candidates(
         text, given_name=given_name,
@@ -3104,7 +3244,8 @@ def candidates_to_mask(
     established: frozenset[str] = frozenset()
     if corroborate and notable is not None:
         established = corroborated_surnames(
-            candidates, notable, keep, tier=notability_tier
+            candidates, notable, keep, tier=notability_tier,
+            refuse=lambda c: puts_the_writer_beside_an_uncued_name(text, c.start, c.end),
         )
     # Built on the writer's text, before any of it is masked.
     literary = (
@@ -3163,7 +3304,17 @@ def candidates_to_mask(
             # names in this tier alone; no threshold separates them from the
             # curriculum (Atticus Finch sits BELOW the hole in sitelinks), so the
             # separation has to come from the sentence.
-            if not uncued_literary and not (
+            # A full_name-tier notable in a sentence about the writer keeps only
+            # where the sentence says it is a public one; otherwise it is masked
+            # as the namesake it usually is.
+            uncued_full = (
+                notability_tier is not None
+                and notability_tier(name) == "full_name"
+                and puts_the_writer_beside_an_uncued_name(
+                    text, candidate.start, candidate.end
+                )
+            )
+            if not uncued_literary and not uncued_full and not (
                 title_relation_refusal
                 and notability_tier is not None
                 and notability_tier(name) in OVERRIDABLE_TIERS
@@ -3233,27 +3384,70 @@ def candidates_to_mask(
 #: themselves; a plain "last name is" needs the writer's own "my"/"our", because
 #: "Romeo's last name is Montague" is literary analysis — unless the sentence
 #: dates the name to "before" something, which only a changed name needs ("her
-#: last name was Ruiz before the wedding"). Words are joined by spaces only, so a
-#: newline ends the cue.
+#: last name was Ruiz before the wedding"), as does a name kept through a
+#: marriage ("kept her family name, Day,"), a name "before marriage", a "still
+#: Miss Prado", "was born Lin and took my dad's name" and "was a Washington
+#: before she married". Words are joined by spaces only, so a
+#: newline ends the cue. A label may end in a colon, comma or dash ("Mother's
+#: maiden name - Moreno"), and "grew up with the last name" or "was born with the
+#: last name" declares one too.
+#: The surname may be lower case, because students often write it so ("my mom's
+#: maiden name is poole"): on the held-out maiden-name templates every lower-case
+#: surname leaked. A lower-case one is one word and is masked only when it is no
+#: English word (:data:`_SURNAME_NOT_WORDS`), so "my last name is hard to spell"
+#: keeps "hard"; the cost is the 3% of surnames that are words ("young", "day").
 _SURNAME_WORD = r"[" + _UPPER + r"][" + _LETTER + r"'’-]*"
+_SURNAME_ANY = r"[" + _LETTER + r"][" + _LETTER + r"'’-]*"
 _SURNAME_CUE = re.compile(
     r"(?<![" + _LETTER + r"])(?:"
-    r"[Mm]aiden +[Nn]ame(?: +(?:was|is)| *[:,])"
+    r"[Mm]aiden +[Nn]ame(?: +(?:was|is)| *[:,\-–—])"
     r"|(?:[Ll]ast +[Nn]ame|[Ss]urname) +used +to +be"
+    r"|(?:grew +up|was +born|were +born) +with +(?:the|a|her|his|their|my|our)"
+    r" +(?:last|family|maiden) +name(?: *[:,\-–—])?"
     r"|(?:[Mm]y|[Oo]ur) +(?:[" + _LOWER + r"][" + _LOWER + r"'’]* +){0,2}"
     r"(?:[Ll]ast +[Nn]ame|[Ss]urname) +(?:was|is)"
-    r") +(" + _SURNAME_WORD + r"(?: " + _SURNAME_WORD + r")?)"
+    r") +(" + _SURNAME_ANY + r"(?: " + _SURNAME_WORD + r")?)"
     r"|(?<![" + _LETTER + r"])(?:[Ll]ast +[Nn]ame|[Ss]urname) +was +("
-    + _SURNAME_WORD + r"(?: " + _SURNAME_WORD + r")?) +before(?![" + _LETTER + r"])"
+    + _SURNAME_ANY + r"(?: " + _SURNAME_WORD + r")?) +before(?![" + _LETTER + r"])"
+    r"|(?<![" + _LETTER + r"])(?:"
+    r"(?:[Kk]ept|[Kk]eeps|[Kk]eep) +(?:her|his|their|my|our) +(?:family|maiden|last|old)"
+    r" +name *[:,\-–—]?"
+    r"|[Nn]ame +before +(?:marriage|(?:she|he|they) +(?:got +)?married|the +wedding)"
+    r" +(?:was|is) *[:,\-–—]?"
+    r"|(?:still|was|is|called|named) +(?:[Mm]iss|[Mm]s\.?|[Mm]rs\.?)"
+    r") +(" + _SURNAME_ANY + r"(?: " + _SURNAME_WORD + r")?)"
+    r"|(?<![" + _LETTER + r"])(?:was|were) +born +(" + _SURNAME_ANY + r")"
+    r"(?=,? +(?:and|but) +(?:took|changed|kept|became|then))"
+    r"|(?<![" + _LETTER + r"])(?:was|were) +an? +(" + _SURNAME_ANY + r")"
+    r" +before +(?:she|he|they) +(?:got +)?married"
 )
+
+#: Lower-case words after a surname cue that describe the name rather than give
+#: it, and that neither lexicon lists: "my last name is hyphenated".
+_SURNAME_NOT_WORDS = frozenset(("hyphenated", "spelled", "spelt", "pronounced"))
+
+
+def _is_cued_surname(word: str) -> bool:
+    """Whether a cue's lower-case ``word`` reads as a surname, not an English word."""
+    folded = _fold(word)
+    return not (
+        folded in _stop_words()
+        or folded in _COMMON_LOWER_CASE
+        or folded in _SURNAME_NOT_WORDS
+    )
 
 
 def cued_surnames(text: str) -> list[Candidate]:
     """Every surname a maiden-name or last-name cue declares, as NAME candidates."""
     found = []
     for m in _SURNAME_CUE.finditer(text):
-        group = 1 if m.group(1) is not None else 2
-        found.append(Candidate(m.group(group), m.start(group), m.end(group)))
+        group = next(g for g in range(1, _SURNAME_CUE.groups + 1) if m.group(g) is not None)
+        start, end = m.start(group), m.end(group)
+        if not text[start].isupper():
+            end = start + len(m.group(group).split(" ")[0])
+            if not _is_cued_surname(text[start:end]):
+                continue
+        found.append(Candidate(text[start:end], start, end))
     return found
 
 
@@ -3379,6 +3573,7 @@ def mask_candidates(
     skip_kinds: frozenset[str] = frozenset(),
     candidate_source: CandidateSource | None = None,
     place_of_birth_keep: str = DEFAULT_PLACE_OF_BIRTH_KEEP,
+    full_name_min_sitelinks: int = _fame.DEFAULT_FULL_NAME_MIN_SITELINKS,
 ) -> tuple[str, int]:
     """Mask every candidate the notability filter does not keep.
 
@@ -3434,6 +3629,7 @@ def mask_candidates(
         candidate_source: A caller's own detector, as for
             :func:`candidates_to_mask`.
         place_of_birth_keep: As for :func:`candidates_to_mask`.
+        full_name_min_sitelinks: As for :func:`candidates_to_mask`.
 
     Returns:
         ``(masked_text, spans_masked)``.
@@ -3458,6 +3654,7 @@ def mask_candidates(
         skip_kinds=skip_kinds,
         candidate_source=candidate_source,
         place_of_birth_keep=place_of_birth_keep,
+        full_name_min_sitelinks=full_name_min_sitelinks,
     )
     # Right to left so earlier offsets stay valid as the text shrinks.
     for candidate in masked:

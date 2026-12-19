@@ -120,6 +120,22 @@ def _cmd_given_tiers(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_fame(args: argparse.Namespace) -> int:
+    """Re-cut ``fame.txt.gz`` from the cached ``humans`` fetch and the shipped ``full`` tier."""
+    from vicary_build import fame, gazetteer
+
+    out = config.DATA_DIR / fame.FAME_ASSET
+    written = fame.rebuild(
+        Path(args.cache_dir).expanduser(), config.DATA_DIR / gazetteer.ASSET_NAME, out
+    )
+    for band, entries in fame.describe(out)["bands"].items():
+        print(f"band {band}: {entries:,} entries", file=sys.stderr)
+    print(f"{out.name} written: {written:,} bytes", file=sys.stderr)
+    rewritten = manifest.write(rebuilt={fame.FAME_ASSET})
+    print(f"manifest rewritten: {rewritten}")
+    return 0
+
+
 def _cmd_literary_tier(args: argparse.Namespace) -> int:
     """Add or re-cut only the ``literary`` tier, in place (see `recut` for why)."""
     from vicary_build import gazetteer
@@ -235,6 +251,16 @@ def main(argv: list[str] | None = None) -> int:
         "--census", default=None, help=f"defaults to ${config.CENSUS_CSV_ENV_VAR}"
     )
     literary.set_defaults(func=_cmd_literary_tier)
+
+    fame_cmd = sub.add_parser(
+        "fame",
+        help="re-cut the fame-dial asset from the cached humans fetch, offline",
+    )
+    fame_cmd.add_argument(
+        "--cache-dir", required=True,
+        help="the `fetch --cache-dir` holding humans.json",
+    )
+    fame_cmd.set_defaults(func=_cmd_fame)
 
     refresh = sub.add_parser(
         "manifest", help="re-checksum the tracked payload without rebuilding it"

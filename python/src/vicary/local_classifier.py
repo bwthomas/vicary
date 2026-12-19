@@ -41,6 +41,7 @@ from dataclasses import dataclass, field
 from vicary import _re as re
 from vicary import _whitespace as _ws
 from vicary import categories, identifiers
+from vicary.fame import DEFAULT_FULL_NAME_MIN_SITELINKS, check_full_name_min_sitelinks
 from vicary.gazetteer import bound
 from vicary.name_candidates import (
     DEFAULT_LITERARY_CUE_WINDOW,
@@ -556,6 +557,7 @@ class LocalNameClassifier:
         detector_modes: Mapping[str, str] | None = None,
         candidate_source: CandidateSource | None = None,
         place_of_birth_keep: str = DEFAULT_PLACE_OF_BIRTH_KEEP,
+        full_name_min_sitelinks: int = DEFAULT_FULL_NAME_MIN_SITELINKS,
     ) -> None:
         self.identity = identity or StudentIdentity()
         self.candidates = candidates
@@ -590,6 +592,7 @@ class LocalNameClassifier:
         self.sources = sources
         self.candidate_source = candidate_source
         self.place_of_birth_keep = check_place_of_birth_keep(place_of_birth_keep)
+        self.full_name_min_sitelinks = check_full_name_min_sitelinks(full_name_min_sitelinks)
         #: Entity type -> ``on``/``skip``/``keep`` (:mod:`vicary.categories`).
         #: Absent, every type is on: the classifier never reads the environment;
         #: :class:`~vicary.redaction.Redactor` resolves it.
@@ -770,6 +773,7 @@ class LocalNameClassifier:
                 skip_kinds=skipped,
                 candidate_source=self.candidate_source,
                 place_of_birth_keep=self.place_of_birth_keep,
+                full_name_min_sitelinks=self.full_name_min_sitelinks,
                 # A literary cue's distance is the writer's, not the placeholders'.
                 literary_text=(literary_reading(text, [(s, e) for s, e, _ in spans])
                                if spans else None),

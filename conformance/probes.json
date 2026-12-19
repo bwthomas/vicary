@@ -147,6 +147,11 @@
       "id": "writer-contact-frames",
       "why": "SCRIBLE-678: a name the writer is in contact with masks even when a notable person or a stray capital would keep it; figurative verbs and book retellings stay kept. The `$`/`\\z` anchor, `\\s` vs White_Space and the two-word gap are where engines can drift.",
       "text": "Rough Road Ahead: Do Not Exceed Posted Speed Limit. I asked Oviya what they thought. A kid in my class named Thomas Hill disagreed with me. The new kid, James Henry, sits in the back row. Cathy then texted me. When Ashley sat next to me at lunch, we argued.\nHarry Potter taught me about friendship. Atticus Finch showed me what courage is. In the story the boy, Tom Sawyer, tricks his friends. The main character, a girl named Katniss Everdeen, volunteers. I met Barack Obama once."
+    },
+    {
+      "id": "famous-namesake-and-maiden-cues",
+      "why": "SCRIBLE-678: a full_name-tier notable in a sentence about the writer's life masks unless the sentence says why the name is public (a cue word, a year, 'I read', 'As X argues', 'met X once'); a sentence with neither keeps. Maiden-name cues take a dash label, 'grew up with the last name' and changed-name frames, and a lower-case surname that no lexicon lists. The `\\A`/`\\Z` anchors, the sentence split on [.!?\\n] and the lexicon veto are where engines can drift.",
+      "text": "Taylor Swift lives two doors down from me. At the science fair, Michael Jordan beat everyone. Grandma Rosa Parks turned ninety in May. We learned about Rosa Parks in history class. Jackie Robinson broke the color line in 1947. Rosa Parks did not plan to be the story, and that is the point. As Malcolm Gladwell argues, the trend is older. I met Barack Obama once. Michael Jordan is my hero.\nMother's maiden name - Moreno\nmy mom grew up with the last name yorke. my last name is hard to spell. My mother was born Lin and took my dad's name. back when my mom was still miss prado, she taught. my mom was a riddle before she married my dad."
     }
   ],
   "gazetteer_names": [

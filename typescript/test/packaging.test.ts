@@ -150,6 +150,7 @@ test("the asset check names every file it needs, and passes only on all of them"
   // read at load, and a missing manifest fails the digest check rather than the
   // asset check.
   assert.deepEqual(packContents.missingAssets(["assets/notability.txt.gz"]), [
+    "assets/fame.txt.gz",
     "assets/MANIFEST.json",
     "assets/stop_words_never_capitalised.txt",
     "assets/stop_words_sometimes_capitalised.txt",

@@ -30,6 +30,7 @@ import { readFileSync } from "node:fs";
 /** Files that must be in the tarball or the package cannot redact. */
 export const REQUIRED_ASSET_FILES = [
   "assets/notability.txt.gz",
+  "assets/fame.txt.gz",
   "assets/MANIFEST.json",
   "assets/stop_words_never_capitalised.txt",
   "assets/stop_words_sometimes_capitalised.txt",

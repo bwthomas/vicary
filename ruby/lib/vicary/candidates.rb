@@ -829,16 +829,102 @@ module Vicary
     # by themselves; a plain "last name is" needs the writer's own "my"/"our",
     # unless the sentence dates the name to "before" something. Words are joined
     # by spaces only, so a newline ends the cue.
+    # A name kept through a marriage ("kept her family name, Day,"), a name "before
+    # marriage", a "still Miss Prado", "was born Lin and took my dad's name" and
+    # "was a Washington before she married" declare one too, as do a label ending in
+    # a colon, comma or dash ("Mother's maiden name - Moreno") and "grew up with the
+    # last name". The surname may be lower case, because students often write it so;
+    # a lower-case one is one word and is masked only when it is no English word
+    # (see {SURNAME_NOT_WORDS}).
     SURNAME_WORD = "[#{UPPER}][#{LETTER}'’-]*"
+    SURNAME_ANY = "[#{LETTER}][#{LETTER}'’-]*"
     SURNAME_CUE = Regexp.new(
       "(?<![#{LETTER}])(?:" \
-      "[Mm]aiden +[Nn]ame(?: +(?:was|is)| *[:,])" \
+      "[Mm]aiden +[Nn]ame(?: +(?:was|is)| *[:,\\-–—])" \
       "|(?:[Ll]ast +[Nn]ame|[Ss]urname) +used +to +be" \
+      "|(?:grew +up|was +born|were +born) +with +(?:the|a|her|his|their|my|our)" \
+      " +(?:last|family|maiden) +name(?: *[:,\\-–—])?" \
       "|(?:[Mm]y|[Oo]ur) +(?:[#{LOWER}][#{LOWER}'’]* +){0,2}" \
       "(?:[Ll]ast +[Nn]ame|[Ss]urname) +(?:was|is)" \
-      ") +(#{SURNAME_WORD}(?: #{SURNAME_WORD})?)" \
+      ") +(#{SURNAME_ANY}(?: #{SURNAME_WORD})?)" \
       "|(?<![#{LETTER}])(?:[Ll]ast +[Nn]ame|[Ss]urname) +was +(" \
-      "#{SURNAME_WORD}(?: #{SURNAME_WORD})?) +before(?![#{LETTER}])",
+      "#{SURNAME_ANY}(?: #{SURNAME_WORD})?) +before(?![#{LETTER}])" \
+      "|(?<![#{LETTER}])(?:" \
+      "(?:[Kk]ept|[Kk]eeps|[Kk]eep) +(?:her|his|their|my|our) +(?:family|maiden|last|old)" \
+      " +name *[:,\\-–—]?" \
+      "|[Nn]ame +before +(?:marriage|(?:she|he|they) +(?:got +)?married|the +wedding)" \
+      " +(?:was|is) *[:,\\-–—]?" \
+      "|(?:still|was|is|called|named) +(?:[Mm]iss|[Mm]s\\.?|[Mm]rs\\.?)" \
+      ") +(#{SURNAME_ANY}(?: #{SURNAME_WORD})?)" \
+      "|(?<![#{LETTER}])(?:was|were) +born +(#{SURNAME_ANY})" \
+      "(?=,? +(?:and|but) +(?:took|changed|kept|became|then))" \
+      "|(?<![#{LETTER}])(?:was|were) +an? +(#{SURNAME_ANY})" \
+      " +before +(?:she|he|they) +(?:got +)?married",
+    )
+
+    # Lower-case words after a surname cue that describe the name rather than give
+    # it, and that neither lexicon lists: "my last name is hyphenated".
+    SURNAME_NOT_WORDS = Set.new(%w[hyphenated spelled spelt pronounced]).freeze
+
+    # Words that put a person in the public record: what they made, did or are known
+    # for, or where a student meets them. A `full_name`-tier notable keeps only with
+    # one of these in its sentence. Plain ASCII, matched on the lower-cased sentence.
+    PUBLIC_CUE = Regexp.new(
+      "(?<![a-z])(?:" \
+      "(?:learned|learning|read|reading|heard|wrote|writing|report|reports|article" \
+      "|essay|documentary|movie|film|book|video) +(?:about|on)" \
+      "|according +to|once +said|famously|quoted?|quotes|known +for|author|novel" \
+      "|poem|poet|history|historical|historian|president|king|queen|emperor|famous" \
+      "|celebrity|documentary|movie|film|actor|actress|singer|songs?|album|rapper" \
+      "|nba|nfl|mlb|olympics?|championships?|scientist|invented|inventor|discovered" \
+      "|theory|textbook|chapter|biography|speech|war|century|painting|painted|artist" \
+      "|composer|civil +rights|senator|governor|congress|elected|election|news" \
+      "|youtube|nobel|award|museum|statue|hero|legend|studied|studying" \
+      ")(?![a-z])" \
+      "|(?<![0-9])(?:1[0-9]|20)[0-9]{2}s?(?![0-9])",
+    )
+
+    # The name read or cited as a source, checked on the text either side of it.
+    READ_BEFORE = /(?<![a-z])(?:i|we|you) +(?:read|reread|quote|cite) +\z/
+    READ_BY = /(?<![a-z])(?:read|reading|reread)(?![a-z]).* by +\z/
+    # One encounter is the public figure's mark, not a contact's.
+    MET_BEFORE = /(?<![a-z])(?:met|meet|see|saw|seen) +\z/
+    MET_ONCE = /\A +(?:once|one +time|in +person)(?![a-z])/
+    CITED_AS = /(?:\A|,) *as +\z/
+    CITED_VERB = Regexp.new(
+      "\\A(?:'s)? +(?:argues|argued|writes|wrote|says|said|puts +it|notes|noted" \
+      "|explains|explained|observes|observed|claims|claimed)(?![a-z])",
+    )
+
+    # A school day or the family's own words for itself, which put the writer's life
+    # in a sentence as surely as "I" does. A public cue still outranks it.
+    WRITERS_LIFE = Regexp.new(
+      "(?<![a-z])(?:science +fair|spelling +bee|classmates?" \
+      "|homeroom|recess|cafeteria|tryouts|field +trip|sleepover" \
+      "|playground|locker|homework" \
+      "|mom|moms|mommy|dad|dads|daddy|grandma|grandpa|granny|nana|abuela|abuelo" \
+      "|uncle|aunt|auntie|cousin|cousins|stepmom|stepdad|stepbrother|stepsister)(?![a-z])",
+    )
+
+    # More first-person contact shapes around a name: a superlative, a buddy, "in my
+    # class,", "me and", "partners with" before it; "is my", "lives two doors down",
+    # "lets me" after it. Admiration ("is my favorite") is not contact.
+    PEOPLE = "(?:person|people|kid|kids|friend|girl|boy|guy|player|student|teacher|man|woman|lady)"
+    MORE_BEFORE = Regexp.new(
+      "(?:(?<![a-z])the +(?:[a-z]+est|most +[a-z]+|best|worst) +#{PEOPLE}" \
+      " +(?:i +(?:know|knew|have +ever +met|ever +met)|in +my +[a-z]+|at +my +[a-z]+)" \
+      " +(?:is|was) +" \
+      "|(?<![a-z])(?:my|our) +(?:buddy|pal|bff|bestie|partner|teammate|lab +partner) +" \
+      "|(?<![a-z])(?:in|from) +my +(?:class|grade|school|neighborhood|street|team|church),? +" \
+      "|(?<![a-z])me +and +|(?<![a-z])partners? +with +)\\z",
+    )
+    MORE_AFTER = Regexp.new(
+      "\\A(?:'s)? +(?:is|was) +(?:my|our) +" \
+      "(?!(?:all[ -]+time +)?(?:favou?rite|hero|idol|role +model|inspiration)(?![a-z]))" \
+      "|\\A +(?:lives|lived) +(?:next +door|down +the +street|across +the +street" \
+      "|near +(?:me|us)|by +(?:me|us)|on +my +street|[a-z]+ +doors? +down)" \
+      "|\\A +(?:always +|sometimes +|never +)?(?:lets|let|lent|lends|gave|gives|drove" \
+      "|drives|picked|picks|beat|beats) +(?:me|us)(?![a-z])",
     )
 
     # ", my next-door neighbor" immediately after it. The comma is required — an
@@ -2154,6 +2240,38 @@ module Vicary
           PERSON_CONTACTS_WRITER_AFTER.match?(after)
       end
 
+      # Whether a superlative, buddy, classmate or neighbour frame ties the name to
+      # the writer; `before` and `after` are the lower-cased text either side of it.
+      def more_contact_frames?(before, after)
+        MORE_BEFORE.match?(before) || MORE_AFTER.match?(after)
+      end
+
+      # The lower-cased text of the name's sentence either side of it.
+      def sentence_around(text, start, finish)
+        left = text[[0, start - RELATION_WINDOW].max...start].to_s.split(/[.!?\n]/, -1).last.to_s.downcase
+        right = text[finish, RELATION_WINDOW].to_s.split(/[.!?\n]/, 2).first.to_s.downcase
+        [left, right]
+      end
+
+      # Whether the name's own sentence, the name excluded, says it is a public one.
+      def public_cue?(text, start, finish)
+        left, right = sentence_around(text, start, finish)
+        return true if PUBLIC_CUE.match?(left) || PUBLIC_CUE.match?(right)
+        return true if READ_BEFORE.match?(left) || READ_BY.match?(left)
+        return true if MET_BEFORE.match?(left) && MET_ONCE.match?(right)
+
+        CITED_AS.match?(left) && CITED_VERB.match?(right)
+      end
+
+      # Whether the name's sentence has the writer's life in it and no sign the name
+      # is public: when a `full_name`-tier notable is masked as a namesake.
+      def puts_the_writer_beside_an_uncued_name?(text, start, finish)
+        left, right = sentence_around(text, start, finish)
+        sentence = "#{left} #{right}"
+        (any_tokens(sentence).any? { |t| FIRST_PERSON.include?(t) } || WRITERS_LIFE.match?(sentence)) &&
+          !public_cue?(text, start, finish)
+      end
+
       def names_someone_the_writer_knows?(text, start, finish)
         before = text[[0, start - RELATION_WINDOW].max...start].to_s.downcase
         after = text[finish, RELATION_WINDOW].to_s.downcase
@@ -2163,6 +2281,7 @@ module Vicary
         return true if RELATION_ATTACHED_AFTER.match?(after)
         return true if writer_meets?(before, after)
         return true if COORDINATED_BEFORE.match?(before) || COORDINATED_AFTER.match?(after)
+        return true if more_contact_frames?(before, after)
 
         # The relation expressed as distance — "Alice Adams, who lives two doors
         # down from us". Same attachment requirement (the clause is the
@@ -2272,13 +2391,24 @@ module Vicary
       #   can license a surname, which is a measured defect and not a
       #   hypothetical one. Absent, landmark-shaped names are excluded as a
       #   partial substitute and the rest of the place tier is not.
-      def corroborated_surnames(candidates, notable, keep = Set.new, tier = nil)
+      #
+      # @param refuse an optional callable over a Candidate; with a tier, a full name it
+      #   refuses does not vouch for its surname (a namesake sentence masks it).
+      def corroborated_surnames(candidates, notable, keep = Set.new, tier = nil, refuse = nil)
         lowered_keep = Set.new(keep.map(&:downcase))
         out = Set.new
         candidates.each do |candidate|
           name = candidate.text
           next if words(name).length < 2
-          next unless establishes?(name, notable, lowered_keep, tier)
+
+          if !lowered_keep.include?(name.downcase) && !tier.nil?
+            # `notable` and `refuse` too: a full name the fame dial or a namesake
+            # sentence masks must not vouch for its bare surname elsewhere.
+            next if tier.call(name) != CORROBORATING_TIER || !notable.call(name) ||
+                    (!refuse.nil? && refuse.call(candidate))
+          else
+            next unless establishes?(name, notable, lowered_keep, tier)
+          end
 
           surname_forms(name).each { |form| out << form }
         end
@@ -2456,12 +2586,24 @@ module Vicary
         out
       end
 
+      # Whether a cue's lower-case +word+ reads as a surname, not an English word.
+      def cued_surname?(word)
+        folded = fold(word)
+        !(stop?(word) || common_lower_case.include?(folded) || SURNAME_NOT_WORDS.include?(folded))
+      end
+
       # Every surname a maiden-name or last-name cue declares, as NAME candidates.
       def cued_surnames(text)
         out = []
         each_match(text, SURNAME_CUE) do |m|
-          group = m[1].nil? ? 2 : 1
-          out << Candidate.new(m[group], m.begin(group), m.end(group), "NAME")
+          group = m.captures.index { |c| !c.nil? } + 1
+          start = m.begin(group)
+          finish = m.end(group)
+          unless text[start].match?(/\A\p{Lu}\z/)
+            finish = start + m[group].split(/ /, -1).first.length
+            next unless cued_surname?(text[start...finish])
+          end
+          out << Candidate.new(text[start...finish], start, finish, "NAME")
         end
         out
       end
@@ -2791,7 +2933,8 @@ module Vicary
       # table, the notability filter or surname corroboration kept. A span reaching past that kept span still masks, and a span
       # `:skip_kinds` dropped absorbs nothing. Unset, nothing changes.
       # `:place_of_birth_keep` ("state" by default, "country" or "none") is how far up the hierarchy
-      # a first-person birth or origin cue keeps a place.
+      # a first-person birth or origin cue keeps a place. `:full_name_min_sitelinks` (10, 20, 50,
+      # 100 or 200; default 10) is the fame dial, see {Vicary::Fame}.
       def candidates_to_mask(text, options = {})
         notable = options[:notable]
         keep = options[:keep] || Set.new
@@ -2806,6 +2949,13 @@ module Vicary
         literary_cue_window = check_literary_cue_window(
           options.fetch(:literary_cue_window, DEFAULT_LITERARY_CUE_WINDOW),
         )
+        # The fame dial: a full_name-tier name with fewer sitelinks is not notable.
+        full_name_min_sitelinks = options.fetch(:full_name_min_sitelinks, Fame::DEFAULT_FULL_NAME_MIN_SITELINKS)
+        if !notable.nil? && !notability_tier.nil?
+          notable = Fame.dialled(notable, notability_tier, full_name_min_sitelinks)
+        else
+          Fame.check_full_name_min_sitelinks(full_name_min_sitelinks)
+        end
         # Kinds whose detector is switched off, dropped before overlaps resolve so a
         # name inside a skipped organisation still masks.
         skip_kinds = options[:skip_kinds] || Set.new
@@ -2822,7 +2972,10 @@ module Vicary
         from_source = Set.new.compare_by_identity.merge(contributed)
         established =
           if corroborate && !notable.nil?
-            corroborated_surnames(candidates, notable, keep, notability_tier)
+            corroborated_surnames(
+              candidates, notable, keep, notability_tier,
+              ->(c) { puts_the_writer_beside_an_uncued_name?(text, c.start, c.end) },
+            )
           else
             Set.new
           end
@@ -2877,7 +3030,12 @@ module Vicary
             overridden = title_relation_refusal && !notability_tier.nil? &&
                          OVERRIDABLE_TIERS.include?(notability_tier.call(name)) &&
                          names_someone_the_writer_knows?(text, candidate.start, candidate.end)
-            unless uncued_literary || overridden
+            # A full_name-tier notable in a sentence about the writer keeps only where
+            # the sentence says it is a public one; otherwise it is masked as the
+            # namesake it usually is.
+            uncued_full = !notability_tier.nil? && notability_tier.call(name) == "full_name" &&
+                          puts_the_writer_beside_an_uncued_name?(text, candidate.start, candidate.end)
+            unless uncued_literary || uncued_full || overridden
               absorbing << candidate if native_span
               next
             end

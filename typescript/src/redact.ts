@@ -45,6 +45,7 @@ import {
   checkPlaceOfBirthKeep,
   DEFAULT_PLACE_OF_BIRTH_KEEP,
 } from "./candidates.js";
+import { checkFullNameMinSitelinks, DEFAULT_FULL_NAME_MIN_SITELINKS } from "./fame.js";
 import type { Identity } from "./conformance.js";
 import {
   isCommonGivenName,
@@ -298,6 +299,11 @@ export interface RedactOptions {
   readonly candidateSource?: CandidateSource;
   /** How far up the place hierarchy a birth or origin cue keeps a place; see `MaskOptions`. */
   readonly placeOfBirthKeep?: string;
+  /** The fame dial: a `full_name`-tier notable keeps only when its human has at least
+   * this many Wikidata sitelinks (10, 20, 50, 100 or 200; default 10, the tier as
+   * shipped). Validated in every call; the TypeScript redactor is always guard-native,
+   * so there is no other mode to refuse it in. */
+  readonly fullNameMinSitelinks?: number;
 }
 
 function toStudentIdentity(identity: Identity): StudentIdentity {
@@ -339,6 +345,7 @@ export function redactWithReport(
     lists,
     candidateSource,
     placeOfBirthKeep = DEFAULT_PLACE_OF_BIRTH_KEEP,
+    fullNameMinSitelinks = DEFAULT_FULL_NAME_MIN_SITELINKS,
   } = options;
   if (render !== "placeholder" && render !== "adlib") {
     throw new Error(`render must be "placeholder" or "adlib", got ${JSON.stringify(render)}`);
@@ -350,6 +357,7 @@ export function redactWithReport(
   // Up front and in every call, so a bad window fails on empty text and a fractional one warns once.
   const cueWindow = checkLiteraryCueWindow(literaryCueWindow);
   const placeLevel = checkPlaceOfBirthKeep(placeOfBirthKeep);
+  const fameLevel = checkFullNameMinSitelinks(fullNameMinSitelinks);
   if (sources instanceof SourceAllowlist) {
     if (sourceRule !== undefined || sourceAssociations !== undefined
       || sourceAssociationSettings !== undefined) {
@@ -366,6 +374,7 @@ export function redactWithReport(
     const placeholders = redactPlaceholders(text, identity, {
       detectorModes, names, keep, numberPlaceholders, headingsAreOrthographic, corroborate,
       relationRefusal, titleRelationRefusal, literaryCueWindow: cueWindow, candidateSource, placeOfBirthKeep: placeLevel,
+      fullNameMinSitelinks: fameLevel,
       sources: sources instanceof SourceAllowlist ? sources : new SourceAllowlist(
         sources, sourceRule ?? DEFAULT_SOURCE_RULE, sourceAssociations ?? DEFAULT_SOURCE_ASSOCIATIONS,
         sourceAssociationSettings,
@@ -392,11 +401,13 @@ function redactPlaceholders(
     sources: SourceAllowlist;
     candidateSource: CandidateSource | undefined;
     placeOfBirthKeep: string;
+    fullNameMinSitelinks: number;
   },
 ): RedactionResult {
   const {
     detectorModes, names, keep, numberPlaceholders, headingsAreOrthographic, corroborate,
     relationRefusal, titleRelationRefusal, literaryCueWindow, sources, candidateSource, placeOfBirthKeep,
+    fullNameMinSitelinks,
   } = resolved;
   const { candidates, ...oracles } = gazetteerOracles(nameDetection(names));
   return maskLocal(text, identity, {
@@ -412,6 +423,7 @@ function redactPlaceholders(
       titleRelationRefusal,
       literaryCueWindow,
       placeOfBirthKeep,
+      fullNameMinSitelinks,
       sources,
       ...(candidateSource === undefined ? {} : { candidateSource }),
     },

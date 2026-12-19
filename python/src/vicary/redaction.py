@@ -85,6 +85,7 @@ from vicary import categories as detector_categories
 from vicary import config
 from vicary import lists as word_lists
 from vicary.adlib import invent
+from vicary.fame import DEFAULT_FULL_NAME_MIN_SITELINKS, check_full_name_min_sitelinks
 from vicary.local_classifier import LocalNameClassifier, StudentIdentity
 from vicary.name_candidates import (
     DEFAULT_LITERARY_CUE_WINDOW,
@@ -766,11 +767,18 @@ class Redactor:
         adlib_seed: int | str = 0,
         adlib_peers: bool = False,
         place_of_birth_keep: str = DEFAULT_PLACE_OF_BIRTH_KEEP,
+        full_name_min_sitelinks: int = DEFAULT_FULL_NAME_MIN_SITELINKS,
     ) -> None:
         place_of_birth_keep = check_place_of_birth_keep(place_of_birth_keep)
         if not local and place_of_birth_keep != DEFAULT_PLACE_OF_BIRTH_KEEP:
             raise ValueError(
                 "place_of_birth_keep applies to guard-native redaction only; "
+                f"{'stub' if simulate else 'guard-bedrock'} does not read it"
+            )
+        full_name_min_sitelinks = check_full_name_min_sitelinks(full_name_min_sitelinks)
+        if not local and full_name_min_sitelinks != DEFAULT_FULL_NAME_MIN_SITELINKS:
+            raise ValueError(
+                "full_name_min_sitelinks applies to guard-native redaction only; "
                 f"{'stub' if simulate else 'guard-bedrock'} does not read it"
             )
         if render not in (RENDER_PLACEHOLDER, RENDER_ADLIB):
@@ -868,6 +876,7 @@ class Redactor:
                 detector_modes=self.detector_modes,
                 candidate_source=candidate_source,
                 place_of_birth_keep=place_of_birth_keep,
+                full_name_min_sitelinks=full_name_min_sitelinks,
             )
             if local
             else None
@@ -897,6 +906,7 @@ class Redactor:
                 detector_modes=self.detector_modes,
                 candidate_source=candidate_source,
                 place_of_birth_keep=place_of_birth_keep,
+                full_name_min_sitelinks=full_name_min_sitelinks,
                 **{k: v for k, v in outbound_oracles.items()
                    if k != "local_candidates"},
             )
@@ -1404,6 +1414,7 @@ def build_redactor_if_enabled(
     lists: Mapping[str, Any] | None = None,
     candidate_source: CandidateSource | None = None,
     place_of_birth_keep: str = DEFAULT_PLACE_OF_BIRTH_KEEP,
+    full_name_min_sitelinks: int = DEFAULT_FULL_NAME_MIN_SITELINKS,
 ) -> Redactor | None:
     """Return a :class:`Redactor` for the resolved mode, or ``None`` (off).
 
@@ -1465,6 +1476,11 @@ def build_redactor_if_enabled(
     ``country`` or ``none``; counties, cities and towns always mask. It is read case
     insensitively and checked in every mode; any value but the default needs
     ``guard-native`` mode and raises elsewhere.
+
+    ``full_name_min_sitelinks`` is the fame dial: a ``full_name``-tier notable keeps
+    only when its human has at least that many Wikidata sitelinks (10, 20, 50, 100
+    or 200). 10, the default, is the tier as shipped; any other value needs
+    ``guard-native`` mode and raises elsewhere.
     """
     mode = redaction_mode(kwarg_value)
     rendering = render_mode(render)
@@ -1474,6 +1490,12 @@ def build_redactor_if_enabled(
             MODE_GUARD_NATIVE, MODE_OFF):
         raise ValueError(
             f"place_of_birth_keep {place_of_birth_keep!r} needs guard-native mode, not {mode!r}")
+    full_name_min_sitelinks = check_full_name_min_sitelinks(full_name_min_sitelinks)
+    if full_name_min_sitelinks != DEFAULT_FULL_NAME_MIN_SITELINKS and mode not in (
+            MODE_GUARD_NATIVE, MODE_OFF):
+        raise ValueError(
+            f"full_name_min_sitelinks {full_name_min_sitelinks} needs guard-native mode, "
+            f"not {mode!r}")
     if candidate_source is not None and mode not in (MODE_GUARD_NATIVE, MODE_OFF):
         raise ValueError(f"a candidate source needs guard-native mode, not {mode!r}")
     if rendering == RENDER_ADLIB and mode not in (MODE_GUARD_NATIVE, MODE_OFF):
@@ -1498,6 +1520,7 @@ def build_redactor_if_enabled(
             source_association_settings=source_association_settings,
             categories=categories, lists=lists, candidate_source=candidate_source,
             place_of_birth_keep=place_of_birth_keep,
+            full_name_min_sitelinks=full_name_min_sitelinks,
         )
     if mode == MODE_STUB:
         return Redactor(client=client, simulate=True, categories=categories, lists=lists)

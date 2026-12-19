@@ -27,7 +27,7 @@ from pathlib import Path
 from vicary_build import config, lexicon, manifest
 
 #: Built artifacts, from ``asset/data/``.
-BUILT = ("notability.txt.gz", manifest.MANIFEST_NAME)
+BUILT = ("notability.txt.gz", "fame.txt.gz", manifest.MANIFEST_NAME)
 
 
 def payload() -> list[tuple[Path, str]]:

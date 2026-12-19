@@ -1075,6 +1075,26 @@ class FirstPersonTieTest < Minitest::Test
       ["Romeo's last name is Montague.", []],
       ["Her last name was Finch.", []],
       ["My maiden name\nwas Smith", []],
+      ["Mother's maiden name - Moreno", ["Moreno"]],
+      ["Mother's maiden name \u2014 Moreno", ["Moreno"]],
+      ["My mom grew up with the last name Chandler.", ["Chandler"]],
+      ["She was born with the family name Okafor.", ["Okafor"]],
+      ["My mom kept her family name, Roberts, when she married.", ["Roberts"]],
+      ["Her name before marriage was Ramos.", ["Ramos"]],
+      ["Back when my mom was still Miss Prado, she taught.", ["Prado"]],
+      ["My mother was born Lin and took my dad's name.", ["Lin"]],
+      ["My mom was a Washington before she married my dad.", ["Washington"]],
+      # Lower case: one word, and only one that is no English word.
+      ["mother's maiden name - moreno", ["moreno"]],
+      ["my mom's last name used to be iglesias.", ["iglesias"]],
+      ["my mom was a riddle before she married my dad.", ["riddle"]],
+      ["my mother's maiden name is l\u00f3pez and", ["l\u00f3pez"]],
+      ["my last name is hard to spell", []],
+      ["My last name is hyphenated.", []],
+      ["my mom's maiden name was young.", []],
+      ["My mom was a nurse before she married.", []],
+      ["She was born early and then grew fast.", []],
+      ["I miss texas.", []],
     ].each do |text, found|
       got = C.send(:cued_surnames, text)
       assert_equal found, got.map(&:text), text

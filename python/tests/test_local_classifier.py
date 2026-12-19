@@ -636,3 +636,36 @@ def test_a_name_the_writer_is_in_contact_with_masks(text: str, kept: str | None)
         assert "{NAME_" in out
     else:
         assert kept in out
+
+
+@pytest.mark.parametrize(
+    ("text", "kept"),
+    [
+        # A famous full name in the writer's life, with no sign it is the famous
+        # one: the namesake it usually is, masked.
+        ("Taylor Swift lives two doors down from me.", None),
+        ("At the science fair, Taylor Swift beat everyone.", None),
+        ("Grandma Rosa Parks turned ninety in May.", None),
+        ("The funniest kid I know is Michael Jordan.", None),
+        ("Some days Michael Jordan lets me borrow a pencil.", None),
+        # The same names where the sentence says why they are known, or never
+        # mentions the writer: kept.
+        ("We learned about Rosa Parks in history class.", "Rosa Parks"),
+        ("I did my report on Taylor Swift and her albums.", "Taylor Swift"),
+        ("Jackie Robinson broke the color line in 1947.", "Jackie Robinson"),
+        ("Rosa Parks did not plan to be the story, and that is the point.", "Rosa Parks"),
+        ("As Malcolm Gladwell argues, the trend is older than it looks.", "Malcolm Gladwell"),
+        ("I read Toni Morrison the way my cousin reads box scores.", "Toni Morrison"),
+        ("Michael Jordan is my hero.", "Michael Jordan"),
+    ],
+)
+def test_a_famous_full_name_in_the_writers_life_masks_unless_cued(
+    text: str, kept: str | None
+) -> None:
+    """SCRIBLE-678: 96% of held-out whole-name leaks were full_name-tier namesakes."""
+    from vicary import build_redactor_if_enabled
+    out = build_redactor_if_enabled("guard-native").redact_inbound(text).text
+    if kept is None:
+        assert "{NAME_" in out, out
+    else:
+        assert kept in out, out

@@ -8913,7 +8913,7 @@
       "modifiers-three-too-many": false,
       "modifiers-two": true,
       "modifiers-zero": true,
-      "neighbour-appositive": false,
+      "neighbour-appositive": true,
       "neighbour-bare-surname": false,
       "newline-stops-clause": false,
       "no-relation-anywhere": false,
@@ -14979,6 +14979,127 @@
     ]
   },
   "document_version": 1,
+  "full_name_fame_dial": {
+    "cases": [
+      {
+        "level": 10,
+        "output": "Rosa Parks refused to give up her seat on the bus.",
+        "text": "Rosa Parks refused to give up her seat on the bus."
+      },
+      {
+        "level": 10,
+        "output": "Jackie Robinson played for the {NAME_1}. Robinson stole home that year.",
+        "text": "Jackie Robinson played for the Dodgers. Robinson stole home that year."
+      },
+      {
+        "level": 10,
+        "output": "Malcolm Gladwell writes about outliers.",
+        "text": "Malcolm Gladwell writes about outliers."
+      },
+      {
+        "level": 10,
+        "output": "Barack Obama gave a speech.",
+        "text": "Barack Obama gave a speech."
+      },
+      {
+        "level": 20,
+        "output": "Rosa Parks refused to give up her seat on the bus.",
+        "text": "Rosa Parks refused to give up her seat on the bus."
+      },
+      {
+        "level": 20,
+        "output": "Jackie Robinson played for the {NAME_1}. Robinson stole home that year.",
+        "text": "Jackie Robinson played for the Dodgers. Robinson stole home that year."
+      },
+      {
+        "level": 20,
+        "output": "Malcolm Gladwell writes about outliers.",
+        "text": "Malcolm Gladwell writes about outliers."
+      },
+      {
+        "level": 20,
+        "output": "Barack Obama gave a speech.",
+        "text": "Barack Obama gave a speech."
+      },
+      {
+        "level": 50,
+        "output": "Rosa Parks refused to give up her seat on the bus.",
+        "text": "Rosa Parks refused to give up her seat on the bus."
+      },
+      {
+        "level": 50,
+        "output": "Jackie Robinson played for the {NAME_1}. Robinson stole home that year.",
+        "text": "Jackie Robinson played for the Dodgers. Robinson stole home that year."
+      },
+      {
+        "level": 50,
+        "output": "{NAME_1} writes about outliers.",
+        "text": "Malcolm Gladwell writes about outliers."
+      },
+      {
+        "level": 50,
+        "output": "Barack Obama gave a speech.",
+        "text": "Barack Obama gave a speech."
+      },
+      {
+        "level": 100,
+        "output": "Rosa Parks refused to give up her seat on the bus.",
+        "text": "Rosa Parks refused to give up her seat on the bus."
+      },
+      {
+        "level": 100,
+        "output": "{NAME_3} played for the {NAME_2}. {NAME_1} stole home that year.",
+        "text": "Jackie Robinson played for the Dodgers. Robinson stole home that year."
+      },
+      {
+        "level": 100,
+        "output": "{NAME_1} writes about outliers.",
+        "text": "Malcolm Gladwell writes about outliers."
+      },
+      {
+        "level": 100,
+        "output": "Barack Obama gave a speech.",
+        "text": "Barack Obama gave a speech."
+      },
+      {
+        "level": 200,
+        "output": "{NAME_1} refused to give up her seat on the bus.",
+        "text": "Rosa Parks refused to give up her seat on the bus."
+      },
+      {
+        "level": 200,
+        "output": "{NAME_3} played for the {NAME_2}. {NAME_1} stole home that year.",
+        "text": "Jackie Robinson played for the Dodgers. Robinson stole home that year."
+      },
+      {
+        "level": 200,
+        "output": "{NAME_1} writes about outliers.",
+        "text": "Malcolm Gladwell writes about outliers."
+      },
+      {
+        "level": 200,
+        "output": "Barack Obama gave a speech.",
+        "text": "Barack Obama gave a speech."
+      }
+    ],
+    "default": 10,
+    "levels": [
+      10,
+      20,
+      50,
+      100,
+      200
+    ],
+    "refusals": [
+      15,
+      0,
+      "20",
+      20.0,
+      null,
+      true,
+      400
+    ]
+  },
   "gazetteer_normalize": [
     [
       "ΟΔΟΣ",
@@ -16594,7 +16715,7 @@
       },
       {
         "associations": [],
-        "keeps": true,
+        "keeps": false,
         "name": "Thor",
         "rule": "strict",
         "text": "Thor was my cousin."
@@ -16930,7 +17051,7 @@
           "academic",
           "professional"
         ],
-        "keeps": true,
+        "keeps": false,
         "name": "Thor",
         "rule": "strict",
         "text": "Thor is brave. thor is my friend."

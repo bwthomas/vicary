@@ -2,7 +2,8 @@
 //
 // The asset is the product; the language is the wrapper. `notability.txt.gz` is
 // ~2.1 MB of folded Wikidata, Census and SSA evidence with a format number and a
-// sha256 manifest, `stop_words_never_capitalised.txt`
+// sha256 manifest, `fame.txt.gz` is the sitelink bands the `fullNameMinSitelinks` dial
+// reads, `stop_words_never_capitalised.txt`
 // and `stop_words_sometimes_capitalised.txt` are the two halves of the stoplist
 // that decide what becomes a name candidate at all, and every front door must load THE SAME BYTES —
 // a port with its own gazetteer or its own stoplist is a second detector wearing
@@ -59,6 +60,7 @@ for (const dir of [builtDir, lexiconDir, poolDir]) {
 // where they are checksummed, rather than from a staged duplicate.
 const payload = [
   [builtDir, "notability.txt.gz"],
+  [builtDir, "fame.txt.gz"],
   [builtDir, MANIFEST],
   ...readdirSync(lexiconDir)
     .filter((name) => name.endsWith(".txt"))

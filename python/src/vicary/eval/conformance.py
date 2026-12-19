@@ -760,6 +760,18 @@ PRIMITIVE_PLACE_QUESTIONS: tuple[tuple[str, str], ...] = (
 #: Values the option refuses: an unknown level and every non-string.
 PRIMITIVE_PLACE_REFUSALS: tuple[object, ...] = ("County", "states", "", 3, None, True, ["state"])
 
+#: The fame dial: guard-native output at each ``full_name_min_sitelinks`` level.
+#: Bands in the shipped fame asset: Obama 200, Rosa Parks 100, Jackie Robinson 50,
+#: Malcolm Gladwell 20. The Robinson pair checks a dialled-out name does not
+#: corroborate its bare surname.
+PRIMITIVE_FAME_TEXTS: tuple[str, ...] = (
+    "Rosa Parks refused to give up her seat on the bus.",
+    "Jackie Robinson played for the Dodgers. Robinson stole home that year.",
+    "Malcolm Gladwell writes about outliers.",
+    "Barack Obama gave a speech.",
+)
+PRIMITIVE_FAME_REFUSALS: tuple[object, ...] = (15, 0, "20", 20.0, None, True, 400)
+
 
 PRIMITIVE_LITERARY_QUESTIONS: tuple[tuple[str, str, int | None], ...] = (
     *(("The myth one two three Thor left.", "Thor", w) for w in (0, 3, 4, None)),
@@ -1381,6 +1393,25 @@ def _classmate_probe() -> dict[str, Any]:
     }
 
 
+def _fame_dial_section() -> dict[str, Any]:
+    from vicary import fame
+    from vicary.redaction import build_redactor_if_enabled
+
+    cases = []
+    for level in fame.FAME_LEVELS:
+        redactor = build_redactor_if_enabled("guard-native", full_name_min_sitelinks=level)
+        assert redactor is not None
+        cases += [{"text": text, "level": level,
+                   "output": redactor.redact_inbound(text).text}
+                  for text in PRIMITIVE_FAME_TEXTS]
+    return {
+        "levels": list(fame.FAME_LEVELS),
+        "default": fame.DEFAULT_FULL_NAME_MIN_SITELINKS,
+        "cases": cases,
+        "refusals": list(PRIMITIVE_FAME_REFUSALS),
+    }
+
+
 def build_primitives_document() -> dict[str, Any]:
     """Every tokenisation and capitalisation primitive, over the shared corpus.
 
@@ -1593,6 +1624,8 @@ def build_primitives_document() -> dict[str, Any]:
             ],
             "refusals": list(PRIMITIVE_PLACE_REFUSALS),
         },
+        # The fame dial: a full_name-tier keep needs this many sitelinks.
+        "full_name_fame_dial": _fame_dial_section(),
         "numeric_settings": _numeric_settings_section(),
         "string_lists": _string_lists_section(),
         # The gazetteer's fold, on names where Unicode's Final_Sigma rule decides the key.

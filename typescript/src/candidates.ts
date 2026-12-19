@@ -51,6 +51,7 @@ import {
   PLACE_US_CA as PLACE_US_CA_LIST,
 } from "./lexicon.js";
 import { PlaceholderMinter } from "./minter.js";
+import { checkFullNameMinSitelinks, DEFAULT_FULL_NAME_MIN_SITELINKS, dialled } from "./fame.js";
 import { active as activeLists } from "./listScope.js";
 
 /**
@@ -2330,6 +2331,117 @@ export class LiteraryEvidence {
 }
 
 /**
+ * Words that put a person in the public record: what they made, did or are known
+ * for, or where a student meets them. A `full_name`-tier notable keeps only with
+ * one of these in its sentence (see {@link putsTheWriterBesideAnUncuedName}). Plain
+ * ASCII, matched on the lower-cased sentence, so every port reads it alike.
+ */
+const PUBLIC_CUE = new RegExp(
+  "(?<![a-z])(?:" +
+    "(?:learned|learning|read|reading|heard|wrote|writing|report|reports|article" +
+    "|essay|documentary|movie|film|book|video) +(?:about|on)" +
+    "|according +to|once +said|famously|quoted?|quotes|known +for|author|novel" +
+    "|poem|poet|history|historical|historian|president|king|queen|emperor|famous" +
+    "|celebrity|documentary|movie|film|actor|actress|singer|songs?|album|rapper" +
+    "|nba|nfl|mlb|olympics?|championships?|scientist|invented|inventor|discovered" +
+    "|theory|textbook|chapter|biography|speech|war|century|painting|painted|artist" +
+    "|composer|civil +rights|senator|governor|congress|elected|election|news" +
+    "|youtube|nobel|award|museum|statue|hero|legend|studied|studying" +
+    ")(?![a-z])" +
+    // A year dates the sentence to history: "broke the color line in 1947".
+    "|(?<![0-9])(?:1[0-9]|20)[0-9]{2}s?(?![0-9])",
+  "u",
+);
+
+/** The name read or cited as a source: "I read Toni Morrison the way...". Python's `\Z` is `$` without `m`. */
+const READ_BEFORE = /(?<![a-z])(?:i|we|you) +(?:read|reread|quote|cite) +$/u;
+/** An author named after the work: "we read Of Mice and Men by John Steinbeck". */
+const READ_BY = /(?<![a-z])(?:read|reading|reread)(?![a-z])[^\n]* by +$/u;
+/** One encounter is the public figure's mark: "I met Barack Obama once". */
+const MET_BEFORE = /(?<![a-z])(?:met|meet|see|saw|seen) +$/u;
+const MET_ONCE = /^ +(?:once|one +time|in +person)(?![a-z])/u;
+const CITED_AS = /(?:^|,) *as +$/u;
+const CITED_VERB =
+  /^(?:'s)? +(?:argues|argued|writes|wrote|says|said|puts +it|notes|noted|explains|explained|observes|observed|claims|claimed)(?![a-z])/u;
+
+/**
+ * A school day or the family's own words for itself, which put the writer's life
+ * in a sentence as surely as "I" does. Informal kin words only; school words that
+ * public stories use too (bus, lunch counter, camp, class, coach, practice, gym,
+ * grade) are left out.
+ */
+const WRITERS_LIFE = new RegExp(
+  "(?<![a-z])(?:science +fair|spelling +bee|classmates?" +
+    "|homeroom|recess|cafeteria|tryouts|field +trip|sleepover" +
+    "|playground|locker|homework" +
+    "|mom|moms|mommy|dad|dads|daddy|grandma|grandpa|granny|nana|abuela|abuelo" +
+    "|uncle|aunt|auntie|cousin|cousins|stepmom|stepdad|stepbrother|stepsister)(?![a-z])",
+  "u",
+);
+
+/** The lower-cased text of the name's sentence either side of it. */
+function sentenceAround(text: string, start: number, end: number): [string, string] {
+  const leftParts = text.slice(Math.max(0, start - RELATION_WINDOW), start).split(/[.!?\n]/);
+  const left = leftParts[leftParts.length - 1]!.toLowerCase();
+  const right = text.slice(end, end + RELATION_WINDOW).split(/[.!?\n]/)[0]!.toLowerCase();
+  return [left, right];
+}
+
+/** Whether the name's own sentence, the name excluded, says it is a public one. */
+export function hasPublicCue(text: string, start: number, end: number): boolean {
+  const [left, right] = sentenceAround(text, start, end);
+  if (PUBLIC_CUE.test(left) || PUBLIC_CUE.test(right)) return true;
+  if (READ_BEFORE.test(left) || READ_BY.test(left)) return true;
+  if (MET_BEFORE.test(left) && MET_ONCE.test(right)) return true;
+  return CITED_AS.test(left) && CITED_VERB.test(right);
+}
+
+/**
+ * Whether the name's sentence has the writer's life in it and no sign the name is
+ * public. This is when a `full_name`-tier notable is masked: such a sentence is
+ * about someone in the writer's life who shares a famous name.
+ */
+export function putsTheWriterBesideAnUncuedName(text: string, start: number, end: number): boolean {
+  const [left, right] = sentenceAround(text, start, end);
+  const sentence = left + " " + right;
+  return (
+    (anyTokens(sentence).some((token) => FIRST_PERSON.has(token)) || WRITERS_LIFE.test(sentence)) &&
+    !hasPublicCue(text, start, end)
+  );
+}
+
+/**
+ * More first-person contact shapes around a name: a superlative "the funniest kid
+ * I know is", "my buddy", "in my class,", "me and", "partners with" before it; "is
+ * my", "lives two doors down", "lets me" after it. "X is my favorite/hero/idol/role
+ * model/inspiration" is admiration, not contact, and stays out.
+ */
+const PEOPLE = "(?:person|people|kid|kids|friend|girl|boy|guy|player|student|teacher|man|woman|lady)";
+const MORE_BEFORE = new RegExp(
+  "(?:(?<![a-z])the +(?:[a-z]+est|most +[a-z]+|best|worst) +" + PEOPLE +
+    " +(?:i +(?:know|knew|have +ever +met|ever +met)|in +my +[a-z]+|at +my +[a-z]+)" +
+    " +(?:is|was) +" +
+    "|(?<![a-z])(?:my|our) +(?:buddy|pal|bff|bestie|partner|teammate|lab +partner) +" +
+    "|(?<![a-z])(?:in|from) +my +(?:class|grade|school|neighborhood|street|team|church),? +" +
+    "|(?<![a-z])me +and +|(?<![a-z])partners? +with +)$",
+  "u",
+);
+const MORE_AFTER = new RegExp(
+  "^(?:'s)? +(?:is|was) +(?:my|our) +" +
+    "(?!(?:all[ -]+time +)?(?:favou?rite|hero|idol|role +model|inspiration)(?![a-z]))" +
+    "|^ +(?:lives|lived) +(?:next +door|down +the +street|across +the +street" +
+    "|near +(?:me|us)|by +(?:me|us)|on +my +street|[a-z]+ +doors? +down)" +
+    "|^ +(?:always +|sometimes +|never +)?(?:lets|let|lent|lends|gave|gives|drove" +
+    "|drives|picked|picks|beat|beats) +(?:me|us)(?![a-z])",
+  "u",
+);
+
+/** Whether a superlative, buddy, classmate or neighbour frame ties the name to the writer. */
+export function moreContactFrames(before: string, after: string): boolean {
+  return MORE_BEFORE.test(before) || MORE_AFTER.test(after);
+}
+
+/**
  * Whether a first-person relation is syntactically attached to this name.
  *
  * The strict sibling of {@link namesSomeoneInTheWritersLife}, and strict for a
@@ -2365,6 +2477,7 @@ export function namesSomeoneTheWriterKnows(
   if (RELATION_ATTACHED_AFTER.test(after)) return true;
   if (writerMeets(before, after)) return true;
   if (COORDINATED_BEFORE.test(before) || COORDINATED_AFTER.test(after)) return true;
+  if (moreContactFrames(before, after)) return true;
   // The relation expressed as distance — "Alice Adams, who lives two doors down
   // from us". Same attachment requirement (the clause is the appositive that
   // follows the name), plus a first-person pronoun, because "two doors down" on
@@ -2526,6 +2639,7 @@ export function corroboratedSurnames(
   notable: NotabilityOracle,
   keep: ReadonlySet<string> = new Set(),
   tier?: NotabilityTierOracle,
+  refuse?: (candidate: Candidate) => boolean,
 ): Set<string> {
   const loweredKeep = new Set([...keep].map((k) => k.toLowerCase()));
   const out = new Set<string>();
@@ -2533,6 +2647,13 @@ export function corroboratedSurnames(
     const name = candidate.text;
     if (splitWs(name).length < 2) continue;
     if (!establishes(name, notable, loweredKeep, tier)) continue;
+    // `notable` and `refuse` too: a full name the fame dial or a namesake sentence
+    // masks must not vouch for its bare surname elsewhere. A kept name is exempt.
+    if (
+      tier !== undefined &&
+      !loweredKeep.has(name.toLowerCase()) &&
+      (!notable(name) || (refuse !== undefined && refuse(candidate)))
+    ) continue;
     for (const form of surnameForms(name)) out.add(form);
   }
   return out;
@@ -3054,6 +3175,10 @@ export interface MaskOptions extends CandidateOptions {
    * `"state"` (default; first-level divisions and countries), `"country"` or
    * `"none"`. Counties, cities and towns always mask. Case-insensitive. */
   readonly placeOfBirthKeep?: string;
+  /** The fame dial: a `full_name`-tier name whose human has fewer Wikidata sitelinks
+   * than this is not notable (see `fame.ts`). One of 10, 20, 50, 100, 200; 10, the
+   * default, is the tier as shipped and never opens `fame.txt.gz`. */
+  readonly fullNameMinSitelinks?: number;
 }
 
 /** A caller's own detector (an ONNX model, an LLM, a customer's list): returns
@@ -3158,7 +3283,7 @@ export function candidatesToMask(
   options: MaskOptions = {},
 ): Candidate[] {
   const {
-    notable,
+    notable: notableOracle,
     keep = new Set<string>(),
     settlement,
     corroborate = true,
@@ -3172,10 +3297,16 @@ export function candidatesToMask(
     generate = findCandidates,
     candidateSource,
     placeOfBirthKeep = DEFAULT_PLACE_OF_BIRTH_KEEP,
+    fullNameMinSitelinks = DEFAULT_FULL_NAME_MIN_SITELINKS,
   } = options;
 
   const cueWindow = checkLiteraryCueWindow(literaryCueWindow);
   const placeLevel = checkPlaceOfBirthKeep(placeOfBirthKeep);
+  // The dial wraps the oracle only where a tier oracle says which names are full names.
+  const notable =
+    notableOracle !== undefined && notabilityTier !== undefined
+      ? dialled(notableOracle, notabilityTier, fullNameMinSitelinks)
+      : (checkFullNameMinSitelinks(fullNameMinSitelinks), notableOracle);
   // Built on the writer's text, before any of it is masked.
   const literary =
     notabilityTier === undefined
@@ -3192,7 +3323,8 @@ export function candidatesToMask(
   const fromSource: ReadonlySet<Candidate> = new Set(contributed);
   const established =
     corroborate && notable !== undefined
-      ? corroboratedSurnames(candidates, notable, keep, notabilityTier)
+      ? corroboratedSurnames(candidates, notable, keep, notabilityTier, (c) =>
+          putsTheWriterBesideAnUncuedName(text, c.start, c.end))
       : new Set<string>();
 
   const masked: Candidate[] = [];
@@ -3242,8 +3374,16 @@ export function candidatesToMask(
       // "Alice Adams" is a 1921 novel and also 589 real people's names in this
       // tier alone; no threshold separates them from the curriculum, so the
       // separation has to come from the sentence.
+      // A full_name-tier notable in a sentence about the writer keeps only where
+      // the sentence says it is a public one; otherwise it is masked as the
+      // namesake it usually is.
+      const uncuedFull =
+        notabilityTier !== undefined &&
+        notabilityTier(name) === "full_name" &&
+        putsTheWriterBesideAnUncuedName(text, candidate.start, candidate.end);
       if (
         !uncuedLiterary &&
+        !uncuedFull &&
         !(
           titleRelationRefusal &&
           notabilityTier !== undefined &&
@@ -3332,27 +3472,60 @@ export function candidatesToMask(
  * only, so a newline ends the cue.
  */
 const SURNAME_WORD = `[${UPPER}][${LETTER}'’-]*`;
+const SURNAME_ANY = `[${LETTER}][${LETTER}'’-]*`;
 const SURNAME_CUE = new RegExp(
   `(?<![${LETTER}])(?:` +
-    `[Mm]aiden +[Nn]ame(?: +(?:was|is)| *[:,])` +
+    `[Mm]aiden +[Nn]ame(?: +(?:was|is)| *[:,\\-–—])` +
     `|(?:[Ll]ast +[Nn]ame|[Ss]urname) +used +to +be` +
+    `|(?:grew +up|was +born|were +born) +with +(?:the|a|her|his|their|my|our)` +
+    ` +(?:last|family|maiden) +name(?: *[:,\\-–—])?` +
     `|(?:[Mm]y|[Oo]ur) +(?:[${LOWER}][${LOWER}'’]* +){0,2}` +
     `(?:[Ll]ast +[Nn]ame|[Ss]urname) +(?:was|is)` +
-    `) +(${SURNAME_WORD}(?: ${SURNAME_WORD})?)` +
+    `) +(${SURNAME_ANY}(?: ${SURNAME_WORD})?)` +
     `|(?<![${LETTER}])(?:[Ll]ast +[Nn]ame|[Ss]urname) +was +(` +
-    `${SURNAME_WORD}(?: ${SURNAME_WORD})?) +before(?![${LETTER}])`,
-  "gu",
+    `${SURNAME_ANY}(?: ${SURNAME_WORD})?) +before(?![${LETTER}])` +
+    `|(?<![${LETTER}])(?:` +
+    `(?:[Kk]ept|[Kk]eeps|[Kk]eep) +(?:her|his|their|my|our) +(?:family|maiden|last|old)` +
+    ` +name *[:,\\-–—]?` +
+    `|[Nn]ame +before +(?:marriage|(?:she|he|they) +(?:got +)?married|the +wedding)` +
+    ` +(?:was|is) *[:,\\-–—]?` +
+    `|(?:still|was|is|called|named) +(?:[Mm]iss|[Mm]s\\.?|[Mm]rs\\.?)` +
+    `) +(${SURNAME_ANY}(?: ${SURNAME_WORD})?)` +
+    `|(?<![${LETTER}])(?:was|were) +born +(${SURNAME_ANY})` +
+    `(?=,? +(?:and|but) +(?:took|changed|kept|became|then))` +
+    `|(?<![${LETTER}])(?:was|were) +an? +(${SURNAME_ANY})` +
+    ` +before +(?:she|he|they) +(?:got +)?married`,
+  "gdu",
 );
+
+/** Lower-case words after a surname cue that describe the name rather than give it. */
+const SURNAME_NOT_WORDS: ReadonlySet<string> = new Set(["hyphenated", "spelled", "spelt", "pronounced"]);
+
+/** Whether a cue's lower-case `word` reads as a surname, not an English word. */
+function isCuedSurname(word: string): boolean {
+  const folded = fold(word);
+  return !(isStop(word) || COMMON_LOWER_CASE.has(folded) || SURNAME_NOT_WORDS.has(folded));
+}
+
+/** Python's `str.isupper()` for the one Latin letter a cue's surname starts with. */
+function startsUpper(ch: string): boolean {
+  return ch === ch.toUpperCase() && ch !== ch.toLowerCase();
+}
 
 /** Every surname a maiden-name or last-name cue declares, as NAME candidates. */
 export function cuedSurnames(text: string): Candidate[] {
   const found: Candidate[] = [];
   for (const m of text.matchAll(SURNAME_CUE)) {
-    const name = m[1] ?? m[2]!;
-    // The name ends the match, or sits just before its " before".
-    const tail = m[1] !== undefined ? 0 : / +before$/u.exec(m[0])![0].length;
-    const start = m.index! + m[0].length - tail - name.length;
-    found.push({ text: name, start, end: start + name.length, kind: "NAME" });
+    // The first group that matched; `indices` carries where, whatever follows it.
+    let group = 1;
+    while (m[group] === undefined) group++;
+    let [start, end] = m.indices![group]!;
+    if (!startsUpper(text[start]!)) {
+      // Lower case: one word, and only one that is no English word.
+      end = start + m[group]!.split(" ")[0]!.length;
+      if (!isCuedSurname(text.slice(start, end))) continue;
+    }
+    found.push({ text: text.slice(start, end), start, end, kind: "NAME" });
   }
   return found;
 }

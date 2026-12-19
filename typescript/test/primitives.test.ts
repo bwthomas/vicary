@@ -101,6 +101,14 @@ import {
   type Candidate,
   type Span,
 } from "../src/candidates.js";
+import {
+  FAME_LEVELS,
+  DEFAULT_FULL_NAME_MIN_SITELINKS,
+  bandsLoaded,
+  checkFullNameMinSitelinks,
+  parseFame,
+  resetFameCache,
+} from "../src/fame.js";
 
 const spec = loadPrimitives();
 
@@ -503,6 +511,49 @@ test("a birth cue keeps a place up to the level the shared list says", () => {
     assert.throws(() => checkPlaceOfBirthKeep(bad), JSON.stringify(bad));
     assert.throws(() => maskCandidates("I was born in Ohio.", { placeOfBirthKeep: bad as never }), JSON.stringify(bad));
   }
+});
+
+test("the fame dial keeps a full name only at the sitelink level the shared cases say", () => {
+  const { levels, default: dflt, cases, refusals } = spec.fullNameFameDial;
+  assert.deepEqual([...FAME_LEVELS], levels);
+  assert.equal(DEFAULT_FULL_NAME_MIN_SITELINKS, dflt);
+  const none = { firstName: "", lastName: "", schoolName: "" };
+  for (const { text, level, output } of cases) {
+    assert.equal(redact(text, none, { fullNameMinSitelinks: level }), output, `${level} / ${text}`);
+  }
+  for (const bad of refusals) {
+    // JSON.parse reads the reference's 20.0 as 20, a member of the set: JavaScript
+    // has one number type, so that one refusal cannot be expressed and is skipped.
+    if (typeof bad === "number" && (FAME_LEVELS as readonly number[]).includes(bad)) continue;
+    assert.throws(() => checkFullNameMinSitelinks(bad), JSON.stringify(bad));
+    assert.throws(() => redact("Hi.", none, { fullNameMinSitelinks: bad as never }), JSON.stringify(bad));
+  }
+});
+
+test("the default dial never opens the fame asset, and a raised one does", () => {
+  resetFameCache();
+  const none = { firstName: "", lastName: "", schoolName: "" };
+  assert.equal(redact("Malcolm Gladwell writes about outliers.", none), "Malcolm Gladwell writes about outliers.");
+  assert.equal(bandsLoaded(), false);
+  redact("Malcolm Gladwell writes about outliers.", none, { fullNameMinSitelinks: 50 });
+  assert.equal(bandsLoaded(), true);
+});
+
+test("a dialled-out full name does not corroborate its bare surname", () => {
+  const none = { firstName: "", lastName: "", schoolName: "" };
+  const text = "Jackie Robinson played well. Robinson stole home that year.";
+  assert.equal(redact(text, none), text);
+  assert.ok(!redact(text, none, { fullNameMinSitelinks: 100 }).includes("Robinson"));
+});
+
+test("a truncated or unversioned fame asset throws", () => {
+  assert.throws(() => parseFame("#!fame 1\n#!band 20 2\nmalcolm gladwell\n"), /truncated/);
+  assert.throws(() => parseFame("#!band 20 1\nmalcolm gladwell\n"), /no format header/);
+  assert.throws(() => parseFame("#!fame 2\n"), /format 2/);
+  assert.deepEqual(
+    [...parseFame("#!fame 1\n#!meta {}\n#!band 20 1\nmalcolm gladwell\n#!band 50 0\n")],
+    [["malcolm gladwell", 20]],
+  );
 });
 
 test("a window that is not a count of words is refused", () => {

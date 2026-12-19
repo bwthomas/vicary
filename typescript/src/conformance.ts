@@ -294,6 +294,13 @@ export interface Primitives {
     cases: { text: string; level: string; masks: string[] }[];
     refusals: unknown[];
   };
+  /** Guard-native output at each fame-dial level, and the values refused; raw JSON. */
+  fullNameFameDial: {
+    levels: number[];
+    default: number;
+    cases: { text: string; level: number; output: string }[];
+    refusals: unknown[];
+  };
   /** Which values each numeric option accepts; `value` is raw JSON. */
   gazetteerNormalize: [string, string][];
   numericSettings: Record<"proximity" | "literary_cue_window", { value: unknown; accepted: boolean; rounded?: number | string | null; warns?: boolean }[]>;
@@ -400,6 +407,7 @@ export function loadPrimitives(directory?: string): Primitives {
       cases: raw.literary_evidence.cases,
     },
     cuedPlaceKeep: raw.cued_place_keep,
+    fullNameFameDial: raw.full_name_fame_dial,
     gazetteerNormalize: raw.gazetteer_normalize,
     numericSettings: raw.numeric_settings,
     stringLists: { values: raw.string_lists.values, redactorOptions: raw.string_lists.redactor_options },

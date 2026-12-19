@@ -7,6 +7,18 @@
       "min_package_version": "0.4.0",
       "sha256": "d2a14185a90e4129a3ad0d1b180083783ef7c32cae4da24a8c05059f0d3de2be"
     },
+    "fame.txt.gz": {
+      "bands": {
+        "100": 1245,
+        "20": 76881,
+        "200": 137,
+        "50": 9583
+      },
+      "bytes": 538106,
+      "format": 1,
+      "min_package_version": "0.5.1",
+      "sha256": "46f62cd74371f74abe0723450eb9529f998b0ddd5ae201f3d121477991e6f721"
+    },
     "notability.txt.gz": {
       "bytes": 2301722,
       "cut_date": "2026-08-07",

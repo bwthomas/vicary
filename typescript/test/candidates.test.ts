@@ -19,6 +19,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { redact } from "../src/redact.js";
 
 import {
   ALLCAPS_RUN,
@@ -1244,6 +1245,26 @@ test("cued surnames", () => {
     ["Romeo's last name is Montague.", []],
     ["Her last name was Finch.", []],
     ["My maiden name\nwas Smith", []],
+    ["Mother's maiden name - Moreno", ["Moreno"]],
+    ["Mother's maiden name \u2014 Moreno", ["Moreno"]],
+    ["My mom grew up with the last name Chandler.", ["Chandler"]],
+    ["She was born with the family name Okafor.", ["Okafor"]],
+    ["My mom kept her family name, Roberts, when she married.", ["Roberts"]],
+    ["Her name before marriage was Ramos.", ["Ramos"]],
+    ["Back when my mom was still Miss Prado, she taught.", ["Prado"]],
+    ["My mother was born Lin and took my dad's name.", ["Lin"]],
+    ["My mom was a Washington before she married my dad.", ["Washington"]],
+    // Lower case: one word, and only one that is no English word.
+    ["mother's maiden name - moreno", ["moreno"]],
+    ["my mom's last name used to be iglesias.", ["iglesias"]],
+    ["my mom was a riddle before she married my dad.", ["riddle"]],
+    ["my mother's maiden name is l\u00f3pez and", ["l\u00f3pez"]],
+    ["my last name is hard to spell", []],
+    ["My last name is hyphenated.", []],
+    ["my mom's maiden name was young.", []],
+    ["My mom was a nurse before she married.", []],
+    ["She was born early and then grew fast.", []],
+    ["I miss texas.", []],
   ];
   for (const [text, found] of cases) {
     const got = cuedSurnames(text);
@@ -1252,5 +1273,29 @@ test("cued surnames", () => {
       assert.equal(text.slice(c.start, c.end), c.text);
       assert.equal(c.kind, "NAME");
     }
+  }
+});
+
+// SCRIBLE-678: a famous full name in the writer's life masks unless the sentence says why it is public.
+test("a famous full name in the writer's life masks unless cued", () => {
+  const none = { firstName: "", lastName: "", schoolName: "" };
+  const cases: [string, string | null][] = [
+    ["Taylor Swift lives two doors down from me.", null],
+    ["At the science fair, Taylor Swift beat everyone.", null],
+    ["Grandma Rosa Parks turned ninety in May.", null],
+    ["The funniest kid I know is Michael Jordan.", null],
+    ["Some days Michael Jordan lets me borrow a pencil.", null],
+    ["We learned about Rosa Parks in history class.", "Rosa Parks"],
+    ["I did my report on Taylor Swift and her albums.", "Taylor Swift"],
+    ["Jackie Robinson broke the color line in 1947.", "Jackie Robinson"],
+    ["Rosa Parks did not plan to be the story, and that is the point.", "Rosa Parks"],
+    ["As Malcolm Gladwell argues, the trend is older than it looks.", "Malcolm Gladwell"],
+    ["I read Toni Morrison the way my cousin reads box scores.", "Toni Morrison"],
+    ["Michael Jordan is my hero.", "Michael Jordan"],
+  ];
+  for (const [text, kept] of cases) {
+    const out = redact(text, none);
+    if (kept === null) assert.ok(out.includes("{NAME_"), out);
+    else assert.ok(out.includes(kept), out);
   }
 });

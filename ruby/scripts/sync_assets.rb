@@ -36,6 +36,7 @@ TARGET = GEM_ROOT.join("assets")
 # where they are checksummed, rather than from a staged duplicate.
 PAYLOAD = [
   [BUILT_DIR, "notability.txt.gz"],
+  [BUILT_DIR, "fame.txt.gz"],
   [BUILT_DIR, "MANIFEST.json"],
   *LEXICON_DIR.glob("*.txt").sort.map { |p| [LEXICON_DIR, p.basename.to_s] }
 ].freeze

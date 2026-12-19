@@ -289,6 +289,21 @@ class PrimitivesTest < Minitest::Test
     end
   end
 
+  def test_the_fame_dial_matches_the_shared_conformance_cases
+    spec = SPEC["full_name_fame_dial"]
+    assert_equal spec["levels"], Vicary::Fame::FAME_LEVELS
+    assert_equal spec["default"], Vicary::Fame::DEFAULT_FULL_NAME_MIN_SITELINKS
+    spec["cases"].each do |row|
+      got = Vicary.redact(row["text"], {}, full_name_min_sitelinks: row["level"])
+      assert_equal row["output"], got, row.inspect
+    end
+    spec["refusals"].each do |bad|
+      assert_raises(ArgumentError, bad.inspect) { Vicary::Fame.check_full_name_min_sitelinks(bad) }
+      assert_raises(ArgumentError, bad.inspect) { C.mask_candidates("Thor left.", full_name_min_sitelinks: bad) }
+      assert_raises(ArgumentError, bad.inspect) { Vicary.redact("", {}, full_name_min_sitelinks: bad) }
+    end
+  end
+
   def test_a_window_that_is_not_a_count_of_words_is_refused
     [-1, -0.5, "4", true].each do |bad|
       assert_raises(ArgumentError) { C.mask_candidates("Thor left.", literary_cue_window: bad) }
