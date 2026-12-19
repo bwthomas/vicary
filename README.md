@@ -839,19 +839,28 @@ source (`names="gazetteer-lowercase"`), were masked:
 
 | `source_associations` | classmate leaked | source names masked | literary masked | masks per essay | p95 |
 |---|---|---|---|---|---|
-| none (default) | 221 / 700 | 0 | 15 / 45 | 1.61 | 9.29 ms |
-| `familial` | 172 / 700 | 3 | 15 / 45 | 1.62 | 9.85 ms |
-| `social` | 183 / 700 | 3 | 15 / 45 | 1.62 | 12.19 ms |
-| `academic` | 179 / 700 | 2 | 15 / 45 | 1.62 | 12.10 ms |
-| `professional` | 183 / 700 | 2 | 15 / 45 | 1.62 | 10.36 ms |
-| `organizational` | 201 / 700 | 0 | 18 / 45 | 1.62 | 10.16 ms |
-| `setting` | 167 / 700 | 1 | 15 / 45 | 1.80 | 9.57 ms |
-| the four role types | 168 / 700 | 4 | 15 / 45 | 1.62 | 9.49 ms |
-| all six | 121 / 700 | 5 | 18 / 45 | 1.82 | 9.50 ms |
+| none (default) | 220 / 700 | 0 | 15 / 45 | 1.61 | 4.31 ms |
+| `familial` | 171 / 700 | 0 | 15 / 45 | 1.62 | 3.83 ms |
+| `social` | 182 / 700 | 0 | 15 / 45 | 1.62 | 3.01 ms |
+| `academic` | 182 / 700 | 0 | 15 / 45 | 1.62 | 2.90 ms |
+| `professional` | 181 / 700 | 0 | 16 / 45 | 1.62 | 2.97 ms |
+| `organizational` | 202 / 700 | 0 | 15 / 45 | 1.61 | 2.96 ms |
+| `setting` | 183 / 700 | 0 | 15 / 45 | 1.61 | 2.99 ms |
+| the four role types | 170 / 700 | 0 | 16 / 45 | 1.62 | 3.16 ms |
+| all six | 142 / 700 | 0 | 17 / 45 | 1.62 | 3.44 ms |
 
-p95 is one run per arm, and the 9–12 ms spread is run-to-run noise. `setting` costs
-the most on topics whose sources lack school words: an essay on Venus that mentions a
-test masks Venus. In 1,711 real mentions of source names, none was a classmate sharing
+p95 is over the 700 essays, each timed as the median of three runs on one machine.
+
+A type's term in the name's sentence is graded evidence rather than a verdict. It weighs
+2 when the sentence has a first-person word, read in any case ("Thor was my team's
+hero"), and 1 when it does not ("Thor was the team's hero"); each sentence counts once,
+and a name masks once its essay's clues sum to 2. A term also matches with -s, -es, -ed,
+-d or -ing. Eleven terms that masked more source names than classmates they saved (job,
+test, crew, birthday, friends, teachers, friend, games, shift, wife, teacher) sit in
+each type's default `ignore`, so they no longer count as clues; a role cue beside the
+name ("my friend Thor") still reads them. With all six types on, this leaks 142 of 700
+held-out classmate sentences where the earlier yes/no reading leaked 121, and in
+exchange "Venus" in essays on Venus is masked 5 times rather than 107 (4 with no type on). In 1,711 real mentions of source names, none was a classmate sharing
 the name, so the types are there for a class where that happens, not by default. They
 need rule `strict`; with `every`, an unknown type name, or a single string, the call
 raises.

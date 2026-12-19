@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+### Source checks: graded clues, a pruned word list, first person in any case
+
+A source-association type's term in the name's sentence now counts as evidence instead of deciding alone: 2 when the sentence has a first-person word (read in any case), 1 when it does not, and a name masks once its essay's clues reach 2. Terms match with -s, -es, -ed, -d or -ing. Eleven terms that masked more source names than classmates they saved (job, test, crew, birthday, friends, teachers, friend, games, shift, wife, teacher) are in each type's default `ignore`. A role cue beside the name still reads them. All three ports.
+
+Measured with all six types on, over 700 ASAP 2.0 essays, each with one of 89 held-out classmate sentences injected under a source person's first name. The prune list was fit on the even-index essays and 40 separate dev sentences.
+
+| arm | classmate leaked | source mentions masked | "Venus" masked | masks per essay | literary masked |
+|---|---|---|---|---|---|
+| before: a term decides alone | 121 / 700 | 577 / 5,600 | 107 | 1.79 | 18 / 45 |
+| graded, first person as written | 155 / 700 | 456 / 5,600 | 5 | 1.62 | 17 / 45 |
+| **graded, first person in any case (shipped)** | **142 / 700** | **456 / 5,600** | **5** | **1.62** | **17 / 45** |
+| floor: mask every source name | 62 / 700 | 2,520 / 5,600 | 923 | 4.58 | 32 / 45 |
+
+- **The trade:** 21 more classmate leaks for 121 fewer source mentions masked, 102 of them "Venus". With no type on (the default), 220 leak and 449 are masked.
+- **Real pairs:** 126 of 828 real (essay, name) pairs are fully masked in every arm, the same as with no type on.
+- **The floor:** 62 leaks remain even when every source name is masked. Those come from names the source check never decides.
+- **Over-fire gates:** set-8 0.609 (gate 0.61) and persuade-20 6.90 (gate 7.4) pass. Those corpora carry no sources, so the clue path never runs on them.
+- **Caveat:** one seed, no interval. The "before" row was measured on the main of 2026-12-18 before a4c75c0, the others after.
+
 ### Whitespace: one class in all three ports
 
 Every port now reads whitespace as the Unicode White_Space property (25 characters, listed in `conformance/whitespace.json`) and nothing else. U+001C-001F and U+FEFF are not whitespace in any port.
