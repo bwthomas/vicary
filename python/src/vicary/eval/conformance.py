@@ -823,7 +823,8 @@ PRIMITIVE_SOURCES: tuple[str, ...] = (
     # A companion ("his mentor Don"), an owner ("godmother Katie’s farm"), a planet
     # and a full name, for the association cases that keep a source's own people.
     "His mentor Don Reist invited him to go to Europe. Luke and Don signed up. "
-    "Her godmother Katie’s farm had cattle. Venus is a sister planet. Jim Garvin studied it.",
+    "Her godmother Katie’s farm had cattle. Venus is a sister planet. Jim Garvin studied it. "
+    "The farmer saw May at the fair.",
 )
 
 def _source_question(row: tuple) -> tuple:
@@ -965,6 +966,12 @@ PRIMITIVE_SOURCE_QUESTIONS: tuple[tuple, ...] = (
     ("My friend Thor came.", "Thor", "strict", _ROLE),
     ("Thor is brave. thor is my friend.", "Thor", "strict", _ROLE),
     ("Thor is brave. Thor helped me.", "Thor", "strict", _ROLE),
+    # A lower-case English word ("may") ties only capitalised mid-sentence; "don" isn't one.
+    ("My friend may came.", "May", "strict", _ROLE),
+    ("May helped me.", "May", "strict", _ROLE),
+    ("My friend May came.", "May", "strict", _ROLE),
+    ("My friend don came.", "Don", "strict", _ROLE),
+    ("Don helped me.", "Don", "strict", _ROLE),
     # The 70-character writer-action window cuts inside "rabbi": its tail "i" is no writer.
     (
         "The rabbi lent ccccccccccccccc ccccccccccccccc ccccccccccccccc cccccccccccccc Thor came.",

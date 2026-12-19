@@ -16949,6 +16949,66 @@
           "professional"
         ],
         "keeps": true,
+        "name": "May",
+        "rule": "strict",
+        "text": "My friend may came."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": true,
+        "name": "May",
+        "rule": "strict",
+        "text": "May helped me."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": false,
+        "name": "May",
+        "rule": "strict",
+        "text": "My friend May came."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": false,
+        "name": "Don",
+        "rule": "strict",
+        "text": "My friend don came."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": false,
+        "name": "Don",
+        "rule": "strict",
+        "text": "Don helped me."
+      },
+      {
+        "associations": [
+          "familial",
+          "social",
+          "academic",
+          "professional"
+        ],
+        "keeps": true,
         "name": "Thor",
         "rule": "strict",
         "text": "The rabbi lent ccccccccccccccc ccccccccccccccc ccccccccccccccc cccccccccccccc Thor came."
@@ -17702,7 +17762,7 @@
     "sources": [
       "Thor’s hammer was made by dwarves in a house. The giants feared Thor, and Ra never met him.",
       "Daniel Boone walked to Kentucky. Boone had hope. Hope is free. Zoë O'Brien wrote the poem.\nAkron, Ohio makes tires, and Akron is on the Cuyahoga River.",
-      "His mentor Don Reist invited him to go to Europe. Luke and Don signed up. Her godmother Katie’s farm had cattle. Venus is a sister planet. Jim Garvin studied it."
+      "His mentor Don Reist invited him to go to Europe. Luke and Don signed up. Her godmother Katie’s farm had cattle. Venus is a sister planet. Jim Garvin studied it. The farmer saw May at the fair."
     ],
     "terms": [
       "akron",
@@ -17720,6 +17780,7 @@
       "katie",
       "kentucky",
       "luke",
+      "may",
       "o'brien",
       "ohio",
       "ra",
