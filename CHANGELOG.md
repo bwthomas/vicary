@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.1 — 2026-12-18
+
+### PyPI catches up with 0.5.0
+
+**0.5.0 published to RubyGems and npm and failed at PyPI.** The release wheel's smoke check summed the entries of every word list in the manifest (17,905), while `_STOP_WORDS` is built from the two stop-word lists alone (845). Since the place and common-word lists began declaring entries, the two could not match. The check now counts only the `stop_words_*` lists. The code is identical to 0.5.0; this release exists so all three registries carry the same version.
+
 ## 0.5.0 — 2026-12-18
 
 ### Source checks: graded clues, a pruned word list, first person in any case
