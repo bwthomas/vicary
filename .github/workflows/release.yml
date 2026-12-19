@@ -113,12 +113,15 @@ jobs:
           # prevent. Reading the manifest also makes the check stronger than the
           # literal was: it asserts the bytes that loaded are the bytes the
           # manifest describes.
+          # Only the stop_words_* lists make up _STOP_WORDS. Summing every list's
+          # entries failed 0.5.0 on PyPI after the gem and npm had published, once
+          # the place and common-word lists started declaring entries too.
           /tmp/smoke/bin/python -c "\
           import json, pathlib, vicary; \
           from vicary.name_candidates import _STOP_WORDS; \
           manifest = pathlib.Path(vicary.__file__).parent / 'data' / 'MANIFEST.json'; \
-          declared = sum(entry['entries'] for entry in json.loads(manifest.read_text())['assets'].values() if 'entries' in entry); \
-          assert declared > 0, 'the manifest declares no word-list entries'; \
+          declared = sum(entry['entries'] for name, entry in json.loads(manifest.read_text())['assets'].items() if name.startswith('stop_words_')); \
+          assert declared > 0, 'the manifest declares no stop-word entries'; \
           assert len(_STOP_WORDS) == declared, (len(_STOP_WORDS), declared)"
 
       - uses: actions/upload-artifact@v4
