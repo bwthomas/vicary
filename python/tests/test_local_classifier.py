@@ -607,3 +607,32 @@ def test_place_of_birth_keeps_us_ca_divisions_not_their_city_homonyms(
         assert "Toledo" not in out and "{" in out
     else:
         assert out == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "kept"),
+    [
+        # The writer is in contact with the person: masked, notable or not.
+        ("A kid in my class named Thomas Hill disagreed with me.", None),
+        ("The new kid, James Henry, sits in the back row.", None),
+        ("Rough Road Ahead: Do Not Exceed Posted Speed Limit. I asked Oviya what they thought.",
+         None),
+        ("I asked Peter what they thought.", None),
+        ("Cathy then texted me.", None),
+        ("When Ashley sat next to me at lunch, we argued.", None),
+        # A book or public figure the writer learned from stays kept.
+        ("Harry Potter taught me about friendship.", "Harry Potter"),
+        ("Atticus Finch showed me what courage is.", "Atticus Finch"),
+        ("In the story the boy, Tom Sawyer, tricks his friends.", "Tom Sawyer"),
+        ("The main character, a girl named Katniss Everdeen, volunteers.", "Katniss Everdeen"),
+        ("I met Barack Obama once.", "Barack Obama"),
+    ],
+)
+def test_a_name_the_writer_is_in_contact_with_masks(text: str, kept: str | None) -> None:
+    """SCRIBLE-678: classmates sharing a notable name, or named after a stray capital, leaked."""
+    from vicary import build_redactor_if_enabled
+    out = build_redactor_if_enabled("guard-native").redact_inbound(text).text
+    if kept is None:
+        assert "{NAME_" in out
+    else:
+        assert kept in out

@@ -750,6 +750,21 @@ module Vicary
     COORDINATED_BEFORE = /(?<![a-z])(?:me|i) and \z/
     COORDINATED_AFTER = /\A and (?:i|me)(?![a-z])/
 
+    # The writer did something to the person, right before the name ("I asked
+    # Oviya"). Contact verbs only, so "I read Lincoln" stays kept.
+    CONTACT_VERBS = "asked|texted|told|called|messaged|emailed|hugged|invited|thanked" \
+                    "|sat with|talked to|talked with|walked with|hung out with"
+    WS = "\\p{White_Space}"
+    WRITER_CONTACTS_BEFORE = /\b(?:i|we)#{WS}+(?:#{CONTACT_VERBS})#{WS}+\z/
+    # The person did something to the writer, right after the name ("Cathy texted
+    # me"). Physical or messaging contact only: a book "taught" a student things too.
+    CONTACT_TO_WRITER = "texted|called|messaged|emailed|hugged|pushed|invited|tagged|dared"
+    PERSON_CONTACTS_WRITER_AFTER = /\A#{WS}+(?:[a-z]+#{WS}+){0,1}(?:(?:#{CONTACT_TO_WRITER})#{WS}+(?:me|us)\b|sat#{WS}+(?:next#{WS}+to|beside|by|with)#{WS}+(?:me|us)\b)/
+    # A peer the writer knows, introduced by role: "a kid in my class named Thomas
+    # Hill", "The new kid, James Henry,". "a girl named Katniss Everdeen" retells a book.
+    PEER = "kid|student|boy|girl|guy|classmate"
+    PEER_INTRODUCED_BEFORE = /\b(?:the|a|an|this|that|one)#{WS}+(?:new#{WS}+(?:#{PEER})|#{MODIFIERS}(?:#{PEER})#{WS}+(?:in|from|at|on)#{WS}+(?:my|our)#{WS}+[a-z]+)(?:#{WS}+(?:named|called)|#{WS}*,)#{WS}+\z/
+
     # A place the writer says they were born in, grew up in or come from: "I was
     # born in Murphyfurt", "I'm originally from Toledo, Ohio", "my hometown is
     # Kearney". The cue is first-person syntax, so it masks the capitalised run
@@ -817,7 +832,7 @@ module Vicary
     SURNAME_WORD = "[#{UPPER}][#{LETTER}'’-]*"
     SURNAME_CUE = Regexp.new(
       "(?<![#{LETTER}])(?:" \
-      "[Mm]aiden +[Nn]ame +(?:was|is)" \
+      "[Mm]aiden +[Nn]ame(?: +(?:was|is)| *[:,])" \
       "|(?:[Ll]ast +[Nn]ame|[Ss]urname) +used +to +be" \
       "|(?:[Mm]y|[Oo]ur) +(?:[#{LOWER}][#{LOWER}'’]* +){0,2}" \
       "(?:[Ll]ast +[Nn]ame|[Ss]urname) +(?:was|is)" \
@@ -1971,6 +1986,7 @@ module Vicary
       def names_someone_in_the_writers_life?(text, start, finish)
         after = text[finish, RELATION_WINDOW].to_s.downcase
         before = text[[0, start - RELATION_WINDOW].max...start].to_s.downcase
+        return true if writer_meets?(before, after)
 
         # After: only an appositive or relative clause counts. A new sentence
         # does not, so the scan stops at terminal punctuation. `before` is NOT
@@ -2131,6 +2147,13 @@ module Vicary
       # at all: a title hit overridden wrongly over-redacts a book the student
       # wrote about, which the inbound placeholder absorbs; a title hit honoured
       # wrongly ships a classmate's name to a third-party model.
+      # Whether the lower-cased context puts the writer in contact with this person.
+      def writer_meets?(before, after)
+        WRITER_CONTACTS_BEFORE.match?(before) ||
+          PEER_INTRODUCED_BEFORE.match?(before) ||
+          PERSON_CONTACTS_WRITER_AFTER.match?(after)
+      end
+
       def names_someone_the_writer_knows?(text, start, finish)
         before = text[[0, start - RELATION_WINDOW].max...start].to_s.downcase
         after = text[finish, RELATION_WINDOW].to_s.downcase
@@ -2138,6 +2161,7 @@ module Vicary
         # Anchored at the start of the window by the pattern's own `\A`, which is
         # what the reference's `match` rather than `search` carries.
         return true if RELATION_ATTACHED_AFTER.match?(after)
+        return true if writer_meets?(before, after)
         return true if COORDINATED_BEFORE.match?(before) || COORDINATED_AFTER.match?(after)
 
         # The relation expressed as distance — "Alice Adams, who lives two doors

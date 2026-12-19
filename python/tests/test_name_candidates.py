@@ -2216,6 +2216,9 @@ def test_iconic_short_is_overridable_by_the_attached_tie():
 
 @pytest.mark.parametrize(("text", "found"), [
     ("My mom's maiden name was Bora.", ["Bora"]),
+    ("Mom's maiden name: Bora", ["Bora"]),
+    ("Her maiden name, Bora, is on the deed.", ["Bora"]),
+    ("My maiden name:\nSmith", []),
     ("Her last name used to be Montoya.", ["Montoya"]),
     ("My last name is Ortiz Garcia.", ["Ortiz Garcia"]),
     ("Her last name was Ruiz before the wedding.", ["Ruiz"]),

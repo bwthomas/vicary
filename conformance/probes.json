@@ -142,6 +142,11 @@
       "id": "place-of-birth-keep-us-ca-and-city-homonyms",
       "why": "SCRIBLE-678: the state level keeps only countries and US/CA divisions, so a US city named like a foreign province masks; a kept name followed by a division or called a town is a city; a form label cues the place. The `\\A`/`^` anchor and the lazy word run are where engines can drift.",
       "text": "I was born in Toledo but we moved. I was born in Georgia. Savannah, Georgia is where my mom grew up, and I was born in Savannah, Georgia.\nBirthplace: Tulsa, OK\nPlace of birth: New York, NY\nI'm from Ontario, Canada. We were born in Ohio, USA. I was born in Bavaria, Germany.\nOhio is the state where I was born. Georgia is the town where I was born."
+    },
+    {
+      "id": "writer-contact-frames",
+      "why": "SCRIBLE-678: a name the writer is in contact with masks even when a notable person or a stray capital would keep it; figurative verbs and book retellings stay kept. The `$`/`\\z` anchor, `\\s` vs White_Space and the two-word gap are where engines can drift.",
+      "text": "Rough Road Ahead: Do Not Exceed Posted Speed Limit. I asked Oviya what they thought. A kid in my class named Thomas Hill disagreed with me. The new kid, James Henry, sits in the back row. Cathy then texted me. When Ashley sat next to me at lunch, we argued.\nHarry Potter taught me about friendship. Atticus Finch showed me what courage is. In the story the boy, Tom Sawyer, tricks his friends. The main character, a girl named Katniss Everdeen, volunteers. I met Barack Obama once."
     }
   ],
   "gazetteer_names": [

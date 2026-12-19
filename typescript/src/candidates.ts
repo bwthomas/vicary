@@ -2007,6 +2007,39 @@ export const RELATION_ATTACHED_BEFORE = rx(
 const COORDINATED_BEFORE = /(?<![a-z])(?:me|i) and $/u;
 const COORDINATED_AFTER = /^ and (?:i|me)(?![a-z])/u;
 
+// The writer did something to the person, right before the name ("I asked Oviya").
+// Contact verbs only, so "I read Lincoln" or "I loved Harry Potter" stay kept.
+const CONTACT_VERBS =
+  "asked|texted|told|called|messaged|emailed|hugged|invited|thanked" +
+  "|sat with|talked to|talked with|walked with|hung out with";
+const WRITER_CONTACTS_BEFORE = new RegExp(`\\b(?:i|we)\\s+(?:${CONTACT_VERBS})\\s+$`, "u");
+// The person did something to the writer, right after the name ("Cathy texted me").
+// Physical or messaging contact only: a book "taught" or "showed" a student things too.
+const CONTACT_TO_WRITER = "texted|called|messaged|emailed|hugged|pushed|invited|tagged|dared";
+const PERSON_CONTACTS_WRITER_AFTER = new RegExp(
+  `^\\s+(?:[a-z]+\\s+){0,1}(?:(?:${CONTACT_TO_WRITER})\\s+(?:me|us)\\b` +
+    `|sat\\s+(?:next\\s+to|beside|by|with)\\s+(?:me|us)\\b)`,
+  "u",
+);
+// A peer the writer knows, introduced by role: "a kid in my class named Thomas Hill",
+// "The new kid, James Henry,". A bare "a girl named Katniss Everdeen" retells a book.
+const PEER = "kid|student|boy|girl|guy|classmate";
+const PEER_INTRODUCED_BEFORE = new RegExp(
+  `\\b(?:the|a|an|this|that|one)\\s+(?:new\\s+(?:${PEER})` +
+    `|${MODIFIERS}(?:${PEER})\\s+(?:in|from|at|on)\\s+(?:my|our)\\s+[a-z]+)` +
+    `(?:\\s+(?:named|called)|\\s*,)\\s+$`,
+  "u",
+);
+
+/** Whether the lower-cased context puts the writer in contact with this person. */
+export function writerMeets(before: string, after: string): boolean {
+  return (
+    WRITER_CONTACTS_BEFORE.test(before) ||
+    PEER_INTRODUCED_BEFORE.test(before) ||
+    PERSON_CONTACTS_WRITER_AFTER.test(after)
+  );
+}
+
 /**
  * ", my next-door neighbor" immediately after it. The comma is required — an
  * appositive is punctuated and a prepositional phrase is not, and that is the
@@ -2070,6 +2103,7 @@ export function namesSomeoneInTheWritersLife(
 ): boolean {
   const after = text.slice(end, end + RELATION_WINDOW).toLowerCase();
   const before = text.slice(Math.max(0, start - RELATION_WINDOW), start).toLowerCase();
+  if (writerMeets(before, after)) return true;
 
   // After: only an appositive or relative clause counts. A new sentence does
   // not, so the scan stops at terminal punctuation. `before` is NOT clipped the
@@ -2329,6 +2363,7 @@ export function namesSomeoneTheWriterKnows(
   // `match`, not `search`: the reference anchors this one at the start of the
   // window, and the pattern's own `^` carries that.
   if (RELATION_ATTACHED_AFTER.test(after)) return true;
+  if (writerMeets(before, after)) return true;
   if (COORDINATED_BEFORE.test(before) || COORDINATED_AFTER.test(after)) return true;
   // The relation expressed as distance — "Alice Adams, who lives two doors down
   // from us". Same attachment requirement (the clause is the appositive that
@@ -3299,7 +3334,7 @@ export function candidatesToMask(
 const SURNAME_WORD = `[${UPPER}][${LETTER}'’-]*`;
 const SURNAME_CUE = new RegExp(
   `(?<![${LETTER}])(?:` +
-    `[Mm]aiden +[Nn]ame +(?:was|is)` +
+    `[Mm]aiden +[Nn]ame(?: +(?:was|is)| *[:,])` +
     `|(?:[Ll]ast +[Nn]ame|[Ss]urname) +used +to +be` +
     `|(?:[Mm]y|[Oo]ur) +(?:[${LOWER}][${LOWER}'’]* +){0,2}` +
     `(?:[Ll]ast +[Nn]ame|[Ss]urname) +(?:was|is)` +

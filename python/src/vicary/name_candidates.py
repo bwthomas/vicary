@@ -2498,6 +2498,8 @@ def names_someone_in_the_writers_life(text: str, start: int, end: int) -> bool:
     """
     after = text[end : end + _RELATION_WINDOW].lower()
     before = text[max(0, start - _RELATION_WINDOW) : start].lower()
+    if writer_meets(before, after):
+        return True
 
     # After: only an appositive or relative clause counts. A new sentence does
     # not, so the scan stops at terminal punctuation.
@@ -2535,6 +2537,50 @@ _RELATION_ATTACHED_BEFORE = re.compile(
 #: ``sources._WITH_WRITER_BEFORE`` / ``_WITH_WRITER_AFTER``.
 _COORDINATED_BEFORE = re.compile(r"(?<![a-z])(?:me|i) and \Z")
 _COORDINATED_AFTER = re.compile(r" and (?:i|me)(?![a-z])")
+
+#: The writer did something to the person, right before the name: "I asked
+#: Oviya", "we texted Cathy". Contact verbs only: "I read Lincoln", "I loved Harry
+#: Potter" or "I beat Mario" never match, so a book or public figure stays kept.
+_CONTACT_VERBS: str = (
+    "asked|texted|told|called|messaged|emailed|hugged|invited|thanked"
+    "|sat with|talked to|talked with|walked with|hung out with"
+)
+_WRITER_CONTACTS_BEFORE = re.compile(rf"\b(?:i|we)\s+(?:{_CONTACT_VERBS})\s+$")
+
+#: The person did something to the writer, right after the name: "Cathy texted
+#: me", "Ashley sat next to me". Physical or messaging contact only, because a
+#: book or a public figure "taught", "showed" or "told" a student things too.
+_CONTACT_TO_WRITER: str = "texted|called|messaged|emailed|hugged|pushed|invited|tagged|dared"
+_PERSON_CONTACTS_WRITER_AFTER = re.compile(
+    rf"^\s+(?:[a-z]+\s+){{0,1}}(?:(?:{_CONTACT_TO_WRITER})\s+(?:me|us)\b"
+    rf"|sat\s+(?:next\s+to|beside|by|with)\s+(?:me|us)\b)"
+)
+
+#: A peer introduced by role and then name: "a kid in my class named Thomas Hill",
+#: "The new kid, James Henry,". The role has to be the writer's own ("in my
+#: class") or new to the writer; a bare "a girl named Katniss Everdeen" or "the
+#: boy, Tom Sawyer," is how a student retells a book, so it stays kept.
+_PEER: str = "kid|student|boy|girl|guy|classmate"
+_PEER_INTRODUCED_BEFORE = re.compile(
+    rf"\b(?:the|a|an|this|that|one)\s+(?:new\s+(?:{_PEER})"
+    rf"|{_MODIFIERS}(?:{_PEER})\s+(?:in|from|at|on)\s+(?:my|our)\s+[a-z]+)"
+    rf"(?:\s+(?:named|called)|\s*,)\s+$"
+)
+
+
+def writer_meets(before: str, after: str) -> bool:
+    """Whether the lower-cased context puts the writer in contact with this person.
+
+    The attached, first-person shapes :data:`_RELATION_ATTACHED_BEFORE` misses
+    because no relation noun is used: the writer acting on the person, the person
+    acting on the writer, or a peer introduced by role. Each is attached to the
+    name, so it is safe for the strict check as well as the window one.
+    """
+    return bool(
+        _WRITER_CONTACTS_BEFORE.search(before)
+        or _PEER_INTRODUCED_BEFORE.search(before)
+        or _PERSON_CONTACTS_WRITER_AFTER.match(after)
+    )
 
 #: ", my next-door neighbor" immediately after it. The comma is required — an
 #: appositive is punctuated and a prepositional phrase is not, and that is the
@@ -2854,6 +2900,8 @@ def names_someone_the_writer_knows(text: str, start: int, end: int) -> bool:
     if _RELATION_ATTACHED_BEFORE.search(before):
         return True
     if _RELATION_ATTACHED_AFTER.match(after):
+        return True
+    if writer_meets(before, after):
         return True
     if _COORDINATED_BEFORE.search(before) or _COORDINATED_AFTER.match(after):
         return True
@@ -3176,10 +3224,11 @@ def candidates_to_mask(
 
 
 #: A surname the sentence itself declares to be one: "my mom's maiden name was
-#: Bora", "her last name used to be Montoya", "my last name is Ortiz". The cue
-#: is syntax, not a lookup, so it masks whatever capitalised word follows, notable
-#: or not: on the held-out maiden-name templates 184 of 215 leaks were surnames no
-#: oracle knew, and no other generator proposes a bare mid-sentence surname.
+#: Bora", "Mom's maiden name: Bora", "her last name used to be Montoya", "my last
+#: name is Ortiz". The cue is syntax, not a lookup, so it masks whatever
+#: capitalised word follows, notable or not: on the held-out maiden-name
+#: templates 184 of 215 leaks were surnames no oracle knew, and no other
+#: generator proposes a bare mid-sentence surname.
 #: Graded like the relation tie: "maiden name" and "used to be" are personal by
 #: themselves; a plain "last name is" needs the writer's own "my"/"our", because
 #: "Romeo's last name is Montague" is literary analysis — unless the sentence
@@ -3189,7 +3238,7 @@ def candidates_to_mask(
 _SURNAME_WORD = r"[" + _UPPER + r"][" + _LETTER + r"'’-]*"
 _SURNAME_CUE = re.compile(
     r"(?<![" + _LETTER + r"])(?:"
-    r"[Mm]aiden +[Nn]ame +(?:was|is)"
+    r"[Mm]aiden +[Nn]ame(?: +(?:was|is)| *[:,])"
     r"|(?:[Ll]ast +[Nn]ame|[Ss]urname) +used +to +be"
     r"|(?:[Mm]y|[Oo]ur) +(?:[" + _LOWER + r"][" + _LOWER + r"'’]* +){0,2}"
     r"(?:[Ll]ast +[Nn]ame|[Ss]urname) +(?:was|is)"

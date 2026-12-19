@@ -1065,6 +1065,9 @@ class FirstPersonTieTest < Minitest::Test
   def test_cued_surnames
     [
       ["My mom's maiden name was Bora.", ["Bora"]],
+      ["Mom's maiden name: Bora", ["Bora"]],
+      ["Her maiden name, Bora, is on the deed.", ["Bora"]],
+      ["My maiden name:\nSmith", []],
       ["Her last name used to be Montoya.", ["Montoya"]],
       ["My last name is Ortiz Garcia.", ["Ortiz Garcia"]],
       ["Her last name was Ruiz before the wedding.", ["Ruiz"]],
