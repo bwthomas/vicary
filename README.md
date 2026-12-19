@@ -823,8 +823,11 @@ multi-word roles its list adds ("my lab partner Thor"). It also fires on the sha
 writer-action cues: the writer does something to the name ("I lent my calculator to
 Thor") or the name does something to the writer ("Thor helped me"). A `context` type
 fires on one of its terms anywhere near the name. No type fires on a term the sources
-themselves use. Only a capitalised mention of a name ties it to the writer ("my friend
-thor" does not). A sentence ends at ". ! ?" or a newline, but not at the period of
+themselves use. A cue right beside the name ties it in any case ("my friend thor"); a
+term elsewhere in its sentence counts only toward a capitalised mention. A name that is a
+word English writes lower case (`common_lower_case_words`: "may", "will", "hope") ties
+only when capitalised mid-sentence, so "I may visit my cousin" never ties a source's May.
+A sentence ends at ". ! ?" or a newline, but not at the period of
 Mr, Mrs, Ms, Mx, Dr, Prof, St, Jr, Sr, vs, etc, e.g or i.e, nor at a decimal point
 ("3.5"). The filler words between a relation and the name may be joined by a hyphen or an
 apostrophe ("my teacher's best friend"), and a newline stops them.
@@ -858,10 +861,15 @@ and a name masks once its essay's clues sum to 2. A term also matches with -s, -
 -d or -ing. Eleven terms that masked more source names than classmates they saved (job,
 test, crew, birthday, friends, teachers, friend, games, shift, wife, teacher) sit in
 each type's default `ignore`, so they no longer count as clues; a role cue beside the
-name ("my friend Thor") still reads them. With all six types on, this leaks 142 of 700
-held-out classmate sentences where the earlier yes/no reading leaked 121, and in
-exchange "Venus" in essays on Venus is masked 5 times rather than 107 (4 with no type on). In 1,711 real mentions of source names, none was a classmate sharing
-the name, so the types are there for a class where that happens, not by default. They
+name ("my friend Thor") still reads them. With all six types on, this leaks the name in
+142 of the 700 essays given a held-out classmate sentence where the earlier yes/no
+reading leaked 121, and in exchange "Venus" in essays on Venus is masked 5 times rather
+than 107 (4 with no type on). ASAP 2.0's 24,728 essays mention a source first name
+60,276 times; in a stratified sample of 1,711 of those mentions (739 with a first-person
+word in the sentence), none was a classmate sharing the name, which bounds it at about
+0.7% of the 9,727 essays that name one (rule of three). So the types are there for a
+class where that happens, not by default. `tools/source_metrics.py` produces every figure
+in this section; its header names each input and the unit each figure counts. The types
 need rule `strict`; with `every`, an unknown type name, or a single string, the call
 raises.
 

@@ -121,7 +121,7 @@ tools:
 # `vicary` as third-party and demands a reshuffle of every import block here.
 tools-lint:
     cd tools && ../python/.venv/bin/ruff check tests coverage_board.py version_sync.py \
-      latency_pair.py latency_measure.py published_releases.py
+      latency_pair.py latency_measure.py published_releases.py source_metrics.py
     cd asset && ../python/.venv/bin/ruff check vicary_build tests
 
 # ---------------------------------------------------------------------------

@@ -25,7 +25,7 @@ is: `vicary_build` is an installable package, and Python's convention is for a
 package's tests to sit beside it. `just tools` runs both directories; so does
 the `tools` CI job.
 
-Alongside the tests, five scripts that are **run by hand, never by a test**. Each
+Alongside the tests, scripts that are **run by hand, never by a test**. Each
 writes something the repository then commits, so the thing under review is the
 diff rather than the run:
 
@@ -37,6 +37,7 @@ diff rather than the run:
 | `adlib_peers_build.py` | `python/src/vicary/pools/peers.txt` — the peer stand-ins, `token<TAB>group<TAB>1\|0`, for a masked god, myth figure, character or one-name author | when the literary tier or its Wikidata groups change; `just asset-peers DIR` (network, replies cached in DIR); the pool diff is what gets reviewed |
 | `version_sync.py` | the five files that must restate the version | every release; `just version 0.3.0` |
 | `coverage_board.py` | nothing — prints the coverage board | `just coverage` |
+| `source_metrics.py` | JSON rows behind the README's source-association table and the CHANGELOG's classmate base rate; inputs in `source_metrics/` plus ASAP 2.0's training CSV | when a source check, its word lists or their defaults change; units in its header |
 
 The two data builders read a local upstream and reach no network, because both
 their upstreams have proven unreliable: census.gov now answers its own documented

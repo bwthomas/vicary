@@ -20,6 +20,9 @@ Measured with all six types on, over 700 ASAP 2.0 essays, each with one of 89 he
 - **The floor:** 62 leaks remain even when every source name is masked. Those come from names the source check never decides.
 - **Over-fire gates:** set-8 0.609 (gate 0.61) and persuade-20 6.90 (gate 7.4) pass. Those corpora carry no sources, so the clue path never runs on them.
 - **Caveat:** one seed, no interval. The "before" row was measured on the main of 2026-12-18 before a4c75c0, the others after.
+- **Where the figures come from:** `tools/source_metrics.py` (new) produces this table, the README's source-association table and the base rate below; its header names each input and the unit each figure counts. It reproduces the README table's counts exactly.
+- **Base rate, units corrected:** 0.4.0's "1,711 real mentions of source names" is a stratified sample of 1,711 of the 60,276 mentions of a source first name in ASAP 2.0's 24,728 essays (40 random and 40 first-person per prompt and name). Its 0.7% bound is per essay that names a source first name (9,727 essays), derived from 0 classmates in the 739 first-person mentions (rule of three: 0.41% per first-person mention).
+- **A name that is a common lower-case word** ("may", "will", "hope") ties only when capitalised mid-sentence, as since 0.4.0; five conformance rows now pin it in all three ports.
 
 ### Whitespace: one class in all three ports
 
