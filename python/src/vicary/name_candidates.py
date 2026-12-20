@@ -2016,6 +2016,122 @@ def _find_titled_lowercase_candidates(
     return out
 
 
+#: A kin word used as a title right before a lowercase name: "grandma yochana
+#: kalita", "uncle ravi". Read by the framed lowercase route only; the capitalised
+#: route already has the name's capital.
+_KIN_TITLE_BEFORE = re.compile(
+    r"(?<![a-z'’])(?:grandma|grandpa|granny|nana|abuela|abuelo|aunt|auntie|uncle|cousin)\s+\Z"
+)
+
+
+#: Words that follow a verb, not a name: "my cousin goes to", "my dad complains
+#: about". A span the relation or kin frame points at and one of these follows is
+#: the frame's verb.
+_AFTER_A_VERB = frozenset({
+    "to", "the", "a", "an", "my", "his", "her", "their", "our", "your", "with",
+    "on", "in", "at", "about", "it", "me", "him", "them", "us", "up", "out",
+    "home", "that", "this", "for", "from", "into", "so", "too", "back", "over",
+})
+
+#: Games, apps and devices a contact frame points at as if they were friends ("me
+#: and fortnite"). Authored, read by the framed lowercase route only.
+_NOT_A_PERSON = frozenset({
+    "fortnite", "minecraft", "roblox", "youtube", "tiktok", "instagram", "snapchat",
+    "facebook", "netflix", "xbox", "playstation", "nintendo", "google", "iphone",
+    "ipad", "discord", "twitter", "spotify",
+})
+
+#: Endings that make a second word a verb or an adverb ("me and libni skedaddled").
+_VERB_SHAPED = ("ed", "ing", "ly")
+
+
+def _frames_a_lowercase_name(text: str, start: int, end: int) -> bool:
+    """The contact frames that hold up on lowercase text, without a capital to help.
+
+    The frames that follow the name ("x and i") do not count here. A relation or kin
+    frame also needs the next word not to be a verb's object, and a relation a comma.
+    """
+    before = text[max(0, start - _RELATION_WINDOW):start].lower()
+    after = text[end:end + _RELATION_WINDOW].lower()
+    if writer_meets(before, after) or _COORDINATED_BEFORE.search(before) or (
+            more_contact_frames(before, after)):
+        return True
+    relation = _RELATION_ATTACHED_BEFORE.search(before)
+    if not (_KIN_TITLE_BEFORE.search(before[-16:]) or (relation and "," in relation.group(0))):
+        return False
+    following = _LOWER_TOKEN.match(_ws.strip(after))
+    # "my aunt libni's the best": the 's is the name's own, so "the" is no verb's object.
+    if following is None or text[start:end].endswith(("'s", "\u2019s")):
+        return True
+    return following.group(0) not in _AFTER_A_VERB
+
+
+def _find_framed_lowercase_candidates(
+    text: str,
+    protected: Callable[[int, int], bool],
+    settlement: SettlementOracle | None = None,
+    corroborate: frozenset[str] | None = None,
+    given_name: GivenNameOracle | None = None,
+) -> list[Candidate]:
+    """A name written in lowercase where a first-person contact frame points at it.
+
+    A span is one or two adjacent plain words, the two-word reading first. A span
+    right after one of :data:`_DETERMINERS` is a common noun, and an "-ly" first word
+    an adverb unless ``given_name`` knows it. ``corroborate`` is the lowercase route's.
+    """
+    # U+0092 is a cp1252 apostrophe decoded as Latin-1: "wasn\x92t" is "wasn't".
+    # Swapped one-for-one, so offsets still index ``text``.
+    tokens = [(m.group(0), m.start(), m.end())
+              for m in _LOWER_TOKEN.finditer(text.replace("\x92", "'"))]
+    stop_words = _stop_words()
+
+    def plain(word: str) -> bool:
+        folded = _fold(word)
+        return (len(folded) >= 2 and not word.endswith(("n't", "n’t")) and folded not in stop_words
+                and folded not in _COMMON_LOWER_CASE and folded not in _PARTICLES
+                and folded not in _FRAME_WORDS and folded not in _NOT_A_PERSON)
+
+    def known(word: str) -> bool:
+        return bool(given_name and given_name(_fold(word)))
+
+    out: list[Candidate] = []
+    index = 0
+    while index < len(tokens):
+        word, start, end = tokens[index]
+        # The word right before, capitalised or not: _LOWER_TOKEN skips "The".
+        previous = _PRECEDING_WORD.search(text[max(0, start - 40):start])
+        previous = previous.group(1).lower() if previous else ""
+        if not plain(word) or previous in _DETERMINERS or (
+                word.endswith("ly") and not known(word)):
+            index += 1
+            continue
+        spans = [(end, 1)]
+        # A possessive first word owns the next one ("libni's dog"), and a verb- or
+        # adverb-shaped second word is what the name did ("libni skedaddled").
+        if index + 1 < len(tokens) and not word.endswith(("'s", "’s")):
+            following, following_start, following_end = tokens[index + 1]
+            gap = text[end:following_start]
+            if gap and _ws.blank(gap) and plain(following) and (
+                    not following.endswith(_VERB_SHAPED) or known(following)):
+                spans.insert(0, (following_end, 2))
+        for span_end, width in spans:
+            if protected(start, span_end):
+                continue
+            if corroborate is not None and not any(
+                tokens[i][0].strip("'’") in corroborate for i in range(index, index + width)
+            ):
+                continue
+            if _frames_a_lowercase_name(text, start, span_end):
+                joined = text[start:span_end]
+                out.append(Candidate(text=joined, start=start, end=span_end,
+                                     kind=_classify(_ws.split(joined), settlement)))
+                index += width
+                break
+        else:
+            index += 1
+    return out
+
+
 def find_candidates(
     text: str,
     *,
@@ -2253,6 +2369,21 @@ def find_candidates(
             if any(candidate.start < end and candidate.end > start
                    for start, end in claimed):
                 continue
+            out.append(candidate)
+        claimed = [(c.start, c.end) for c in out]
+        # A claimed span is protected rather than filtered afterwards, so the route steps
+        # past it: "maría josé aguayo lives two doors down" still frames "aguayo".
+        def _protected_or_claimed(start: int, end: int) -> bool:
+            return _protected(start, end) or any(
+                start < c_end and end > c_start for c_start, c_end in claimed)
+
+        for candidate in _find_framed_lowercase_candidates(
+            text, _protected_or_claimed, settlement,
+            corroborate=(
+                None if habit is CapitalisationHabit.LOWERCASE else written_as_a_capital
+            ),
+            given_name=given_name,
+        ):
             out.append(candidate)
     return out
 
@@ -2516,6 +2647,12 @@ def names_someone_in_the_writers_life(text: str, start: int, end: int) -> bool:
 #: The relation nouns as a regex alternation, for the *attached-phrase* patterns
 #: below. Sorted so the pattern is stable across runs and diffs.
 _RELATION_ALTERNATION: str = "|".join(sorted(_RELATION_CUES))
+
+#: The frame's own nouns, never the name it points at: "my aunt, uncle and cousin".
+_FRAME_WORDS: frozenset[str] = _RELATION_CUES | frozenset({
+    "grandma", "grandpa", "granny", "nana", "abuela", "abuelo", "auntie", "aunt",
+    "girls", "boy", "guy", "lady", "doctor", "name", "girlfriend", "wife", "baby", "author",
+})
 
 #: Up to two words may sit between the possessive and the relation noun — "my
 #: next-door neighbor", "my best friend", "my old soccer coach". Lower-case only,
@@ -2883,10 +3020,12 @@ class LiteraryEvidence:
 _PUBLIC_CUE = re.compile(
     r"(?<![a-z])(?:"
     r"(?:learned|learning|read|reading|heard|wrote|writing|report|reports|article"
-    r"|essay|documentary|movie|film|book|video) +(?:about|on)"
+    r"|essay|(?:research|school|term|history) +paper|documentary|movie|film|book|video)"
+    r" +(?:about|on)"
     r"|according +to|once +said|famously|quoted?|quotes|known +for|author|novel"
     r"|poem|poet|history|historical|historian|president|king|queen|emperor|famous"
     r"|celebrity|documentary|movie|film|actor|actress|singer|songs?|album|rapper"
+    r"|comedian|concert|diary"
     r"|nba|nfl|mlb|olympics?|championships?|scientist|invented|inventor|discovered"
     r"|theory|textbook|chapter|biography|speech|war|century|painting|painted|artist"
     r"|composer|civil +rights|senator|governor|congress|elected|election|news"
@@ -3241,11 +3380,21 @@ def candidates_to_mask(
         candidates = candidates + contributed
     # By identity: a source span can equal a native one and must still lose to it.
     from_source = {id(c) for c in contributed}
+    # A full name the document cues as public once is the public one everywhere in it:
+    # "a research paper on Walt Disney" vouches for "Walt Disney died before…".
+    publicly_cued = frozenset(
+        c.text.lower() for c in candidates if has_public_cue(text, c.start, c.end)
+    )
+
+    def uncued_namesake(c: Candidate) -> bool:
+        return c.text.lower() not in publicly_cued and puts_the_writer_beside_an_uncued_name(
+            text, c.start, c.end
+        )
+
     established: frozenset[str] = frozenset()
     if corroborate and notable is not None:
         established = corroborated_surnames(
-            candidates, notable, keep, tier=notability_tier,
-            refuse=lambda c: puts_the_writer_beside_an_uncued_name(text, c.start, c.end),
+            candidates, notable, keep, tier=notability_tier, refuse=uncued_namesake,
         )
     # Built on the writer's text, before any of it is masked.
     literary = (
@@ -3310,9 +3459,7 @@ def candidates_to_mask(
             uncued_full = (
                 notability_tier is not None
                 and notability_tier(name) == "full_name"
-                and puts_the_writer_beside_an_uncued_name(
-                    text, candidate.start, candidate.end
-                )
+                and uncued_namesake(candidate)
             )
             if not uncued_literary and not uncued_full and not (
                 title_relation_refusal

@@ -640,6 +640,94 @@ class CandidatesTest < Minitest::Test
     ->(_name) { false }
   end
 
+  def mask_lowercase(text)
+    C.mask_candidates(text, given_name: is_given)[0]
+  end
+
+  # Placeholder indices say which entity; these tests are about where a span ends.
+  def unnumber(text)
+    text.gsub(/\{NAME_\d+\}/, "{NAME}")
+  end
+
+  def test_a_bare_lowercase_given_name_is_not_masked
+    assert_equal "terrence and i stayed up late.", mask_lowercase("terrence and i stayed up late.")
+    assert_equal "terrence and the dog ran off.", mask_lowercase("terrence and the dog ran off.")
+  end
+
+  def test_a_comma_ends_a_lowercase_span
+    assert_equal "terrence, my cousin, drove us.", mask_lowercase("terrence, my cousin, drove us.")
+    assert_equal "terrence, a junior, drove us.", mask_lowercase("terrence, a junior, drove us.")
+    # A frame's span stops at the comma too: one name each side, never one span over it.
+    assert_equal "me and {NAME}, {NAME} drove us.", unnumber(mask_lowercase("me and libni, kalita drove us."))
+  end
+
+  def test_a_framed_name_ends_at_the_sentence
+    # The word after a relation's name is read from the name's own sentence.
+    assert_equal "said my mother, {NAME}. the dog barked.",
+                 unnumber(mask_lowercase("said my mother, libni. the dog barked."))
+  end
+
+  def test_a_cp1252_apostrophe_is_an_apostrophe
+    # U+0092 is a cp1252 apostrophe decoded as Latin-1, so "wasn\u0092t" is one word.
+    assert_equal "me and {NAME} wasn\u0092t home.", unnumber(mask_lowercase("me and libni wasn\u0092t home."))
+  end
+
+  def test_a_capitalising_document_needs_the_framed_name_capitalised
+    assert_equal "Yesterday my friend {NAME} came. me and {NAME} went home.",
+                 unnumber(mask_lowercase("Yesterday my friend Libni Kalita came. me and libni went home."))
+    assert_equal "Yesterday {NAME} spoke. me and libni went home.",
+                 unnumber(mask_lowercase("Yesterday Rosa Parks spoke. me and libni went home."))
+  end
+
+  def test_an_ly_word_is_framed_only_as_a_known_given_name
+    knows_kelly = ->(name) { GIVEN.include?(name) || name == "kelly" }
+    assert_equal "me and sheepishly went home.", mask_lowercase("me and sheepishly went home.")
+    assert_equal "me and {NAME} went home.",
+                 unnumber(C.mask_candidates("me and kelly went home.", given_name: knows_kelly)[0])
+  end
+
+  def test_a_framed_two_word_span_needs_a_name_shaped_second_word
+    assert_equal "me and {NAME} skedaddled home.", mask_lowercase("me and libni skedaddled home.")
+    assert_equal "me and {NAME} went home.", mask_lowercase("me and libni kalita went home.")
+    assert_equal "my friend, {NAME} dog.", mask_lowercase("my friend, libni's dog.")
+    assert_equal "me and fortnite went home.", mask_lowercase("me and fortnite went home.")
+    # The 's is the name's own ("libni's the best"), so "the" is no verb's object.
+    assert_equal "my aunt {NAME} the best cook.", mask_lowercase("my aunt libni's the best cook.")
+    assert_equal "my cousin goes to the store.", mask_lowercase("my cousin goes to the store.")
+  end
+
+  def test_a_framed_name_after_a_claimed_name_is_still_framed
+    knows_maria_jose = ->(name) { GIVEN.include?(name) || %w[maria jose].include?(name) }
+    text = "maria jose aguayo lives two doors down from me."
+    assert_equal "{NAME} {NAME} lives two doors down from me.",
+                 unnumber(C.mask_candidates(text, given_name: knows_maria_jose)[0])
+  end
+
+  def test_a_split_given_name_stays_unmasked_across_a_comma
+    knows_maria = ->(name) { GIVEN.include?(name) || name == "maria" }
+    text = "my teacher maria de, well, she helped."
+    assert_equal text, C.mask_candidates(text, given_name: knows_maria)[0]
+  end
+
+  def test_a_contact_frame_vouches_for_a_lowercase_name
+    # A first-person contact or kin frame is the evidence the given-name
+    # seed stands in for, so it masks one lowercase word, or two, in its place.
+    [
+      ["me and libni went home.", "me and {NAME} went home."],
+      ["eta venkatesh lives two doors down from me.", "{NAME} lives two doors down from me."],
+      ["my cousin goes to my school.", "my cousin goes to my school."],
+      ["i use facebook and i love it.", "i use facebook and i love it."],
+      ["this memoir gave me the feeling.", "this memoir gave me the feeling."],
+      ["my mom avidly reads.", "my mom avidly reads."],
+      ["said my mother, libni.", "said my mother, {NAME}."],
+      ["my buddy libni came over.", "my buddy {NAME} came over."],
+      ["grandma yochana kalita turned ninety.", "grandma {NAME} turned ninety."],
+      ["my best friend is really nice.", "my best friend is really nice."],
+    ].each do |text, masked|
+      assert_equal masked, mask_lowercase(text), text
+    end
+  end
+
   def test_an_unevidenced_sentence_initial_capital_is_suppressed
     # The whole purpose. "Words" opens the sentence, so orthography put the
     # capital there; no tier knows it and the document never capitalises it

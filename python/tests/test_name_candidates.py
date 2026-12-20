@@ -177,6 +177,81 @@ def test_a_bare_lowercase_given_name_is_not_masked() -> None:
     assert _mask_lowercase("terrence and i stayed up late.") == (
         "terrence and i stayed up late."
     )
+    assert _mask_lowercase("terrence and the dog ran off.") == "terrence and the dog ran off."
+
+
+@pytest.mark.parametrize(
+    ("text", "masked"),
+    [
+        ("me and libni went home.", "me and {NAME} went home."),
+        ("eta venkatesh lives two doors down from me.", "{NAME} lives two doors down from me."),
+        ("my cousin goes to my school.", "my cousin goes to my school."),
+        ("i use facebook and i love it.", "i use facebook and i love it."),
+        ("this memoir gave me the feeling.", "this memoir gave me the feeling."),
+        ("my mom avidly reads.", "my mom avidly reads."),
+        ("said my mother, libni.", "said my mother, {NAME}."),
+        ("my buddy libni came over.", "my buddy {NAME} came over."),
+        ("grandma yochana kalita turned ninety.", "grandma {NAME} turned ninety."),
+        ("my best friend is really nice.", "my best friend is really nice."),
+    ],
+)
+def test_a_contact_frame_vouches_for_a_lowercase_name(text: str, masked: str) -> None:
+    """A first-person contact or kin frame is the evidence the given-name
+    seed stands in for, so it masks one lowercase word, or two, in its place."""
+    assert _mask_lowercase(text) == masked
+
+
+def test_a_framed_name_ends_at_the_sentence() -> None:
+    """The word after a relation's name is read from the name's own sentence."""
+    assert _mask_lowercase("said my mother, libni. the dog barked.") == (
+        "said my mother, {NAME}. the dog barked."
+    )
+
+
+def test_a_cp1252_apostrophe_is_an_apostrophe() -> None:
+    """U+0092 is a cp1252 apostrophe decoded as Latin-1, so "wasn\x92t" is one word."""
+    assert _mask_lowercase("me and libni wasn\x92t home.") == "me and {NAME} wasn\x92t home."
+
+
+def test_a_capitalising_document_needs_the_framed_name_capitalised() -> None:
+    """Where the writer capitalises names, a framed lowercase word must be capitalised elsewhere."""
+    assert _mask_lowercase(
+        "Yesterday my friend Libni Kalita came. me and libni went home."
+    ) == "Yesterday my friend {NAME} came. me and {NAME} went home."
+    assert _mask_lowercase("Yesterday Rosa Parks spoke. me and libni went home.") == (
+        "Yesterday {NAME} spoke. me and libni went home."
+    )
+
+
+def test_an_ly_word_is_framed_only_as_a_known_given_name() -> None:
+    """An -ly word after a frame is an adverb unless the given-name oracle knows it."""
+    knows_kelly = lambda t: is_given(t) or t.lower() == "kelly"  # noqa: E731
+    assert _mask_lowercase("me and sheepishly went home.") == "me and sheepishly went home."
+    assert _mask_lowercase("me and kelly went home.", given_name=knows_kelly) == (
+        "me and {NAME} went home."
+    )
+
+
+def test_a_framed_two_word_span_needs_a_name_shaped_second_word() -> None:
+    """A verb-shaped second word or a possessive first word ends the span at one word,
+    and a game or app a frame points at is not a person."""
+    assert _mask_lowercase("me and libni skedaddled home.") == "me and {NAME} skedaddled home."
+    assert _mask_lowercase("me and libni kalita went home.") == "me and {NAME} went home."
+    assert _mask_lowercase("my friend, libni's dog.") == "my friend, {NAME} dog."
+    assert _mask_lowercase("me and fortnite went home.") == "me and fortnite went home."
+
+
+def test_a_possessive_framed_name_is_not_read_as_a_verb() -> None:
+    """The 's is the name's own ("libni's the best"), so "the" is no verb's object."""
+    assert _mask_lowercase("my aunt libni's the best cook.") == "my aunt {NAME} the best cook."
+    assert _mask_lowercase("my cousin goes to the store.") == "my cousin goes to the store."
+
+
+def test_a_framed_name_after_a_claimed_name_is_still_framed() -> None:
+    """A span another route claimed is stepped past, not overlapped and then dropped."""
+    assert _mask_lowercase("maria jose aguayo lives two doors down from me.") == (
+        "{NAME} {NAME} lives two doors down from me."
+    )
 
 
 @pytest.mark.parametrize(
@@ -238,6 +313,11 @@ def test_a_comma_ends_a_lowercase_span() -> None:
     assert _mask_lowercase("terrence, my cousin, drove us.") == (
         "terrence, my cousin, drove us."
     )
+    assert _mask_lowercase("terrence, a junior, drove us.") == (
+        "terrence, a junior, drove us."
+    )
+    # A frame's span stops at the comma too: one name each side, never one span over it.
+    assert _mask_lowercase("me and libni, kalita drove us.") == "me and {NAME}, {NAME} drove us."
 
 
 def test_a_stopword_ends_a_lowercase_span() -> None:

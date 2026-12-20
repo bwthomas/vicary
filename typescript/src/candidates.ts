@@ -1971,6 +1971,12 @@ export const RELATION_WINDOW = 90;
  */
 const RELATION_ALTERNATION = [...RELATION_CUES].sort().join("|");
 
+/** The frame's own nouns, never the name it points at: "my aunt, uncle and cousin". */
+const FRAME_WORDS: ReadonlySet<string> = new Set([
+  ...RELATION_CUES,
+  ..."grandma grandpa granny nana abuela abuelo auntie aunt girls boy guy lady doctor name girlfriend wife baby author".split(" "),
+]);
+
 /**
  * Up to two words may sit between the possessive and the relation noun — "my
  * next-door neighbor", "my best friend", "my old soccer coach".
@@ -2339,10 +2345,12 @@ export class LiteraryEvidence {
 const PUBLIC_CUE = new RegExp(
   "(?<![a-z])(?:" +
     "(?:learned|learning|read|reading|heard|wrote|writing|report|reports|article" +
-    "|essay|documentary|movie|film|book|video) +(?:about|on)" +
+    "|essay|(?:research|school|term|history) +paper|documentary|movie|film|book|video)" +
+    " +(?:about|on)" +
     "|according +to|once +said|famously|quoted?|quotes|known +for|author|novel" +
     "|poem|poet|history|historical|historian|president|king|queen|emperor|famous" +
     "|celebrity|documentary|movie|film|actor|actress|singer|songs?|album|rapper" +
+    "|comedian|concert|diary" +
     "|nba|nfl|mlb|olympics?|championships?|scientist|invented|inventor|discovered" +
     "|theory|textbook|chapter|biography|speech|war|century|painting|painted|artist" +
     "|composer|civil +rights|senator|governor|congress|elected|election|news" +
@@ -2863,6 +2871,135 @@ export function findTitledLowercaseCandidates(
   return out;
 }
 
+/** A kin word used as a title right before a lowercase name: "grandma yochana kalita". */
+const KIN_TITLE_BEFORE = rx(
+  "(?<![a-z'’])(?:grandma|grandpa|granny|nana|abuela|abuelo|aunt|auntie|uncle|cousin)\\s+$",
+  "u",
+);
+
+/** Words that follow a verb, not a name: "my cousin goes to", "my dad complains about". */
+const AFTER_A_VERB: ReadonlySet<string> = new Set(
+  `to the a an my his her their our your with on in at about it me him them us up out
+  home that this for from into so too back over`.split(/\s+/),
+);
+
+/** Games, apps and devices a contact frame points at as if they were friends ("me and fortnite"). */
+const NOT_A_PERSON: ReadonlySet<string> = new Set(
+  `fortnite minecraft roblox youtube tiktok instagram snapchat facebook netflix xbox
+  playstation nintendo google iphone ipad discord twitter spotify`.split(/\s+/),
+);
+
+/** Endings that make a second word a verb or an adverb ("me and libni skedaddled"). */
+const VERB_SHAPED = ["ed", "ing", "ly"] as const;
+
+/** The first lowercase word of a string, anchored at its start. */
+const LOWER_TOKEN_AT_START = new RegExp(LOWER_TOKEN.source, "uy");
+
+/**
+ * The contact frames that hold up on lowercase text, without a capital to help. The
+ * frames that follow the name ("x and i") do not count here. A relation or kin frame
+ * also needs the next word not to be a verb's object, and a relation frame a comma.
+ */
+function framesALowercaseName(text: string, start: number, end: number): boolean {
+  const before = text.slice(Math.max(0, start - RELATION_WINDOW), start).toLowerCase();
+  const after = text.slice(end, end + RELATION_WINDOW).toLowerCase();
+  if (writerMeets(before, after) || COORDINATED_BEFORE.test(before) || moreContactFrames(before, after)) {
+    return true;
+  }
+  const relation = RELATION_ATTACHED_BEFORE.exec(before);
+  if (!(KIN_TITLE_BEFORE.test(before.slice(-16)) || (relation !== null && relation[0].includes(",")))) {
+    return false;
+  }
+  LOWER_TOKEN_AT_START.lastIndex = 0;
+  const following = LOWER_TOKEN_AT_START.exec(stripWs(after));
+  // "my aunt libni's the best": the 's is the name's own, so "the" is no verb's object.
+  const span = text.slice(start, end);
+  if (following === null || span.endsWith("'s") || span.endsWith("\u2019s")) return true;
+  return !AFTER_A_VERB.has(following[0]);
+}
+
+/**
+ * A name written in lowercase where a first-person contact frame points at it: "my
+ * buddy libni", "grandma yochana kalita". The span is one or two adjacent words,
+ * neither a stop word nor a common lowercase word, the two-word reading first. A
+ * span right after a determiner is a common noun, and a first word in "-ly" an adverb
+ * unless `isGiven` knows it ("kelly"). `corroborate` is the lowercase route's.
+ */
+export function findFramedLowercaseCandidates(
+  text: string,
+  protectedSpan: (start: number, end: number) => boolean,
+  settlement?: SettlementOracle,
+  corroborate?: ReadonlySet<string>,
+  isGiven?: GivenNameOracle,
+): Candidate[] {
+  // U+0092 is a cp1252 apostrophe decoded as Latin-1; swapped one-for-one, so offsets
+  // still index `text`.
+  const tokens = [...text.replaceAll("\x92", "'").matchAll(LOWER_TOKEN)].map(
+    (match) => [match[0], match.index, match.index + match[0].length] as const,
+  );
+  const plain = (word: string): boolean => {
+    const folded = fold(word);
+    return (
+      folded.length >= 2 &&
+      !word.endsWith("n't") &&
+      !word.endsWith("n\u2019t") &&
+      !isStop(word) &&
+      !COMMON_LOWER_CASE.has(folded) &&
+      !PARTICLE_SET.has(folded) &&
+      !FRAME_WORDS.has(folded) &&
+      !NOT_A_PERSON.has(folded)
+    );
+  };
+  const known = (word: string): boolean => Boolean(isGiven && isGiven(fold(word)));
+  const out: Candidate[] = [];
+  let index = 0;
+  while (index < tokens.length) {
+    const [word, start, end] = tokens[index]!;
+    // The word right before, capitalised or not: LOWER_TOKEN skips "The".
+    const before = PRECEDING_WORD.exec(text.slice(Math.max(0, start - 40), start));
+    const previous = before ? before[1]!.toLowerCase() : "";
+    if (
+      !plain(word) ||
+      DETERMINERS.has(previous) ||
+      (word.endsWith("ly") && !known(word))
+    ) {
+      index += 1;
+      continue;
+    }
+    const spans: [number, number][] = [[end, 1]];
+    // A possessive first word owns the next one ("libni's dog"), and a verb- or
+    // adverb-shaped second word is what the name did ("libni skedaddled").
+    if (index + 1 < tokens.length && !word.endsWith("'s") && !word.endsWith("\u2019s")) {
+      const [following, followingStart, followingEnd] = tokens[index + 1]!;
+      const gap = text.slice(end, followingStart);
+      const verbShaped = VERB_SHAPED.some((ending) => following.endsWith(ending));
+      if (gap !== "" && blankWs(gap) && plain(following) && (!verbShaped || known(following))) {
+        spans.unshift([followingEnd, 2]);
+      }
+    }
+    let framed = false;
+    for (const [spanEnd, width] of spans) {
+      if (protectedSpan(start, spanEnd)) continue;
+      if (corroborate !== undefined) {
+        let vouched = false;
+        for (let i = index; i < index + width; i += 1) {
+          if (corroborate.has(strip(tokens[i]![0], "'\u2019"))) vouched = true;
+        }
+        if (!vouched) continue;
+      }
+      if (framesALowercaseName(text, start, spanEnd)) {
+        const joined = text.slice(start, spanEnd);
+        out.push({ text: joined, start, end: spanEnd, kind: classify(splitWs(joined), settlement) });
+        index += width;
+        framed = true;
+        break;
+      }
+    }
+    if (!framed) index += 1;
+  }
+  return out;
+}
+
 /** The oracles and arms {@link findCandidates} takes, all of them optional. */
 export interface CandidateOptions {
   /** Turns on the lowercase route. Absent, this keys on capitalisation alone and
@@ -3123,6 +3260,21 @@ export function findCandidates(
       }
       out.push(candidate);
     }
+    const claimedTitled = out.map((candidate) => [candidate.start, candidate.end]);
+    // A claimed span is protected rather than filtered afterwards, so the route steps
+    // past it: "maría josé aguayo lives two doors down" still frames "aguayo".
+    const protectedOrClaimed = (start: number, end: number): boolean =>
+      isProtected(start, end) ||
+      claimedTitled.some(([claimedStart, claimedEnd]) => start < claimedEnd! && end > claimedStart!);
+    for (const candidate of findFramedLowercaseCandidates(
+      text,
+      protectedOrClaimed,
+      settlement,
+      habit === LOWERCASE ? undefined : writtenAsACapital,
+      givenName,
+    )) {
+      out.push(candidate);
+    }
   }
   return out;
 }
@@ -3321,10 +3473,15 @@ export function candidatesToMask(
   const candidates = [...generated, ...contributed];
   // By identity: a source span can equal a native one and must still lose to it.
   const fromSource: ReadonlySet<Candidate> = new Set(contributed);
+  // A full name the document cues as public once is the public one everywhere in it.
+  const publiclyCued = new Set(
+    candidates.filter((c) => hasPublicCue(text, c.start, c.end)).map((c) => c.text.toLowerCase()),
+  );
+  const uncuedNamesake = (c: Candidate): boolean =>
+    !publiclyCued.has(c.text.toLowerCase()) && putsTheWriterBesideAnUncuedName(text, c.start, c.end);
   const established =
     corroborate && notable !== undefined
-      ? corroboratedSurnames(candidates, notable, keep, notabilityTier, (c) =>
-          putsTheWriterBesideAnUncuedName(text, c.start, c.end))
+      ? corroboratedSurnames(candidates, notable, keep, notabilityTier, uncuedNamesake)
       : new Set<string>();
 
   const masked: Candidate[] = [];
@@ -3380,7 +3537,7 @@ export function candidatesToMask(
       const uncuedFull =
         notabilityTier !== undefined &&
         notabilityTier(name) === "full_name" &&
-        putsTheWriterBesideAnUncuedName(text, candidate.start, candidate.end);
+        uncuedNamesake(candidate);
       if (
         !uncuedLiterary &&
         !uncuedFull &&

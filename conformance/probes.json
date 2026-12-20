@@ -152,6 +152,26 @@
       "id": "famous-namesake-and-maiden-cues",
       "why": "SCRIBLE-678: a full_name-tier notable in a sentence about the writer's life masks unless the sentence says why the name is public (a cue word, a year, 'I read', 'As X argues', 'met X once'); a sentence with neither keeps. Maiden-name cues take a dash label, 'grew up with the last name' and changed-name frames, and a lower-case surname that no lexicon lists. The `\\A`/`\\Z` anchors, the sentence split on [.!?\\n] and the lexicon veto are where engines can drift.",
       "text": "Taylor Swift lives two doors down from me. At the science fair, Michael Jordan beat everyone. Grandma Rosa Parks turned ninety in May. We learned about Rosa Parks in history class. Jackie Robinson broke the color line in 1947. Rosa Parks did not plan to be the story, and that is the point. As Malcolm Gladwell argues, the trend is older. I met Barack Obama once. Michael Jordan is my hero.\nMother's maiden name - Moreno\nmy mom grew up with the last name yorke. my last name is hard to spell. My mother was born Lin and took my dad's name. back when my mom was still miss prado, she taught. my mom was a riddle before she married my dad."
+    },
+    {
+      "id": "lowercase-contact-frames-and-cue-carry",
+      "why": "SCRIBLE-678: in a lowercased essay a strong first-person frame vouches for a name with no given-name seed ('me and x', 'x lives two doors down', 'grandma x', 'said my mother, x'); a relation without a comma, a word after a determiner and an -ly adverb do not; a public cue anywhere in the document keeps a notable's later uncued mentions.",
+      "text": "me and libni went home. eta venkatesh lives two doors down from me. grandma yochana kalita turned ninety. said my mother, aarini. my mom avidly reads. this memoir gave me the feeling. we got a research paper on walt disney. i didn't know walt disney died first. my favorite comedian is adam sandler."
+    },
+    {
+      "id": "lowercase-frame-edges",
+      "why": "SCRIBLE-678: where a framed lowercase span ends. The next word is read from the name's own sentence ('said my mother, libni. the dog'), a comma ends a span ('maria de, well'), and U+0092, a cp1252 apostrophe decoded as Latin-1, joins a contraction ('wasn\u0092t'), so engines that anchor the next word or tokenise the byte differently drift here.",
+      "text": "said my mother, libni. the dog barked. my teacher maria de, well, she helped. me and libni wasn\u0092t home. me and libni, kalita drove us. me and sheepishly went home."
+    },
+    {
+      "id": "bare-paper-on-is-no-cue",
+      "why": "SCRIBLE-678: a bare 'paper on' is a desk, not an assignment, so it does not say why a famous name in the writer's own sentence is public.",
+      "text": "At the science fair, I left the paper on the desk and Walt Disney beat everyone."
+    },
+    {
+      "id": "possessive-framed-name",
+      "why": "SCRIBLE-678: a framed lowercase name ending in 's owns the next word ('libni's the best'), which is no verb's object; a verb the frame points at still is ('goes to').",
+      "text": "my aunt libni's the best cook. my cousin goes to the store."
     }
   ],
   "gazetteer_names": [

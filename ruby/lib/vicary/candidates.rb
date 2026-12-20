@@ -721,6 +721,38 @@ module Vicary
     # agree.
     RELATION_ALTERNATION = RELATION_CUES.to_a.sort.join("|")
 
+    # The frame's own nouns, never the name it points at: "my aunt, uncle and cousin".
+    FRAME_WORDS = (RELATION_CUES + Set.new(%w[
+      grandma grandpa granny nana abuela abuelo auntie aunt
+      girls boy guy lady doctor name girlfriend wife baby author
+    ])).freeze
+
+    # A kin word used as a title right before a lowercase name: "grandma yochana
+    # kalita", "uncle ravi". Read by the framed lowercase route only.
+    KIN_TITLE_BEFORE = Regexp.new(
+      "(?<![a-z'’])(?:grandma|grandpa|granny|nana|abuela|abuelo|aunt|auntie|uncle|cousin)\\p{White_Space}+\\z",
+    )
+
+    # Words that follow a verb, not a name: "my cousin goes to", "my dad complains
+    # about". A span the relation or kin frame points at and one of these follows is
+    # the frame's verb.
+    AFTER_A_VERB = Set.new(%w[
+      to the a an my his her their our your with
+      on in at about it me him them us up out
+      home that this for from into so too back over
+    ]).freeze
+
+    # Games, apps and devices a contact frame points at as if they were friends ("me
+    # and fortnite"). Authored, read by the framed lowercase route only.
+    NOT_A_PERSON = Set.new(%w[
+      fortnite minecraft roblox youtube tiktok instagram snapchat
+      facebook netflix xbox playstation nintendo google iphone
+      ipad discord twitter spotify
+    ]).freeze
+
+    # Endings that make a second word a verb or an adverb ("me and libni skedaddled").
+    VERB_SHAPED = %w[ed ing ly].freeze
+
     # Up to two words may sit between the possessive and the relation noun — "my
     # next-door neighbor", "my best friend", "my old soccer coach".
     #
@@ -872,10 +904,12 @@ module Vicary
     PUBLIC_CUE = Regexp.new(
       "(?<![a-z])(?:" \
       "(?:learned|learning|read|reading|heard|wrote|writing|report|reports|article" \
-      "|essay|documentary|movie|film|book|video) +(?:about|on)" \
+      "|essay|(?:research|school|term|history) +paper|documentary|movie|film|book|video)" \
+      " +(?:about|on)" \
       "|according +to|once +said|famously|quoted?|quotes|known +for|author|novel" \
       "|poem|poet|history|historical|historian|president|king|queen|emperor|famous" \
       "|celebrity|documentary|movie|film|actor|actress|singer|songs?|album|rapper" \
+      "|comedian|concert|diary" \
       "|nba|nfl|mlb|olympics?|championships?|scientist|invented|inventor|discovered" \
       "|theory|textbook|chapter|biography|speech|war|century|painting|painted|artist" \
       "|composer|civil +rights|senator|governor|congress|elected|election|news" \
@@ -2621,6 +2655,89 @@ module Vicary
         out
       end
 
+      # The contact frames that hold up on lowercase text, without a capital to help.
+      # The frames that follow the name ("x and i", "x, my cousin") do not count here:
+      # they fired on ordinary words ("facebook and i"). A relation or kin frame also
+      # needs the next word not to be a verb's object, and a relation frame a comma.
+      def frames_a_lowercase_name?(text, start, finish)
+        before = text[[0, start - RELATION_WINDOW].max...start].to_s.downcase
+        after = text[finish, RELATION_WINDOW].to_s.downcase
+        return true if writer_meets?(before, after) || COORDINATED_BEFORE.match?(before) ||
+                       more_contact_frames?(before, after)
+
+        relation = RELATION_ATTACHED_BEFORE.match(before)
+        return false unless KIN_TITLE_BEFORE.match?(before[[before.length - 16, 0].max..]) ||
+                            (relation && relation[0].include?(","))
+
+        following = LOWER_TOKEN.match(Whitespace.strip(after))
+        # "my aunt libni's the best": the 's is the name's own, so "the" is no verb's object.
+        return true if following.nil? || !following.begin(0).zero? || text[start...finish].end_with?("'s", "\u2019s")
+
+        !AFTER_A_VERB.include?(following[0])
+      end
+
+      # A name written in lowercase where a first-person contact frame points at it:
+      # "my buddy libni", "grandma yochana kalita". The frame is the evidence, so the
+      # span needs no given-name seed. One or two adjacent words, the two-word reading
+      # first; a span right after a determiner is a common noun, and a first word in
+      # "-ly" an adverb unless `given_name` knows it. `corroborate` is the lowercase
+      # route's.
+      def find_framed_lowercase_candidates(text, protected_span, settlement = nil, corroborate = nil,
+                                           given_name = nil)
+        # U+0092 is a cp1252 apostrophe decoded as Latin-1; swapped one-for-one, so
+        # offsets still index `text`.
+        tokens = each_match(text.gsub("\u0092", "'"), LOWER_TOKEN).map do |m|
+          [m[0], m.begin(0), m.begin(0) + m[0].length]
+        end
+        stop_set = Lists.active&.stop_words || stop_words
+        plain = lambda do |word|
+          folded = fold(word)
+          folded.length >= 2 && !word.end_with?("n't", "n’t") && !stop_set.include?(folded) &&
+            !common_lower_case.include?(folded) && !PARTICLE_SET.include?(folded) &&
+            !FRAME_WORDS.include?(folded) && !NOT_A_PERSON.include?(folded)
+        end
+        known = ->(word) { !!(given_name && given_name.call(fold(word))) }
+        out = []
+        index = 0
+        while index < tokens.length
+          word, start, finish = tokens[index]
+          # The word right before, capitalised or not: LOWER_TOKEN skips "The".
+          previous = PRECEDING_WORD.match(text[[0, start - 40].max...start])
+          previous = previous ? previous[1].downcase : ""
+          if !plain.call(word) || DETERMINERS.include?(previous) ||
+             (word.end_with?("ly") && !known.call(word))
+            index += 1
+            next
+          end
+          spans = [[finish, 1]]
+          # A possessive first word owns the next one ("libni's dog"), and a verb- or
+          # adverb-shaped second word is what the name did ("libni skedaddled").
+          if index + 1 < tokens.length && !word.end_with?("'s", "’s")
+            following, following_start, following_end = tokens[index + 1]
+            gap = text[finish...following_start]
+            if !gap.empty? && Whitespace.blank?(gap) && plain.call(following) &&
+               (!following.end_with?(*VERB_SHAPED) || known.call(following))
+              spans.unshift([following_end, 2])
+            end
+          end
+          found = false
+          spans.each do |span_end, width|
+            next if protected_span.call(start, span_end)
+            next if !corroborate.nil? &&
+                    !(index...(index + width)).any? { |i| corroborate.include?(strip(tokens[i][0], "'’")) }
+            next unless frames_a_lowercase_name?(text, start, span_end)
+
+            joined = text[start...span_end]
+            out << Candidate.new(joined, start, span_end, classify(words(joined), settlement))
+            index += width
+            found = true
+            break
+          end
+          index += 1 unless found
+        end
+        out
+      end
+
       # Every name-shaped span, before any notability decision.
       #
       # High recall and deliberately poor precision — precision is what the
@@ -2824,6 +2941,17 @@ module Vicary
 
             out << candidate
           end
+          claimed = out.map { |candidate| [candidate.start, candidate.end] }
+          # A claimed span is protected rather than filtered afterwards, so the route
+          # steps past it: "maría josé aguayo lives two doors down" still frames "aguayo".
+          protected_or_claimed = lambda do |start, finish|
+            is_protected.call(start, finish) || claimed.any? { |s, e| start < e && finish > s }
+          end
+          find_framed_lowercase_candidates(
+            text, protected_or_claimed, settlement, habit == LOWERCASE ? nil : written_as_a_capital, given_name
+          ).each do |candidate|
+            out << candidate
+          end
         end
         out
       end
@@ -2970,11 +3098,16 @@ module Vicary
         candidates += contributed
         # By identity: a source span can equal a native one and must still lose to it.
         from_source = Set.new.compare_by_identity.merge(contributed)
+        # A full name the document cues as public once is the public one everywhere in it.
+        publicly_cued = Set.new(candidates.select { |c| public_cue?(text, c.start, c.end) }.map { |c| c.text.downcase })
+        uncued_namesake = lambda do |c|
+          !publicly_cued.include?(c.text.downcase) && puts_the_writer_beside_an_uncued_name?(text, c.start, c.end)
+        end
         established =
           if corroborate && !notable.nil?
             corroborated_surnames(
               candidates, notable, keep, notability_tier,
-              ->(c) { puts_the_writer_beside_an_uncued_name?(text, c.start, c.end) },
+              uncued_namesake,
             )
           else
             Set.new
@@ -3034,7 +3167,7 @@ module Vicary
             # the sentence says it is a public one; otherwise it is masked as the
             # namesake it usually is.
             uncued_full = !notability_tier.nil? && notability_tier.call(name) == "full_name" &&
-                          puts_the_writer_beside_an_uncued_name?(text, candidate.start, candidate.end)
+                          uncued_namesake.call(candidate)
             unless uncued_literary || uncued_full || overridden
               absorbing << candidate if native_span
               next

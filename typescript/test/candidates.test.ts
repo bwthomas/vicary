@@ -70,6 +70,7 @@ import {
   trim,
   withoutClitic,
   candidatesToMask,
+  maskCandidates,
   type Candidate,
   type CapitalisationHabit,
   type Span,
@@ -1292,10 +1293,68 @@ test("a famous full name in the writer's life masks unless cued", () => {
     ["As Malcolm Gladwell argues, the trend is older than it looks.", "Malcolm Gladwell"],
     ["I read Toni Morrison the way my cousin reads box scores.", "Toni Morrison"],
     ["Michael Jordan is my hero.", "Michael Jordan"],
+    // ASAP essays the rule over-fired on: a comedian, a concert, a diary, a paper.
+    ["My favorite comedian is Adam Sandler because he is funny.", "Adam Sandler"],
+    ["my favorite comedian is adam sandler because he is funny.", "adam sandler"],
+    ["Dad, Mom and I were going to see Buddy Guy and it was a long concert.", "Buddy Guy"],
+    ["Think where we would be if Anne Frank did not write her diary.", "Anne Frank"],
+    // A bare "paper on" is a desk, not an assignment.
+    ["At the science fair, I left the paper on the desk and Walt Disney beat everyone.", null],
+    // Cued once, kept everywhere in the document.
+    ["We got a research paper on Walt Disney. I didn't know Walt Disney died first.", "know Walt Disney died"],
   ];
   for (const [text, kept] of cases) {
     const out = redact(text, none);
     if (kept === null) assert.ok(out.includes("{NAME_"), out);
     else assert.ok(out.includes(kept), out);
   }
+});
+
+// A first-person contact or kin frame is the evidence the given-name seed stands in for.
+test("a contact frame vouches for a lowercase name", () => {
+  const given = new Set(["terrence", "maria", "kelly"]);
+  const mask = (text: string) =>
+    maskCandidates(text, { givenName: (token) => given.has(token.toLowerCase().replace(/^[.,'’]+|[.,'’]+$/g, "")) })
+      .text.replace(/\{[A-Za-z_0-9]*\}/g, "{NAME}");
+  const cases: [string, string][] = [
+    ["terrence and the dog ran off.", "terrence and the dog ran off."],
+    ["terrence, a junior, drove us.", "terrence, a junior, drove us."],
+    ["my teacher maria de, well, she helped.", "my teacher maria de, well, she helped."],
+    ["me and libni went home.", "me and {NAME} went home."],
+    ["eta venkatesh lives two doors down from me.", "{NAME} lives two doors down from me."],
+    ["my cousin goes to my school.", "my cousin goes to my school."],
+    ["i use facebook and i love it.", "i use facebook and i love it."],
+    ["this memoir gave me the feeling.", "this memoir gave me the feeling."],
+    ["my mom avidly reads.", "my mom avidly reads."],
+    ["said my mother, libni.", "said my mother, {NAME}."],
+    ["my buddy libni came over.", "my buddy {NAME} came over."],
+    ["grandma yochana kalita turned ninety.", "grandma {NAME} turned ninety."],
+    ["my best friend is really nice.", "my best friend is really nice."],
+    // A two-token span never crosses a comma, framed or not.
+    ["terrence and i stayed up late.", "terrence and i stayed up late."],
+    ["terrence, my cousin, drove us.", "terrence, my cousin, drove us."],
+    ["me and libni, kalita drove us.", "me and {NAME}, {NAME} drove us."],
+    // The word after a relation's name is read from the name's own sentence.
+    ["said my mother, libni. the dog barked.", "said my mother, {NAME}. the dog barked."],
+    // U+0092 is a cp1252 apostrophe, so "wasn\u0092t" is one word.
+    ["me and libni wasn\u0092t home.", "me and {NAME} wasn\u0092t home."],
+    // A capitalising document needs the framed word capitalised elsewhere.
+    ["Yesterday my friend Libni Kalita came. me and libni went home.", "Yesterday my friend {NAME} came. me and {NAME} went home."],
+    ["Yesterday Rosa Parks spoke. me and libni went home.", "Yesterday {NAME} spoke. me and libni went home."],
+    // An -ly word is an adverb unless the given-name oracle knows it.
+    ["me and sheepishly went home.", "me and sheepishly went home."],
+    ["me and kelly went home.", "me and {NAME} went home."],
+    // A two-word span stops at a verb-shaped second word or after a possessive,
+    // and a game or app is not a person.
+    ["me and libni skedaddled home.", "me and {NAME} skedaddled home."],
+    ["me and libni kalita went home.", "me and {NAME} went home."],
+    ["my friend, libni's dog.", "my friend, {NAME} dog."],
+    ["me and fortnite went home.", "me and fortnite went home."],
+    // The 's is the name's own ("libni's the best"), so "the" is no verb's object.
+    ["my aunt libni's the best cook.", "my aunt {NAME} the best cook."],
+    ["my cousin goes to the store.", "my cousin goes to the store."],
+    // A span another route claimed is stepped past, not overlapped and then dropped.
+    ["maria jose aguayo lives two doors down from me.", "{NAME} {NAME} lives two doors down from me."],
+  ];
+  for (const [text, masked] of cases) assert.equal(mask(text), masked, text);
 });
