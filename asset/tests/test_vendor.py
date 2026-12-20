@@ -57,9 +57,7 @@ def test_a_truncated_asset_is_caught_after_landing(tmp_path: Path) -> None:
     # whose manifest is the doctored one by copying it into place first.
     poisoned = tmp_path / "poisoned"
     poisoned.mkdir()
-    for name in ("common_lower_case_words.txt", "fame.txt.gz", "notability.txt.gz",
-                 "stop_words_never_capitalised.txt",
-                 "stop_words_sometimes_capitalised.txt"):
+    for name in described["assets"]:
         (poisoned / name).write_bytes((tmp_path / name).read_bytes())
     (poisoned / manifest.MANIFEST_NAME).write_text(
         json.dumps(described), encoding="utf-8"

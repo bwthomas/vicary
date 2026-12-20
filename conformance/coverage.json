@@ -151,6 +151,18 @@
       "python": "tests/test_source_checks.py",
       "typescript": "test/sourceChecks.test.ts",
       "ruby": "test/source_checks_test.rb"
+    },
+    "fame": {
+      "why": "The fame dial, full_name_min_sitelinks: the default never opens fame.txt.gz, a dialled-out full name does not corroborate its surname, a truncated or unversioned asset raises, and a famous full name beside the writer's life masks unless a public cue keeps it.",
+      "python": "tests/test_fame.py",
+      "typescript": "test/fame.test.ts",
+      "ruby": "test/fame_test.rb"
+    },
+    "dates": {
+      "why": "Full dates are read in ASCII only: a month in either ASCII case reads, a non-ASCII month or digit is no date and does not raise, and a word glued to the month is no date.",
+      "python": "tests/test_dates.py",
+      "typescript": "test/dates.test.ts",
+      "ruby": "test/dates_test.rb"
     }
   },
   "accepted_divergences": [
