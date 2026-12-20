@@ -163,21 +163,29 @@ def test_a_particle_carries_the_span_to_a_third_token() -> None:
 
 def test_a_lowercase_span_does_not_end_on_a_particle() -> None:
     """"maria de," is the name plus a fragment of the next clause."""
-    assert "{NAME}" not in _mask_lowercase("my teacher maria de, well, she helped.")
-
-
-def test_a_bare_lowercase_given_name_is_not_masked() -> None:
-    """The named cost of requiring two tokens, and why it is worth paying.
-
-    Plenty of given names are also ordinary English words — hope, grace, mark,
-    little — so firing on a single lowercase token would put the whole given-name
-    tier into the over-firing number. Measured on 25 ASAP essays, requiring two
-    tokens holds over-firing to 3.72 spans/essay against 5.16 for one token.
-    """
-    assert _mask_lowercase("terrence and i stayed up late.") == (
-        "terrence and i stayed up late."
+    assert _mask_lowercase("my teacher maria de, well, she helped.") == (
+        "my teacher {NAME} de, well, she helped."
     )
-    assert _mask_lowercase("terrence and the dog ran off.") == "terrence and the dog ran off."
+
+
+def test_a_bare_lowercase_given_name_masks_only_off_the_english_word_lists() -> None:
+    """A lone lowercase given name masks in a document with no capitalisation
+    signal, unless English writes the word lower case: hope, grace, mark and rose
+    are ordinary words, and firing on them put the whole given-name tier into the
+    over-firing number (3.72 spans/essay for two tokens, 5.16 for one, on 25 ASAP
+    essays, before the measured veto lists existed)."""
+    assert _mask_lowercase("terrence and i stayed up late.") == "{NAME} and i stayed up late."
+    assert _mask_lowercase("help from marisol.") == "help from {NAME}."
+    assert _mask_lowercase("marisol's little brother.") == "{NAME}'s little brother."
+    for prose in ("i had hope that day.", "we said grace and ate.", "i will mark it.",
+                  "a rose grew there.", "school ends in june."):
+        assert _mask_lowercase(prose) == prose
+
+
+def test_a_lone_lowercase_name_needs_an_uncapitalised_document() -> None:
+    """Where the writer capitalises names, a lone lowercase word is not one."""
+    masked = _mask_lowercase("We met Kalita and Dawit at noon. I got help from marisol.")
+    assert masked.endswith("help from marisol.")
 
 
 @pytest.mark.parametrize(
@@ -311,10 +319,10 @@ def test_an_unapostrophized_contraction_is_not_a_name() -> None:
 def test_a_comma_ends_a_lowercase_span() -> None:
     """Only whitespace may sit between two tokens of one span."""
     assert _mask_lowercase("terrence, my cousin, drove us.") == (
-        "terrence, my cousin, drove us."
+        "{NAME}, my cousin, drove us."
     )
     assert _mask_lowercase("terrence, a junior, drove us.") == (
-        "terrence, a junior, drove us."
+        "{NAME}, a junior, drove us."
     )
     # A frame's span stops at the comma too: one name each side, never one span over it.
     assert _mask_lowercase("me and libni, kalita drove us.") == "me and {NAME}, {NAME} drove us."
@@ -322,7 +330,7 @@ def test_a_comma_ends_a_lowercase_span() -> None:
 
 def test_a_stopword_ends_a_lowercase_span() -> None:
     assert _mask_lowercase("i had hope that day and marisol was there.") == (
-        "i had hope that day and marisol was there."
+        "i had hope that day and {NAME} was there."
     )
 
 

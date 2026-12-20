@@ -166,6 +166,23 @@ class StructuredTest < Minitest::Test
     assert_equal "My hometown is {LOCATION_1} now.", Vicary.redact("My hometown is St. Louis now.", IDENTITY)
   end
 
+  def test_a_recent_full_date_masks_unless_the_sources_print_it
+    sources = Vicary::Sources::Allowlist.new(["Safewise, 7 May 2019."])
+    mask = ->(text) { Vicary.redact(text, nil, sources: sources) }
+    assert_equal "Mom wrote {DATE_OF_BIRTH_1} in my baby book.", mask.call("Mom wrote 3/14/2011 in my baby book.")
+    assert_equal "Safewise said so on 7 May 2019.", mask.call("Safewise said so on 7 May 2019.")
+    assert_equal "It was 2/30/2011 or so.", mask.call("It was 2/30/2011 or so.")
+    assert_equal "On July 4, 1776, the nation was born.", mask.call("On July 4, 1776, the nation was born.")
+  end
+
+  def test_a_lowercase_address_needs_a_name_like_street_and_no_stop_word
+    mask = ->(text) { Vicary.redact(text, nil) }
+    assert_equal "I live at {ADDRESS_1}, id {ZIP_CODE_1}.", mask.call("I live at 1234 smith lane apt. 5, boise, id 83702.")
+    assert_equal "I ran 3 miles down the road.", mask.call("I ran 3 miles down the road.")
+    assert_equal "We have 2 kids per court.", mask.call("We have 2 kids per court.")
+    assert_includes mask.call("she lives at 1234 smith lane."), "{ADDRESS_1}"
+  end
+
   def test_a_cued_student_id_masks_only_its_digits
     # Five digits before a full stop are a ZIP's shape; the cue says ID.
     assert_equal "My ID number is {STUDENT_ID_1}.", Vicary.redact("My ID number is 48213.", IDENTITY)

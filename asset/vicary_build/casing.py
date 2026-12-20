@@ -27,6 +27,14 @@ ASAP-AES is not read at all. Its anonymiser replaced capitalised words with
 ``@CAPS``/``@PERSON`` tags (about 26,000 in sets 1-7), which censors exactly the
 mid-sentence capitals this measures and would bias every share toward lower case;
 and its set 8 is a gate corpus, which a lexicon must not be fitted on.
+
+The same counts build ``name_words_written_lower_case``, a much looser list: the
+single-token name-tier entries the corpora write lower case at least
+``LONE_MIN_LOWER`` times and at least as often as capitalised mid-sentence
+("grace", "joy", "mark", "rose"). A document with no capitalisation signal at all
+gives a lone lower-case given name ("help from elias") nothing to tell it from such
+a word, so that rule masks only names off this list. "john" (16 lower, 357
+capitalised: students dropping a capital) stays a name.
 """
 
 from __future__ import annotations
@@ -54,6 +62,8 @@ PLAIN_BAR = (0.05, 0.25)
 TIER_BAR = (0.01, 0.05)
 #: The tiers whose single-token entries count as "a name vicary knows".
 _NAME_TIERS = ("given", "place", "short", "literary", "demonym")
+#: Lower-case uses a name word needs before it counts as written lower case.
+LONE_MIN_LOWER = 3
 
 
 def persuade_texts(source: Path, exclude: frozenset[str]) -> list[str]:
@@ -129,7 +139,9 @@ def name_tokens() -> frozenset[str]:
                      if " " not in key)
 
 
-def measure(persuade: Path, clear: Path, exclude_profile: Path) -> tuple[list[str], dict]:
+def measure(
+    persuade: Path, clear: Path, exclude_profile: Path
+) -> tuple[list[str], list[str], dict]:
     exclude = frozenset(e["id"] for e in json.loads(exclude_profile.read_text())["essays"])
     lower: Counter = Counter()
     capital: Counter = Counter()
@@ -144,7 +156,23 @@ def measure(persuade: Path, clear: Path, exclude_profile: Path) -> tuple[list[st
     members = sorted(w for w in set(lower) | set(capital)
                      if "'" not in w and "’" not in w
                      and is_member(lower[w], capital[w], named=w in named))
-    return members, stats
+    lowered = sorted(w for w in named
+                     if lower[w] >= LONE_MIN_LOWER and lower[w] >= capital[w])
+    return members, lowered, stats
+
+
+def render_lowered(lowered: list[str], stats: dict) -> str:
+    head = [
+        "#!lexicon 1",
+        f"#!list {lexicon.NAME_WORDS_LOWER_CASE} {len(lowered)}",
+        "# Single-token name-tier words the corpora write lower case at least",
+        f"# {LONE_MIN_LOWER} times and at least as often as capitalised mid-sentence.",
+        "# MEASURED, not authored: regenerate with `python -m vicary_build",
+        "# common-words`, never by hand. Method in asset/vicary_build/casing.py.",
+        f"# Corpora: Persuade 2.0 train ({stats['persuade']} essays, less the",
+        f"# persuade-20 gate essays) and CLEAR ({stats['clear']} excerpts).",
+    ]
+    return "\n".join(head + lowered) + "\n"
 
 
 def render(members: list[str], stats: dict) -> str:
@@ -164,7 +192,9 @@ def render(members: list[str], stats: dict) -> str:
 
 
 def write(persuade: Path, clear: Path, exclude_profile: Path) -> tuple[Path, int]:
-    members, stats = measure(persuade, clear, exclude_profile)
+    members, lowered, stats = measure(persuade, clear, exclude_profile)
     target = lexicon.lexicon_path(lexicon.COMMON_LOWER_CASE)
     target.write_text(render(members, stats), encoding="utf-8")
+    lexicon.lexicon_path(lexicon.NAME_WORDS_LOWER_CASE).write_text(
+        render_lowered(lowered, stats), encoding="utf-8")
     return target, len(members)

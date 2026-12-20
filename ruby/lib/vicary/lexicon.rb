@@ -60,6 +60,8 @@ module Vicary
     # Words English writes lower case far more often than capitalised mid-sentence,
     # measured from corpus casing by `vicary_build.casing`. Not a stop word list.
     COMMON_LOWER_CASE = "common_lower_case_words"
+    # Name-tier words the same corpora mostly write lower case ("grace", "mark").
+    NAME_WORDS_LOWER_CASE = "name_words_written_lower_case"
     # Countries and first-level divisions, multi-word names joined with `_`.
     PLACE_COUNTRIES = "place_countries"
     PLACE_FIRST_LEVEL = "place_first_level_divisions"

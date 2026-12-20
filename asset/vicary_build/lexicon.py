@@ -45,6 +45,8 @@ STOP_WORD_LISTS: tuple[str, str] = (NEVER_CAPITALISED, SOMETIMES_CAPITALISED)
 #: Measured from corpus casing by :mod:`vicary_build.casing`, not authored, so it
 #: carries no generated inflection region: its plurals are measured words too.
 COMMON_LOWER_CASE = "common_lower_case_words"
+#: Name-tier words the same corpora mostly write lower case; same builder.
+NAME_WORDS_LOWER_CASE = "name_words_written_lower_case"
 #: The authored lists `python -m vicary_build lexicon` inflects.
 INFLECTED_LISTS: tuple[str, ...] = STOP_WORD_LISTS
 

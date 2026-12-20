@@ -273,6 +273,16 @@ _STOP_WORDS: frozenset[str] = lexicon.stop_words()
 #: Words whose capital at a sentence start is the sentence's, not a name's: the
 #: measured lexicon :func:`_subject_of_a_clause` exempts ("Laughter played").
 _COMMON_LOWER_CASE: frozenset[str] = lexicon.load(lexicon.COMMON_LOWER_CASE)
+#: Name words the corpora mostly write lower case: never a lone lower-case name.
+_NAME_WORDS_LOWER_CASE: frozenset[str] = lexicon.load(lexicon.NAME_WORDS_LOWER_CASE)
+#: Every word of a country or first-level division ("jersey" of new_jersey,
+#: "america"): never a lone lower-case name.
+_PLACE_LEXICON_WORDS: frozenset[str] = frozenset(
+    part for name in (lexicon.PLACE_COUNTRIES, lexicon.PLACE_FIRST_LEVEL)
+    for entry in lexicon.load(name) for part in entry.split("_"))
+#: What may follow a lone lower-case name: a space, the end, or clause punctuation.
+#: "don\x92t" and "don`t" split at a stray apostrophe, and "don" is a given name.
+_LONE_NAME_FOLLOWERS = frozenset(".,;:!?)\"”")
 
 #: Contraction and possessive tails. ``[A-Z][A-Za-z'’]*`` matches "I'm" as one
 #: token, so without stripping these the stoplist never sees the word — "I'm"
@@ -1871,10 +1881,13 @@ def _find_lowercase_candidates(
     tier's 10,469 entries directly into the over-firing number.
 
     So a span has to reach a second adjacent token that is not stoplisted, which
-    is the given-name-plus-surname shape ("terrence okonkwo"). The cost is a bare
-    lowercase first name ("terrence and i stayed up late") which this route does
-    not reach; the benefit is that "i had hope that day" stops at the stopword and
-    emits nothing. Both legs are measured in ``eval_recall`` rather than argued.
+    is the given-name-plus-surname shape ("terrence okonkwo"), with one exception.
+    In a document with no capitalisation signal (``corroborate`` is ``None``) a
+    lone token stands when English does not write it lower case: it is in neither
+    ``common_lower_case_words`` nor the measured ``name_words_written_lower_case``
+    ("grace", "mark", "rose"), and it is not a month. "help from elias" masks; "i
+    had hope that day" still emits nothing. A possessive seed ("sherry's") is
+    always lone, masked without its suffix.
 
     Adjacency is strict: only whitespace may sit between two tokens of one span.
     "terrence, my cousin" therefore stops at the comma and drops to one token.
@@ -1919,7 +1932,10 @@ def _find_lowercase_candidates(
     index = 0
     while index < len(tokens):
         word, start, _ = tokens[index]
-        if _fold(word) in stop_words or word in phonetic or not is_given(word):
+        # A possessive seed ("sherry's little brother") is its own whole span.
+        base = without_possessive(word)
+        possessive = base != word
+        if _fold(word) in stop_words or word in phonetic or not is_given(base):
             index += 1
             continue
         if index and tokens[index - 1][0] in _DETERMINERS:
@@ -1931,7 +1947,7 @@ def _find_lowercase_candidates(
                 index += 1
                 continue
         reach = index
-        while reach + 1 < len(tokens):
+        while not possessive and reach + 1 < len(tokens):
             if reach > index and tokens[reach][0] not in particles:
                 break
             next_word, next_start, _ = tokens[reach + 1]
@@ -1946,8 +1962,18 @@ def _find_lowercase_candidates(
         # defect on the outbound path.
         while reach > index and tokens[reach][0] in particles:
             reach -= 1
-        span_end = tokens[reach][2]
-        if reach - index + 1 < _LOWERCASE_MIN_TOKENS or protected(start, span_end):
+        span_end = start + len(base) if possessive else tokens[reach][2]
+        # A lone given name ("help from elias") stands only where the document gives
+        # no capitalisation signal and English does not write the word lowercase.
+        folded = _fold(base)
+        after = text[span_end : span_end + 1]
+        lone = (reach == index and corroborate is None and len(folded) >= 3
+                and folded not in _COMMON_LOWER_CASE and folded not in _NAME_WORDS_LOWER_CASE
+                and folded not in _MONTHS and folded not in _PLACE_LEXICON_WORDS
+                and (not after or after.isspace() or after in _LONE_NAME_FOLLOWERS
+                     or possessive)
+                and not (index and _fold(tokens[index - 1][0]) in _PLACE_PREFIXES_LC))
+        if (reach - index + 1 < _LOWERCASE_MIN_TOKENS and not lone) or protected(start, span_end):
             index += 1
             continue
         # Corroboration is asked of the WHOLE span, not of its first token, and it
@@ -2344,6 +2370,7 @@ def find_candidates(
         # the same characters would mask the outer one and leave the inner
         # placeholder's braces as debris.
         claimed = [(c.start, c.end) for c in out]
+        lone: list[Candidate] = []
         # `None` here is the permissive path: "no capitalisation signal, so the
         # given-name tier stands alone". Exactly one of the four habits reaches
         # it. It is NOT reached on the mere absence of capitals — absence is what
@@ -2363,7 +2390,9 @@ def find_candidates(
             if any(candidate.start < end and candidate.end > start
                    for start, end in claimed):
                 continue
-            out.append(candidate)
+            # A lone token waits for the titled and framed routes, which may take it
+            # with its surname: "some days megha dani lets me" is one person.
+            (lone if len(_ws.split(candidate.text)) == 1 else out).append(candidate)
         claimed = [(c.start, c.end) for c in out]
         for candidate in _find_titled_lowercase_candidates(text, _protected, settlement):
             if any(candidate.start < end and candidate.end > start
@@ -2385,6 +2414,8 @@ def find_candidates(
             given_name=given_name,
         ):
             out.append(candidate)
+        out.extend(c for c in lone
+                   if not any(c.start < o.end and c.end > o.start for o in out))
     return out
 
 
@@ -3609,7 +3640,7 @@ def cued_surnames(text: str) -> list[Candidate]:
 #: so the cue needs "I", "we", "my" or "our". Words are joined by single spaces
 #: and "." joins nothing but St./Ft./Mt., so "Toledo. Then" stays "Toledo".
 _PLACE_WORD = r"(?:(?:St|Ft|Mt)\. +)?[" + _UPPER + r"][" + _LETTER + r"'’-]*"
-_PLACE_CUE = re.compile(
+_PLACE_CUE_HEAD = (
     r"(?<![" + _LETTER + r"])(?:"
     r"(?:[Ii]|[Ww]e) +(?:was|were) +(?:born(?: +and +raised)?|raised) +in"
     r"|(?:[Ii]|[Ww]e) +grew +up +in"
@@ -3619,8 +3650,30 @@ _PLACE_CUE = re.compile(
     r" +(?:originally +)?from"
     r"|(?:[Mm]y|[Oo]ur) +(?:hometown|home +town|birthplace|birth +place) +(?:is|was)(?: +in)?"
     r"|(?:[Bb]irth ?[Pp]lace|[Pp]lace +of +[Bb]irth|[Hh]ome ?[Tt]own) *:"
-    r") +(" + _PLACE_WORD + r"(?: " + _PLACE_WORD + r"){0,2})"
+    r")"
 )
+_PLACE_CUE = re.compile(
+    _PLACE_CUE_HEAD + r" +(" + _PLACE_WORD + r"(?: " + _PLACE_WORD + r"){0,2})"
+)
+
+#: The same cues before a place written in lowercase ("i was born in boise"). The
+#: words are read in code: see :func:`_lowercase_place_span`.
+_PLACE_WORD_LC = r"[" + _LOWER + r"][" + _LOWER + r"'’-]*"
+_PLACE_CUE_LC = re.compile(
+    r"(?i:" + _PLACE_CUE_HEAD + r") +(" + _PLACE_WORD_LC + r"(?: " + _PLACE_WORD_LC + r"){0,2})"
+)
+_PLACE_TRAIL_LC = re.compile(
+    r"(?<![" + _LETTER + r"])(" + _PLACE_WORD_LC + r"(?: " + _PLACE_WORD_LC + r"){0,2})(?=,? +(?:"
+    r"(?:is|was) +(?:my|our) +(?:hometown|home +town|birthplace|birth +place)(?![" + _LETTER + r"])"
+    r"|(?:is|was) +(?:the|a) +[^.!?\n]{0,30}?(?:where|that) +(?:i|we) +(?:was|were) +born"
+    r"))"
+)
+#: Words that lead a town's name but are ordinary words on their own ("new lisa",
+#: "port kevin"): one may open a lowercase place when a place word follows it.
+_PLACE_PREFIXES_LC = frozenset((
+    "north", "south", "east", "west", "new", "port", "lake", "fort", "mount", "saint",
+    "san", "santa", "los", "las", "el",
+))
 
 #: The same place with its cue after it: "Toledo is the town where I was born",
 #: "Kearney was my hometown". The cue still needs "I", "we", "my" or "our".
@@ -3672,16 +3725,61 @@ def _place_reads_as_a_city(text: str, place: Candidate) -> bool:
                for n in range(len(words), 0, -1))
 
 
+def _lowercase_place_word(word: str) -> bool:
+    """A lowercase word no dictionary or stop list holds, so it reads as a name."""
+    folded = _fold(word)
+    return (len(folded) >= 2 and folded not in _stop_words() and folded not in _COMMON_LOWER_CASE
+            and folded not in _MONTHS)
+
+
+def _lowercase_place_span(words: list[str], trailing: bool) -> tuple[int, int] | None:
+    """Which of a cue's lowercase words are the place, as a (first, last+1) word range.
+
+    Before the cue the place ends the run ("we moved, but boise is my hometown"), so
+    the range is read from the right; after it the place opens the run.
+    """
+    good = [_lowercase_place_word(w) for w in words]
+    if trailing:
+        if not good[-1]:
+            return None
+        first = len(words) - 1
+        while first and (good[first - 1] or _fold(words[first - 1]) in _PLACE_PREFIXES_LC):
+            first -= 1
+        while first < len(words) - 1 and not good[first]:
+            first += 1  # a prefix may lead a place, not stand alone at its edge
+        return first, len(words)
+    first = 1 if not good[0] and len(words) > 1 and _fold(words[0]) in _PLACE_PREFIXES_LC else 0
+    last = first
+    while last < len(words) and good[last]:
+        last += 1
+    return (0, last) if last > first else None
+
+
 def cued_places(text: str) -> list[Candidate]:
-    """Every place a first-person birth or origin cue names, as LOCATION candidates."""
-    if not any(word in text for word in _PLACE_CUE_WORDS):
+    """Every place a first-person birth or origin cue names, as LOCATION candidates.
+
+    A place written in lowercase is read too, a word at a time (see
+    :func:`_lowercase_place_word`), so "i was born in a tiny town" masks nothing.
+    """
+    lowered = text.lower()
+    if not any(word.lower() in lowered for word in _PLACE_CUE_WORDS):
         return []
-    return [
+    found = [
         Candidate(m.group(1), m.start(1), m.end(1), "LOCATION")
         for rx in (_PLACE_CUE, _PLACE_TRAIL)
         for m in rx.finditer(text)
         if m.group(1).lower() not in _MONTHS
     ]
+    for rx, trailing in ((_PLACE_CUE_LC, False), (_PLACE_TRAIL_LC, True)):
+        for m in rx.finditer(text):
+            words = m.group(1).split(" ")
+            span = _lowercase_place_span(words, trailing)
+            if span is None:
+                continue
+            start = m.start(1) + sum(len(w) + 1 for w in words[:span[0]])
+            end = start + len(" ".join(words[span[0]:span[1]]))
+            found.append(Candidate(text[start:end], start, end, "LOCATION"))
+    return found
 
 
 def _widest_first(masked: list[Candidate]) -> list[Candidate]:

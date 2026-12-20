@@ -12,7 +12,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { PlaceholderMinter, restore } from "../src/minter.js";
-import { NAMES_IDENTITY, redact, redactWithReport } from "../src/redact.js";
+import { NAMES_IDENTITY, maskLocal, redact, redactWithReport } from "../src/redact.js";
+import { SourceAllowlist } from "../src/sources.js";
 import {
   escapeLiteral,
   identityPatterns,
@@ -380,4 +381,25 @@ test("email is claimed before phone", () => {
     redact("Write to a555.123.4567b@example.com now.", IDENTITY),
     "Write to {EMAIL_1} now.",
   );
+});
+
+// Any full date from the last 64 years may be a birth date; a date the sources print is not.
+test("a recent full date masks unless the sources print it", () => {
+  const sources = new SourceAllowlist(["Safewise, 7 May 2019."]);
+  const bare = { firstName: "", lastName: "", schoolName: "" };
+  const run = (text: string, withSources?: SourceAllowlist) =>
+    maskLocal(text, bare, { candidates: false, ...(withSources === undefined ? {} : { candidateOptions: { sources: withSources } }) }).text;
+  assert.equal(run("Mom wrote 3/14/2011 in my baby book.", sources), "Mom wrote {DATE_OF_BIRTH_1} in my baby book.");
+  assert.equal(run("Safewise said so on 7 May 2019.", sources), "Safewise said so on 7 May 2019.");
+  assert.equal(run("It was 2/30/2011 or so."), "It was 2/30/2011 or so.");
+  assert.equal(run("On July 4, 1776, the nation was born."), "On July 4, 1776, the nation was born.");
+  assert.equal(run("Ever since May 31, 2009, the day we moved, I liked it."), "Ever since {DATE_OF_BIRTH_1}, the day we moved, I liked it.");
+});
+
+// A street address written in lowercase masks with its ZIP; counting things on a road does not.
+test("a lowercase street address masks and a counted road does not", () => {
+  const bare = { firstName: "", lastName: "", schoolName: "" };
+  const run = (text: string) => maskLocal(text, bare, { candidates: false }).text;
+  assert.equal(run("i live at 1234 smith lane apt. 5, boise, id 83702 now."), "i live at {ADDRESS_1}, id {ZIP_CODE_1} now.");
+  assert.equal(run("we walked 3 miles down the road."), "we walked 3 miles down the road.");
 });

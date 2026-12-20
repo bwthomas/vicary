@@ -172,6 +172,46 @@
       "id": "possessive-framed-name",
       "why": "SCRIBLE-678: a framed lowercase name ending in 's owns the next word ('libni's the best'), which is no verb's object; a verb the frame points at still is ('goes to').",
       "text": "my aunt libni's the best cook. my cousin goes to the store."
+    },
+    {
+      "id": "lowercase-place-of-birth",
+      "why": "SCRIBLE-678: a place of birth written in lowercase is still the writer's birthplace.",
+      "text": "i was born in boise and raised there."
+    },
+    {
+      "id": "lowercase-street-address",
+      "why": "SCRIBLE-678: a lowercase street address masks, and the ZIP after it.",
+      "text": "we live at 1234 smith lane apt. 5, boise, id 83702 now."
+    },
+    {
+      "id": "counted-plural-is-no-street",
+      "why": "SCRIBLE-678: a common plural after a number counts things, so '2 kids per court' is no address.",
+      "text": "there are 2 kids per court at recess."
+    },
+    {
+      "id": "lone-lowercase-given-name",
+      "why": "SCRIBLE-678: a lone lowercase given name masks with no capitalisation signal; the follower test is Python's str.isspace, U+001C included.",
+      "text": "i got help from elias\u001cand then left"
+    },
+    {
+      "id": "possessive-lone-name",
+      "why": "SCRIBLE-678: a possessive lowercase seed masks without its 's.",
+      "text": "sherry's little brother came too."
+    },
+    {
+      "id": "recent-numeric-date",
+      "why": "SCRIBLE-678: a recent full date masks with no cue; a two-digit year reads as the latest century not in the future.",
+      "text": "born 3/14/11 at the hospital."
+    },
+    {
+      "id": "non-ascii-month-is-no-date",
+      "why": "SCRIBLE-678: dates are ASCII only, so 'auguſt' neither crashes the month lookup nor folds differently in any port's engine.",
+      "text": "My mom wrote auguſt 3, 2011 in my baby book."
+    },
+    {
+      "id": "non-ascii-digits-are-no-date",
+      "why": "SCRIBLE-678: dates read ASCII digits only; a Unicode \\d differs between the ports' engines.",
+      "text": "My mom wrote ٣/١٤/٢٠١١ in my baby book."
     }
   ],
   "gazetteer_names": [

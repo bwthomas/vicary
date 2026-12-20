@@ -382,7 +382,7 @@ module Vicary
       # `associations` are the types that are on, `settings` and `interaction` every type's
       # settings and the shared cues; `vocabulary` is every word the sources use,
       # lower-cased, and a term whose last word is there never fires.
-      attr_reader :terms, :front_only, :rule, :associations, :settings, :interaction, :vocabulary, :types, :interaction_patterns, :verbs, :companions
+      attr_reader :terms, :front_only, :rule, :associations, :settings, :interaction, :vocabulary, :types, :interaction_patterns, :verbs, :companions, :dates
 
       def initialize(sources, rule = DEFAULT_RULE, associations = DEFAULT_ASSOCIATIONS, settings = nil)
         raise ArgumentError, "source_rule must be one of #{RULES}, got #{rule.inspect}" unless RULES.include?(rule)
@@ -402,6 +402,8 @@ module Vicary
           text.scan(RUN) { read_run(Regexp.last_match, text, lower, front, alone) }
         end
         @front_only = (front - alone) & @terms
+        # Every full date the sources print: the source's dates, never a birth date.
+        @dates = Dates.dates_in(texts)
         @vocabulary = if @associations.any?
                         Set.new(texts.flat_map { |text| text.scan(/[#{LETTER}]+/).map(&:downcase) })
                       else

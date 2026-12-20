@@ -649,14 +649,36 @@ class CandidatesTest < Minitest::Test
     text.gsub(/\{NAME_\d+\}/, "{NAME}")
   end
 
-  def test_a_bare_lowercase_given_name_is_not_masked
-    assert_equal "terrence and i stayed up late.", mask_lowercase("terrence and i stayed up late.")
-    assert_equal "terrence and the dog ran off.", mask_lowercase("terrence and the dog ran off.")
+  def test_a_bare_lowercase_given_name_masks_only_off_the_english_word_lists
+    assert_equal "{NAME} and i stayed up late.", unnumber(mask_lowercase("terrence and i stayed up late."))
+    assert_equal "help from {NAME}.", unnumber(mask_lowercase("help from marisol."))
+    assert_equal "{NAME}'s little brother.", unnumber(mask_lowercase("marisol's little brother."))
+    ["i had hope that day.", "we said grace and ate.", "i will mark it.", "a rose grew there.",
+     "school ends in june."].each { |prose| assert_equal prose, mask_lowercase(prose) }
+  end
+
+  def test_a_lone_lowercase_name_needs_an_uncapitalised_document
+    masked = mask_lowercase("We met Kalita and Dawit at noon. I got help from marisol.")
+    assert masked.end_with?("help from marisol.")
+  end
+
+  def test_a_lone_lowercase_name_waits_for_the_framed_route
+    assert_equal "some days {NAME} lets me", unnumber(
+      C.mask_candidates("some days megha dani lets me", given_name: ->(n) { n == "megha" || GIVEN.include?(n) })[0]
+    )
+  end
+
+  def test_a_cued_lowercase_place_is_read_word_by_word
+    places = ->(text) { C.cued_places(text).map(&:text).sort }
+    assert_equal ["boise"], places.call("i was born in boise.")
+    assert_equal ["new lisa"], places.call("I was raised in new lisa and left.")
+    assert_equal ["boise"], places.call("we moved, but boise is my hometown.")
+    assert_equal [], places.call("i was born in a tiny town.")
   end
 
   def test_a_comma_ends_a_lowercase_span
-    assert_equal "terrence, my cousin, drove us.", mask_lowercase("terrence, my cousin, drove us.")
-    assert_equal "terrence, a junior, drove us.", mask_lowercase("terrence, a junior, drove us.")
+    assert_equal "{NAME}, my cousin, drove us.", unnumber(mask_lowercase("terrence, my cousin, drove us."))
+    assert_equal "{NAME}, a junior, drove us.", unnumber(mask_lowercase("terrence, a junior, drove us."))
     # A frame's span stops at the comma too: one name each side, never one span over it.
     assert_equal "me and {NAME}, {NAME} drove us.", unnumber(mask_lowercase("me and libni, kalita drove us."))
   end
@@ -706,7 +728,7 @@ class CandidatesTest < Minitest::Test
   def test_a_split_given_name_stays_unmasked_across_a_comma
     knows_maria = ->(name) { GIVEN.include?(name) || name == "maria" }
     text = "my teacher maria de, well, she helped."
-    assert_equal text, C.mask_candidates(text, given_name: knows_maria)[0]
+    assert_equal "my teacher {NAME} de, well, she helped.", unnumber(C.mask_candidates(text, given_name: knows_maria)[0])
   end
 
   def test_a_contact_frame_vouches_for_a_lowercase_name

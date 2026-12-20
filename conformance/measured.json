@@ -5,8 +5,8 @@
       "corpus_gates": {
         "asap_rewrites_per_essay": 0.0,
         "essays": 23,
-        "over_fire_spans_per_essay": 0.6086956521739131,
-        "over_fire_spans_total": 14,
+        "over_fire_spans_per_essay": 0.6956521739130435,
+        "over_fire_spans_total": 16,
         "recall_all_passed": 45,
         "recall_all_pct": 100.0,
         "recall_all_total": 45,
@@ -32,8 +32,8 @@
       "corpus_gates": {
         "asap_rewrites_per_essay": 0.0,
         "essays": 20,
-        "over_fire_spans_per_essay": 6.9,
-        "over_fire_spans_total": 138,
+        "over_fire_spans_per_essay": 6.95,
+        "over_fire_spans_total": 139,
         "recall_all_passed": 44,
         "recall_all_pct": 100.0,
         "recall_all_total": 44,

@@ -136,6 +136,40 @@ module Vicary
       "#{ADDRESS_CITY}",
     )
 
+    # Suffixes common enough in prose that a lowercase address needs a name-like street
+    # word before them; the rest of the USPS list reads as a street on its own.
+    CORE_STREET_SUFFIXES = Set.new(%w[
+      street st avenue ave road rd drive dr lane ln court ct boulevard blvd way place pl circle cir
+      terrace ter trail trl parkway pkwy highway hwy
+    ]).freeze
+    # The street address written in lowercase: "1234 smith lane apt. 5, boise, id". Words are
+    # read in code ({.lowercase_address_ok?}), so "3 miles down the road" stays. The city is
+    # taken after a comma or "in" when a state code or a ZIP follows.
+    ADDRESS_LC = Regexp.new(
+      '\b(?=\d)' "#{NUM_NOT_AFTER}" '(?:(?!(?:1[5-9]|20)\d\d\b)\d{1,6}|' "#{YEAR_NOT_AFTER}" '(?:1[5-9]|20)\d\d)\p{White_Space}+' \
+      '(?:(?:[nsew]\.?|north|south|east|west|northeast|northwest|southeast|southwest)\p{White_Space}+)?' \
+      "((?:[a-z][a-z.'-]*\\p{White_Space}+){1,3}?)" \
+      "(#{STREET_SUFFIX.downcase})" '\b\.?' \
+      "(?:\\p{White_Space}*,?\\p{White_Space}*(?:apt|apartment|suite|ste|unit|\\#)\\.?\\p{White_Space}*[#{W}-]+)?" \
+      "(?:(?:,|\\p{White_Space}+in)\\p{White_Space}+(?:[a-z][a-z.'-]*\\p{White_Space}+){0,2}[a-z][a-z.'-]*" \
+      "(?=,?\\p{White_Space}+(?:#{USPS_STATES.downcase})\\b|,?\\p{White_Space}+\\d{5}\\b))?",
+    )
+    # A ZIP within a few words after an address the lowercase pass found: ", id 83702".
+    ZIP_AFTER_ADDRESS = /\A[\p{White_Space},]*(?:[a-z.'-]+[\p{White_Space},]+){0,3}?(\d{5}(?:-\d{4})?)\b/
+
+    # No stop word among the street words, and a name-like one before a rare suffix.
+    def self.lowercase_address_ok?(words, suffix)
+      tokens = Whitespace.split(words)
+      stops = Lexicon.stop_words
+      trim = ->(t) { t.gsub(/\A[.'-]+|[.'-]+\z/, "") }
+      return false if tokens.any? { |t| stops.include?(trim.call(t)) }
+      # A common plural after the number counts things: "2 kids per court".
+      return false if tokens[0].end_with?("s") && Candidates.a_common_lower_case_word?(tokens[0])
+
+      CORE_STREET_SUFFIXES.include?(suffix.sub(/\.+\z/, "")) ||
+        tokens.any? { |t| !Candidates.a_common_lower_case_word?(trim.call(t)) }
+    end
+
     # US ZIP, with the optional +4. Bounded so it can't eat a 5-digit year range.
     # `\Z` rather than `$` — see the dialect note above.
     # After a USPS state code the ZIP is a ZIP whatever follows ("ID 83702 please").
@@ -447,8 +481,8 @@ module Vicary
       # and a second minter would emit `{NAME_1}` for two different people.
       #
       # Returns `[masked_text, n_masked]`.
-      def mask(text, identity, minter, modes = nil)
-        masked, n, = mask_with_reading(text, identity, minter, modes)
+      def mask(text, identity, minter, modes = nil, source_dates = Set.new)
+        masked, n, = mask_with_reading(text, identity, minter, modes, source_dates)
         [masked, n]
       end
 
@@ -459,10 +493,11 @@ module Vicary
       # kept span stands there as its bare `{KIND}`, so a kept URL or email is no more prose
       # to the name pass than a masked one. `kept_tokens` is `[[start, end, shift], ...]`,
       # each kept span's token offsets in `reading` and the output's offset minus the
-      # reading's just past it. With nothing kept, `reading` is `masked` itself.
+      # reading's just past it. With nothing kept, `reading` is `masked` itself. `source_dates`
+      # are the full dates the assignment's sources print, which are never a birth date.
       #
       # Returns `[masked_text, n_masked, reading, kept_tokens]`.
-      def mask_with_reading(text, identity, minter, modes = nil)
+      def mask_with_reading(text, identity, minter, modes = nil, source_dates = Set.new)
         return [text, 0, text, [], text] if text.nil? || text.empty?
 
         modes ||= {}
@@ -492,7 +527,22 @@ module Vicary
         Identifiers.iban_spans(text).each { |s, e| claim.call(s, e, "INTERNATIONAL_BANK_ACCOUNT_NUMBER") }
         Identifiers.vin_spans(text).each { |s, e| claim.call(s, e, "VEHICLE_IDENTIFICATION_NUMBER") }
 
+        # A street address written in lowercase, after the cased pattern had its turn.
+        scan_spans(text, ADDRESS_LC) do |m|
+          next unless lowercase_address_ok?(m[1], m[2])
+
+          claim.call(m.begin(0), m.end(0), "ADDRESS")
+          z = ZIP_AFTER_ADDRESS.match(text[m.end(0), 40])
+          claim.call(m.end(0) + z.begin(1), m.end(0) + z.end(1), "ZIP_CODE") unless z.nil?
+        end
+
         scan_spans(text, DOB_CLAUSE) { |m| claim.call(m.begin(1), m.end(1), "DATE_OF_BIRTH") }
+
+        # Any other full date from the last 64 years may be a birth date with no cue
+        # ("My mom wrote 3/14/2011 in my baby book"), unless the sources print it.
+        Dates.full_dates(text).each do |s, e, date|
+          claim.call(s, e, "DATE_OF_BIRTH") if Dates.recent?(date) && !source_dates.include?(date)
+        end
 
         # Cards need the Luhn gate.
         scan_spans(text, CARD_CANDIDATE) do |m|

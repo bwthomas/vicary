@@ -17,6 +17,7 @@ from typing import cast
 
 from vicary import _re as re
 from vicary import _whitespace as _ws
+from vicary import dates
 from vicary._items import string_items
 
 #: Keep a listed name unless the essay ties it to the writer, or the sources only
@@ -523,6 +524,8 @@ class SourceAllowlist:
                         terms.add(" ".join(words[i:j]))
         self.terms = frozenset(terms)
         self.front_only = frozenset((front - alone) & terms)
+        #: Every full date the sources print: the source's dates, never a birth date.
+        self.dates = dates.dates_in(texts)
         #: Every word the sources use, lower-cased; a term whose last word is here never fires.
         self.vocabulary = frozenset(
             word.lower() for text in texts for word in re.findall(rf"[{_LETTER}]+", text)

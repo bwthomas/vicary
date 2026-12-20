@@ -480,21 +480,23 @@ def test_held_out_gap_shapes_are_masked_and_lookalikes_are_not(text: str, expect
          "On {DATE_OF_BIRTH_1} we were born, my twin and me."),
         # Negatives: no birth cue, not first person, or the cue is in another sentence.
         ("Ever since May 31, 2009, the day we moved, I liked it.",
-         "Ever since May 31, 2009, the day we moved, I liked it."),
+         "Ever since {DATE_OF_BIRTH_1}, the day we moved, I liked it."),
+        # Older than 64 years: a history date, never a birth date.
+        ("On July 4, 1776, the nation was born.", "On July 4, 1776, the nation was born."),
         ("On July 4, 1776, the nation was born.", "On July 4, 1776, the nation was born."),
         ("On February 12, 1809 he was born in a cabin.",
          "On February 12, 1809 he was born in a cabin."),
         ("We left on May 3, 2010. Years later I was born.",
-         "We left on May 3, 2010. Years later I was born."),
+         "We left on {DATE_OF_BIRTH_1}. Years later I was born."),
         # A comma after a lead cue; a "day I was born" clause; the parent had me.
         ("My birth date, May 3, 2012, is soon.", "My {DATE_OF_BIRTH_1}, is soon."),
         ("The day I was born was June 3, 2012.", "The day I was born was {DATE_OF_BIRTH_1}."),
         ("It was 6/3/2012 when my mom had me.", "It was {DATE_OF_BIRTH_1} when my mom had me."),
         ("The day the war ended was May 8, 1945.", "The day the war ended was May 8, 1945."),
         ("On 6/3/2012 my mom had me clean my room.",
-         "On 6/3/2012 my mom had me clean my room."),
+         "On {DATE_OF_BIRTH_1} my mom had me clean my room."),
         ("I was born in Ohio, and on 6/3/2012 we moved.",
-         "I was born in Ohio, and on 6/3/2012 we moved."),
+         "I was born in Ohio, and on {DATE_OF_BIRTH_1} we moved."),
     ],
 )
 def test_dob_cues_before_and_after_the_date(text: str, expected: str) -> None:
@@ -680,3 +682,15 @@ def test_a_famous_full_name_in_the_writers_life_masks_unless_cued(
         assert "{NAME_" in out, out
     else:
         assert kept in out, out
+
+
+def test_a_recent_full_date_masks_unless_the_sources_print_it() -> None:
+    """Any full date from the last 64 years may be a birth date; a source's is not."""
+    from vicary.redaction import build_redactor_if_enabled
+
+    r = build_redactor_if_enabled("guard-native", sources=("Safewise, 7 May 2019.",))
+    assert r.redact_inbound("Mom wrote 3/14/2011 in my baby book.").text == (
+        "Mom wrote {DATE_OF_BIRTH_1} in my baby book.")
+    assert r.redact_inbound("Safewise said so on 7 May 2019.").text == (
+        "Safewise said so on 7 May 2019.")
+    assert r.redact_inbound("It was 2/30/2011 or so.").text == "It was 2/30/2011 or so."

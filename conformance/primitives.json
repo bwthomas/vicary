@@ -4091,7 +4091,14 @@
           "NAME"
         ]
       ],
-      "determiner_seed": [],
+      "determiner_seed": [
+        [
+          0,
+          8,
+          "terrence",
+          "NAME"
+        ]
+      ],
       "empty": [],
       "headings": [
         [
@@ -4199,7 +4206,14 @@
           "NAME"
         ]
       ],
-      "lowercase_particle_tail": [],
+      "lowercase_particle_tail": [
+        [
+          0,
+          7,
+          "marisol",
+          "NAME"
+        ]
+      ],
       "lowercase_writer": [
         [
           5,
@@ -4548,6 +4562,12 @@
           160,
           "horse neighed",
           "NAME"
+        ],
+        [
+          172,
+          177,
+          "baaed",
+          "NAME"
         ]
       ],
       "corroborated_surname": [
@@ -4578,7 +4598,20 @@
           "NAME"
         ]
       ],
-      "determiner_seed": [],
+      "determiner_seed": [
+        [
+          0,
+          8,
+          "terrence",
+          "NAME"
+        ],
+        [
+          44,
+          51,
+          "okonkwo",
+          "NAME"
+        ]
+      ],
       "empty": [],
       "headings": [
         [
@@ -4704,6 +4737,12 @@
           42,
           "stayed late",
           "NAME"
+        ],
+        [
+          0,
+          7,
+          "marisol",
+          "NAME"
         ]
       ],
       "lowercase_writer": [
@@ -4787,6 +4826,24 @@
           100,
           113,
           "yestedei jeni",
+          "NAME"
+        ],
+        [
+          11,
+          15,
+          "smel",
+          "NAME"
+        ],
+        [
+          129,
+          135,
+          "greasi",
+          "NAME"
+        ],
+        [
+          155,
+          160,
+          "sorri",
           "NAME"
         ]
       ],
@@ -7814,8 +7871,8 @@
         1
       ],
       "determiner_seed": [
-        "terrence and i stayed up late. the terrence okonkwo i knew moved away.",
-        0
+        "{NAME_1} and i stayed up late. the terrence okonkwo i knew moved away.",
+        1
       ],
       "empty": [
         "",
@@ -7854,8 +7911,8 @@
         0
       ],
       "lowercase_particle_tail": [
-        "marisol de and i went home. we stayed late.",
-        0
+        "{NAME_1} de and i went home. we stayed late.",
+        1
       ],
       "lowercase_writer": [
         "then {NAME_1} showed up. i was so happy. we went home.",
@@ -7996,8 +8053,8 @@
         1
       ],
       "determiner_seed": [
-        "terrence and i stayed up late. the terrence okonkwo i knew moved away.",
-        0
+        "{NAME} and i stayed up late. the terrence okonkwo i knew moved away.",
+        1
       ],
       "empty": [
         "",
@@ -8036,8 +8093,8 @@
         0
       ],
       "lowercase_particle_tail": [
-        "marisol de and i went home. we stayed late.",
-        0
+        "{NAME} de and i went home. we stayed late.",
+        1
       ],
       "lowercase_writer": [
         "then {NAME} showed up. i was so happy. we went home.",
@@ -8178,8 +8235,8 @@
         1
       ],
       "determiner_seed": [
-        "terrence and i stayed up late. the terrence okonkwo i knew moved away.",
-        0
+        "{NAME_1} and i stayed up late. the terrence okonkwo i knew moved away.",
+        1
       ],
       "empty": [
         "",
@@ -8360,8 +8417,8 @@
         2
       ],
       "determiner_seed": [
-        "terrence and i stayed up late. the terrence okonkwo i knew moved away.",
-        0
+        "{NAME_1} and i stayed up late. the terrence okonkwo i knew moved away.",
+        1
       ],
       "empty": [
         "",
@@ -8400,8 +8457,8 @@
         0
       ],
       "lowercase_particle_tail": [
-        "marisol de and i went home. we stayed late.",
-        0
+        "{NAME_1} de and i went home. we stayed late.",
+        1
       ],
       "lowercase_writer": [
         "then {NAME_1} showed up. i was so happy. we went home.",

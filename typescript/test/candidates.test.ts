@@ -1211,7 +1211,7 @@ test("widest wins whichever span starts first, and equal widths go left", () => 
   assert.deepEqual(kept([3, 7], [1, 5]), [[1, 5]]);
 });
 
-import { cuedSurnames } from "../src/candidates.js";
+import { cuedPlaces, cuedSurnames } from "../src/candidates.js";
 
 // A first-person tie outweighs a notable-name keep: a comma may close the
 // relation noun, and "me and X" / "X and I" is the tie itself (2026-12-18).
@@ -1317,9 +1317,9 @@ test("a contact frame vouches for a lowercase name", () => {
     maskCandidates(text, { givenName: (token) => given.has(token.toLowerCase().replace(/^[.,'’]+|[.,'’]+$/g, "")) })
       .text.replace(/\{[A-Za-z_0-9]*\}/g, "{NAME}");
   const cases: [string, string][] = [
-    ["terrence and the dog ran off.", "terrence and the dog ran off."],
-    ["terrence, a junior, drove us.", "terrence, a junior, drove us."],
-    ["my teacher maria de, well, she helped.", "my teacher maria de, well, she helped."],
+    ["terrence and the dog ran off.", "{NAME} and the dog ran off."],
+    ["terrence, a junior, drove us.", "{NAME}, a junior, drove us."],
+    ["my teacher maria de, well, she helped.", "my teacher {NAME} de, well, she helped."],
     ["me and libni went home.", "me and {NAME} went home."],
     ["eta venkatesh lives two doors down from me.", "{NAME} lives two doors down from me."],
     ["my cousin goes to my school.", "my cousin goes to my school."],
@@ -1331,8 +1331,8 @@ test("a contact frame vouches for a lowercase name", () => {
     ["grandma yochana kalita turned ninety.", "grandma {NAME} turned ninety."],
     ["my best friend is really nice.", "my best friend is really nice."],
     // A two-token span never crosses a comma, framed or not.
-    ["terrence and i stayed up late.", "terrence and i stayed up late."],
-    ["terrence, my cousin, drove us.", "terrence, my cousin, drove us."],
+    ["terrence and i stayed up late.", "{NAME} and i stayed up late."],
+    ["terrence, my cousin, drove us.", "{NAME}, my cousin, drove us."],
     ["me and libni, kalita drove us.", "me and {NAME}, {NAME} drove us."],
     // The word after a relation's name is read from the name's own sentence.
     ["said my mother, libni. the dog barked.", "said my mother, {NAME}. the dog barked."],
@@ -1357,4 +1357,31 @@ test("a contact frame vouches for a lowercase name", () => {
     ["maria jose aguayo lives two doors down from me.", "{NAME} {NAME} lives two doors down from me."],
   ];
   for (const [text, masked] of cases) assert.equal(mask(text), masked, text);
+});
+
+// A lone lowercase given name masks in a document with no capitalisation signal, unless English writes the word lower case.
+test("a bare lowercase given name masks only off the english word lists", () => {
+  const given = new Set(["terrence", "marisol", "kalita", "dawit", "grace", "mark", "rose", "hope", "june"]);
+  const mask = (text: string) =>
+    maskCandidates(text, {
+      givenName: (token) => given.has(token.toLowerCase().replace(/^[.,'’]+|[.,'’]+$/g, "")),
+    }).text.replace(/\{[A-Za-z_0-9]*\}/g, "{NAME}");
+  assert.equal(mask("terrence and i stayed up late."), "{NAME} and i stayed up late.");
+  assert.equal(mask("help from marisol."), "help from {NAME}.");
+  assert.equal(mask("marisol's little brother."), "{NAME}'s little brother.");
+  for (const prose of ["i had hope that day.", "we said grace and ate.", "i will mark it.",
+    "a rose grew there.", "school ends in june."]) {
+    assert.equal(mask(prose), prose);
+  }
+  // Where the writer capitalises names, a lone lowercase word is not one.
+  assert.ok(mask("We met Kalita and Dawit at noon. I got help from marisol.").endsWith("help from marisol."));
+});
+
+// A lowercase place after a birth cue masks a word at a time; stop and common words end it.
+test("a lowercase place of birth masks", () => {
+  const places = (text: string) => cuedPlaces(text).map((c) => c.text);
+  assert.deepEqual(places("i was born in boise idaho."), ["boise idaho"]);
+  assert.deepEqual(places("I Was Born in boise."), ["boise"]);
+  assert.deepEqual(places("i was born in a tiny town."), []);
+  assert.deepEqual(places("we moved, but boise is my hometown."), ["boise"]);
 });

@@ -151,6 +151,32 @@ module Vicary
       @common_lower_case ||= Lexicon.load(Lexicon::COMMON_LOWER_CASE)
     end
 
+    # Whether English writes `word` lower case far more often than capitalised mid-sentence.
+    def self.a_common_lower_case_word?(word)
+      Sources.without_possessive(word).downcase.then { |w| common_lower_case.include?(w) }
+    end
+
+    # Name words the corpora mostly write lower case: never a lone lower-case name.
+    def self.name_words_lower_case
+      @name_words_lower_case ||= Lexicon.load(Lexicon::NAME_WORDS_LOWER_CASE)
+    end
+
+    # Every word of a country or first-level division ("jersey" of new_jersey,
+    # "america"): never a lone lower-case name.
+    def self.place_lexicon_words
+      @place_lexicon_words ||= Set.new(
+        [Lexicon::PLACE_COUNTRIES, Lexicon::PLACE_FIRST_LEVEL].flat_map do |name|
+          Lexicon.load(name).flat_map { |entry| entry.split("_", -1) }
+        end,
+      ).freeze
+    end
+
+    # What may follow a lone lower-case name: a space, the end, or clause punctuation.
+    # "don\x92t" and "don`t" split at a stray apostrophe, and "don" is a given name.
+    # Python's `str.isspace()` on one character: White_Space plus U+001C-001F.
+    PYTHON_SPACE = /\A[\p{White_Space}\u001C-\u001F]\z/
+    LONE_NAME_FOLLOWERS = Set.new(['.', ',', ';', ':', '!', '?', ')', '"', "\u201D"]).freeze
+
     # Verbs whose subject is almost always a person: reporting verbs and the
     # common things people do, in the past and third-person present forms a
     # sentence-initial subject takes. Closed on purpose: an open class ("any word
@@ -806,7 +832,7 @@ module Vicary
     # "I", "we", "my" or "our". Words are joined by single spaces and "." joins
     # nothing but St./Ft./Mt., so "Toledo. Then" stays "Toledo".
     PLACE_WORD = "(?:(?:St|Ft|Mt)\\. +)?[#{UPPER}][#{LETTER}'’-]*"
-    PLACE_CUE = Regexp.new(
+    PLACE_CUE_HEAD =
       "(?<![#{LETTER}])(?:" \
       "(?:[Ii]|[Ww]e) +(?:was|were) +(?:born(?: +and +raised)?|raised) +in" \
       "|(?:[Ii]|[Ww]e) +grew +up +in" \
@@ -816,8 +842,24 @@ module Vicary
       " +(?:originally +)?from" \
       "|(?:[Mm]y|[Oo]ur) +(?:hometown|home +town|birthplace|birth +place) +(?:is|was)(?: +in)?" \
       "|(?:[Bb]irth ?[Pp]lace|[Pp]lace +of +[Bb]irth|[Hh]ome ?[Tt]own) *:" \
-      ") +(#{PLACE_WORD}(?: #{PLACE_WORD}){0,2})",
+      ")"
+    PLACE_CUE = Regexp.new("#{PLACE_CUE_HEAD} +(#{PLACE_WORD}(?: #{PLACE_WORD}){0,2})")
+
+    # The same cues before a place written in lowercase ("i was born in boise"). The
+    # words are read in code: see {.lowercase_place_span}.
+    PLACE_WORD_LC = "[#{LOWER}][#{LOWER}'’-]*"
+    PLACE_CUE_LC = Regexp.new("(?i:#{PLACE_CUE_HEAD}) +(#{PLACE_WORD_LC}(?: #{PLACE_WORD_LC}){0,2})")
+    PLACE_TRAIL_LC = Regexp.new(
+      "(?<![#{LETTER}])(#{PLACE_WORD_LC}(?: #{PLACE_WORD_LC}){0,2})(?=,? +(?:" \
+      "(?:is|was) +(?:my|our) +(?:hometown|home +town|birthplace|birth +place)(?![#{LETTER}])" \
+      "|(?:is|was) +(?:the|a) +[^.!?\\n]{0,30}?(?:where|that) +(?:i|we) +(?:was|were) +born" \
+      "))",
     )
+    # Words that lead a town's name but are ordinary words on their own ("new lisa",
+    # "port kevin"): one may open a lowercase place when a place word follows it.
+    PLACE_PREFIXES_LC = Set.new(%w[
+      north south east west new port lake fort mount saint san santa los las el
+    ]).freeze
 
     # The same place with its cue after it: "Toledo is the town where I was born".
     PLACE_TRAIL = Regexp.new(
@@ -843,7 +885,8 @@ module Vicary
     # What every PLACE_CUE alternative contains: a cue word, or "from" after a
     # word ending m/e/s/y (I'm, am, are, were, came, was, is, originally). A text
     # with none skips the regex; a bare "from" alone would let nearly every essay in.
-    PLACE_CUE_PREFILTER = /born|raised|grew|home|birth|Birth|Home|lace of|[mesy] +from/
+    # Read on lower-cased text, so the lower-case cues pass it too.
+    PLACE_CUE_PREFILTER_LC = /born|raised|grew|home|birth|lace of|[mesy] +from/
 
     # What follows a kept-level place and makes it a city of the same name instead:
     # ", <state or postal code>" ("New York, NY"), or a trailing cue that calls it a
@@ -2500,10 +2543,13 @@ module Vicary
       # number.
       #
       # So a span has to reach a second adjacent token that is not stoplisted,
-      # which is the given-name-plus-surname shape ("terrence okonkwo"). The cost
-      # is a bare lowercase first name ("terrence and i stayed up late") which
-      # this route does not reach; the benefit is that "i had hope that day"
-      # stops at the stopword and emits nothing.
+      # which is the given-name-plus-surname shape ("terrence okonkwo"), with one
+      # exception. In a document with no capitalisation signal (`corroborate` is nil)
+      # a lone token stands when English does not write it lower case: it is in
+      # neither `common_lower_case_words` nor the measured
+      # `name_words_written_lower_case` ("grace", "mark", "rose"), and it is not a
+      # month. "help from elias" masks; "i had hope that day" still emits nothing. A
+      # possessive seed ("sherry's") is always lone, masked without its suffix.
       #
       # Adjacency is strict: only whitespace may sit between two tokens of one
       # span. "terrence, my cousin" therefore stops at the comma and drops to one
@@ -2536,10 +2582,13 @@ module Vicary
         index = 0
         while index < tokens.length
           word, start, = tokens[index]
+          # A possessive seed ("sherry's little brother") is its own whole span.
+          base = Sources.without_possessive(word)
+          possessive = base != word
           # A phonetic spelling may not SEED a span ("sai ai smel"), but may
           # still be the token a real seed reaches ("jeni sai") — see the
           # reference.
-          if stop_set.include?(fold(word)) || phonetic.include?(word) || !is_given.call(word)
+          if stop_set.include?(fold(word)) || phonetic.include?(word) || !is_given.call(base)
             index += 1
             next
           end
@@ -2554,7 +2603,7 @@ module Vicary
             end
           end
           reach = index
-          while reach + 1 < tokens.length
+          while !possessive && reach + 1 < tokens.length
             break if reach > index && !PARTICLE_SET.include?(tokens[reach][0])
 
             next_word, next_start, = tokens[reach + 1]
@@ -2567,8 +2616,18 @@ module Vicary
           # fragment of the next clause, and masking the fragment is a visible
           # defect on the outbound path.
           reach -= 1 while reach > index && PARTICLE_SET.include?(tokens[reach][0])
-          span_end = tokens[reach][2]
-          if reach - index + 1 < LOWERCASE_MIN_TOKENS || protected_span.call(start, span_end)
+          span_end = possessive ? start + base.length : tokens[reach][2]
+          # A lone given name ("help from elias") stands only where the document gives
+          # no capitalisation signal and English does not write the word lowercase.
+          folded = fold(base)
+          after = text[span_end, 1].to_s
+          lone = reach == index && corroborate.nil? && folded.length >= 3 &&
+                 !common_lower_case.include?(folded) && !Candidates.name_words_lower_case.include?(folded) &&
+                 !MONTHS.include?(folded) && !Candidates.place_lexicon_words.include?(folded) &&
+                 (after.empty? || after.match?(PYTHON_SPACE) || LONE_NAME_FOLLOWERS.include?(after) ||
+                  possessive) &&
+                 !(index.positive? && PLACE_PREFIXES_LC.include?(fold(tokens[index - 1][0])))
+          if (reach - index + 1 < LOWERCASE_MIN_TOKENS && !lone) || protected_span.call(start, span_end)
             index += 1
             next
           end
@@ -2607,14 +2666,57 @@ module Vicary
       # off. A title is the one place the word after it is a name whatever its
       # case, so the span is the title and that one word. A stop word or a single
       # letter after the title is skipped.
+      # A lowercase word no dictionary or stop list holds, so it reads as a name.
+      def lowercase_place_word?(word)
+        folded = fold(word)
+        folded.length >= 2 && !(Lists.active&.stop_words || stop_words).include?(folded) &&
+          !common_lower_case.include?(folded) && !MONTHS.include?(folded)
+      end
+
+      # Which of a cue's lowercase words are the place, as a [first, last+1] word range.
+      #
+      # Before the cue the place ends the run ("we moved, but boise is my hometown"), so
+      # the range is read from the right; after it the place opens the run.
+      def lowercase_place_span(words, trailing)
+        good = words.map { |w| lowercase_place_word?(w) }
+        if trailing
+          return nil unless good[-1]
+
+          first = words.length - 1
+          first -= 1 while first.positive? && (good[first - 1] || PLACE_PREFIXES_LC.include?(fold(words[first - 1])))
+          # A prefix may lead a place, not stand alone at its edge.
+          first += 1 while first < words.length - 1 && !good[first]
+          return [first, words.length]
+        end
+        first = !good[0] && words.length > 1 && PLACE_PREFIXES_LC.include?(fold(words[0])) ? 1 : 0
+        last = first
+        last += 1 while last < words.length && good[last]
+        last > first ? [0, last] : nil
+      end
+
       # Every place a first-person birth or origin cue names, as LOCATION candidates.
+      #
+      # A place written in lowercase is read too, a word at a time (see
+      # {.lowercase_place_word?}), so "i was born in a tiny town" masks nothing.
       def cued_places(text)
-        return [] unless text.match?(PLACE_CUE_PREFILTER)
+        lowered = text.downcase
+        return [] unless lowered.match?(PLACE_CUE_PREFILTER_LC)
 
         out = []
         [PLACE_CUE, PLACE_TRAIL].each do |rx|
           each_match(text, rx) do |m|
             out << Candidate.new(m[1], m.begin(1), m.end(1), "LOCATION") unless MONTHS.include?(m[1].downcase)
+          end
+        end
+        [[PLACE_CUE_LC, false], [PLACE_TRAIL_LC, true]].each do |rx, trailing|
+          each_match(text, rx) do |m|
+            words = m[1].split(/ /, -1)
+            span = lowercase_place_span(words, trailing)
+            next if span.nil?
+
+            start = m.begin(1) + words[0...span[0]].sum { |w| w.length + 1 }
+            finish = start + words[span[0]...span[1]].join(" ").length
+            out << Candidate.new(text[start...finish], start, finish, "LOCATION")
           end
         end
         out
@@ -2920,6 +3022,7 @@ module Vicary
           # over the same characters would mask the outer one and leave the inner
           # placeholder's braces as debris.
           claimed = out.map { |candidate| [candidate.start, candidate.end] }
+          lone = []
           # nil here is the permissive path: "no capitalisation signal, so the
           # given-name tier stands alone". Exactly one of the four habits reaches
           # it. It is NOT reached on the mere absence of capitals — absence is
@@ -2933,7 +3036,9 @@ module Vicary
           ).each do |candidate|
             next if claimed.any? { |s, e| candidate.start < e && candidate.end > s }
 
-            out << candidate
+            # A lone token waits for the titled and framed routes, which may take it
+            # with its surname: "some days megha dani lets me" is one person.
+            (Whitespace.split(candidate.text).length == 1 ? lone : out) << candidate
           end
           claimed = out.map { |candidate| [candidate.start, candidate.end] }
           find_titled_lowercase_candidates(text, is_protected, settlement).each do |candidate|
@@ -2952,6 +3057,7 @@ module Vicary
           ).each do |candidate|
             out << candidate
           end
+          lone.each { |c| out << c unless out.any? { |o| c.start < o.end && c.end > o.start } }
         end
         out
       end

@@ -465,7 +465,7 @@ export function maskLocal(
   const minter = new PlaceholderMinter({ number: numberPlaceholders });
   if (!text) return { text, nMasked: 0, restoreMap: minter.assigned };
 
-  const structured = maskStructured(text, toStudentIdentity(identity), minter, detectorModes);
+  const structured = maskStructured(text, toStudentIdentity(identity), minter, detectorModes, candidateOptions.sources);
   let masked = structured.text;
   let n = structured.nMasked;
   const { reading, keptTokens, literaryText } = structured;

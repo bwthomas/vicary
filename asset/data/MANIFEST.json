@@ -19,6 +19,13 @@
       "min_package_version": "0.5.1",
       "sha256": "46f62cd74371f74abe0723450eb9529f998b0ddd5ae201f3d121477991e6f721"
     },
+    "name_words_written_lower_case.txt": {
+      "bytes": 4313,
+      "entries": 597,
+      "format": 1,
+      "min_package_version": "0.5.1",
+      "sha256": "dd24288a413d4da442de9d40fe24b1c2f9902791c71a809dc11a5f77b411df6d"
+    },
     "notability.txt.gz": {
       "bytes": 2301722,
       "cut_date": "2026-08-07",

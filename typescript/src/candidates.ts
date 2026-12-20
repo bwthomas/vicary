@@ -46,6 +46,7 @@ import {
   NEVER_CAPITALISED as NEVER_CAPITALISED_LIST,
   SOMETIMES_CAPITALISED as SOMETIMES_CAPITALISED_LIST,
   COMMON_LOWER_CASE as COMMON_LOWER_CASE_LIST,
+  NAME_WORDS_LOWER_CASE as NAME_WORDS_LOWER_CASE_LIST,
   PLACE_COUNTRIES as PLACE_COUNTRIES_LIST,
   PLACE_FIRST_LEVEL as PLACE_FIRST_LEVEL_LIST,
   PLACE_US_CA as PLACE_US_CA_LIST,
@@ -156,6 +157,18 @@ export const SOMETIMES_CAPITALISED: ReadonlySet<string> = loadLexicon(SOMETIMES_
  * measured lexicon {@link subjectOfAClause} exempts ("Laughter played").
  */
 export const COMMON_LOWER_CASE: ReadonlySet<string> = loadLexicon(COMMON_LOWER_CASE_LIST);
+
+/** Name words the corpora mostly write lower case: never a lone lower-case name. */
+const NAME_WORDS_LOWER_CASE: ReadonlySet<string> = loadLexicon(NAME_WORDS_LOWER_CASE_LIST);
+
+/** Every word of a country or first-level division ("jersey", "america"): never a lone lower-case name. */
+const PLACE_LEXICON_WORDS: ReadonlySet<string> = new Set(
+  [PLACE_COUNTRIES_LIST, PLACE_FIRST_LEVEL_LIST].flatMap((name) =>
+    [...loadLexicon(name)].flatMap((entry) => entry.split("_"))),
+);
+
+/** What may follow a lone lower-case name: a space, the end, or clause punctuation ("don\x92t" splits at the stray apostrophe). */
+const LONE_NAME_FOLLOWERS: ReadonlySet<string> = new Set(".,;:!?)\"\u201d");
 
 /**
  * The stoplist candidate generation vetoes against: the union of both halves,
@@ -664,6 +677,11 @@ export function foldStopWord(token: string): string {
  */
 function fold(token: string): string {
   return strip(withoutClitic(strip(token.toLowerCase(), ".,")), "'’");
+}
+
+/** Python's `str.isspace()` on one character: White_Space, and the separators U+001C-001F. */
+function pyIsSpace(ch: string): boolean {
+  return ch !== "" && (blankWs(ch) || /^[\x1c-\x1f]$/.test(ch));
 }
 
 /**
@@ -2719,10 +2737,13 @@ export function establishedNameTokens(
  * directly into the over-firing number.
  *
  * So a span has to reach a second adjacent token that is not stoplisted, which is
- * the given-name-plus-surname shape ("terrence okonkwo"). The cost is a bare
- * lowercase first name ("terrence and i stayed up late") which this route does not
- * reach; the benefit is that "i had hope that day" stops at the stopword and emits
- * nothing.
+ * the given-name-plus-surname shape ("terrence okonkwo"), with one exception. In a
+ * document with no capitalisation signal (`corroborate` is `undefined`) a lone token
+ * stands when English does not write it lower case: it is in neither
+ * `common_lower_case_words` nor the measured `name_words_written_lower_case`
+ * ("grace", "mark", "rose"), and it is not a month. "help from elias" masks; "i had
+ * hope that day" still emits nothing. A possessive seed ("sherry's") is always lone,
+ * masked without its suffix.
  *
  * Adjacency is strict: only whitespace may sit between two tokens of one span.
  * "terrence, my cousin" therefore stops at the comma and drops to one token. The
@@ -2758,9 +2779,12 @@ export function findLowercaseCandidates(
   let index = 0;
   while (index < tokens.length) {
     const [word, start] = tokens[index]!;
+    // A possessive seed ("sherry's little brother") is its own whole span.
+    const base = withoutPossessive(word);
+    const possessive = base !== word;
     // A phonetic spelling may not SEED a span ("sai ai smel"), but may still be
     // the token a real seed reaches ("jeni sai") — see the reference.
-    if (isStop(word) || phonetic.has(word) || !isGiven(word)) {
+    if (isStop(word) || phonetic.has(word) || !isGiven(base)) {
       index += 1;
       continue;
     }
@@ -2775,7 +2799,7 @@ export function findLowercaseCandidates(
       }
     }
     let reach = index;
-    while (reach + 1 < tokens.length) {
+    while (!possessive && reach + 1 < tokens.length) {
       if (reach > index && !PARTICLE_SET.has(tokens[reach]![0])) break;
       const [nextWord, nextStart] = tokens[reach + 1]!;
       const gap = text.slice(tokens[reach]![2], nextStart);
@@ -2788,8 +2812,17 @@ export function findLowercaseCandidates(
     // the next clause, and masking the fragment is a visible defect on the
     // outbound path.
     while (reach > index && PARTICLE_SET.has(tokens[reach]![0])) reach -= 1;
-    const spanEnd = tokens[reach]![2];
-    if (reach - index + 1 < LOWERCASE_MIN_TOKENS || protectedSpan(start, spanEnd)) {
+    const spanEnd = possessive ? start + base.length : tokens[reach]![2];
+    // A lone given name ("help from elias") stands only where the document gives
+    // no capitalisation signal and English does not write the word lowercase.
+    const folded = fold(base);
+    const after = text.slice(spanEnd, spanEnd + 1);
+    const lone = reach === index && corroborate === undefined && [...folded].length >= 3 &&
+      !COMMON_LOWER_CASE.has(folded) && !NAME_WORDS_LOWER_CASE.has(folded) &&
+      !MONTHS.has(folded) && !PLACE_LEXICON_WORDS.has(folded) &&
+      (after === "" || pyIsSpace(after) || LONE_NAME_FOLLOWERS.has(after) || possessive) &&
+      !(index > 0 && PLACE_PREFIXES_LC.has(fold(tokens[index - 1]![0])));
+    if ((reach - index + 1 < LOWERCASE_MIN_TOKENS && !lone) || protectedSpan(start, spanEnd)) {
       index += 1;
       continue;
     }
@@ -3229,6 +3262,7 @@ export function findCandidates(
     // characters would mask the outer one and leave the inner placeholder's
     // braces as debris.
     const claimed = out.map((candidate) => [candidate.start, candidate.end]);
+    const lone: Candidate[] = [];
     // `undefined` here is the permissive path: "no capitalisation signal, so the
     // given-name tier stands alone". Exactly one of the four habits reaches it. It
     // is NOT reached on the mere absence of capitals — absence is what a text with
@@ -3249,7 +3283,9 @@ export function findCandidates(
       ) {
         continue;
       }
-      out.push(candidate);
+      // A lone token waits for the titled and framed routes, which may take it with
+      // its surname: "some days megha dani lets me" is one person.
+      (splitWs(candidate.text).length === 1 ? lone : out).push(candidate);
     }
     const claimedAll = out.map((candidate) => [candidate.start, candidate.end]);
     for (const candidate of findTitledLowercaseCandidates(text, isProtected, settlement)) {
@@ -3274,6 +3310,9 @@ export function findCandidates(
       givenName,
     )) {
       out.push(candidate);
+    }
+    for (const candidate of lone) {
+      if (!out.some((o) => candidate.start < o.end && candidate.end > o.start)) out.push(candidate);
     }
   }
   return out;
@@ -3698,7 +3737,7 @@ export function cuedSurnames(text: string): Candidate[] {
  * St./Ft./Mt., so "Toledo. Then" stays "Toledo".
  */
 const PLACE_WORD = `(?:(?:St|Ft|Mt)\\. +)?[${UPPER}][${LETTER}'’-]*`;
-const PLACE_CUE = new RegExp(
+const PLACE_CUE_HEAD =
   `(?<![${LETTER}])(?:` +
     `(?:[Ii]|[Ww]e) +(?:was|were) +(?:born(?: +and +raised)?|raised) +in` +
     `|(?:[Ii]|[Ww]e) +grew +up +in` +
@@ -3708,9 +3747,57 @@ const PLACE_CUE = new RegExp(
     ` +(?:originally +)?from` +
     `|(?:[Mm]y|[Oo]ur) +(?:hometown|home +town|birthplace|birth +place) +(?:is|was)(?: +in)?` +
     `|(?:[Bb]irth ?[Pp]lace|[Pp]lace +of +[Bb]irth|[Hh]ome ?[Tt]own) *:` +
-    `) +(${PLACE_WORD}(?: ${PLACE_WORD}){0,2})`,
+    `)`;
+const PLACE_CUE = new RegExp(`${PLACE_CUE_HEAD} +(${PLACE_WORD}(?: ${PLACE_WORD}){0,2})`, "gu");
+
+// Python's `(?i:...)` spelled out: JavaScript has no scoped flag before Node 23. The
+// extras are the characters Python's IGNORECASE also folds onto a letter (dotted/dotless
+// i, long s, Kelvin and Angstrom signs, capital sharp s, Y with diaeresis).
+const CASELESS_EXTRAS: Readonly<Record<string, string>> = { i: "\u0130\u0131", s: "\u017f", k: "\u212a" };
+const CASELESS_LETTER_EXTRAS = "\u0130\u0131\u017f\u0178\u1e9e\u212a\u212b";
+
+/** `source` with each letter matching either case, as Python's IGNORECASE reads it. */
+function caseless(source: string): string {
+  let out = "";
+  for (let i = 0; i < source.length; i += 1) {
+    const ch = source[i]!;
+    if (ch === "\\") {
+      out += ch + source[i + 1]!;
+      i += 1;
+    } else if (ch === "[") {
+      const close = source.indexOf("]", i);
+      const body = source.slice(i + 1, close);
+      const extras = /^[A-Za-z]{2}$/.test(body)
+        ? (CASELESS_EXTRAS[body[0]!.toLowerCase()] ?? "")
+        : body.startsWith("A-Z") ? CASELESS_LETTER_EXTRAS : "";
+      out += `[${body}${extras}]`;
+      i = close;
+    } else if (/[A-Za-z]/.test(ch)) {
+      out += `[${ch.toLowerCase()}${ch.toUpperCase()}${CASELESS_EXTRAS[ch.toLowerCase()] ?? ""}]`;
+    } else out += ch;
+  }
+  return out;
+}
+
+/** The same cues before a place written in lowercase ("i was born in boise"); see {@link lowercasePlaceSpan}. */
+const PLACE_WORD_LC = `[${LOWER}][${LOWER}'’-]*`;
+const PLACE_CUE_LC = new RegExp(
+  `${caseless(PLACE_CUE_HEAD)} +(${PLACE_WORD_LC}(?: ${PLACE_WORD_LC}){0,2})`,
   "gu",
 );
+const PLACE_TRAIL_LC = new RegExp(
+  `(?<![${LETTER}])(${PLACE_WORD_LC}(?: ${PLACE_WORD_LC}){0,2})(?=,? +(?:` +
+    `(?:is|was) +(?:my|our) +(?:hometown|home +town|birthplace|birth +place)(?![${LETTER}])` +
+    `|(?:is|was) +(?:the|a) +[^.!?\\n]{0,30}?(?:where|that) +(?:i|we) +(?:was|were) +born` +
+    `))`,
+  "gu",
+);
+
+/** Words that lead a town's name but are ordinary words alone ("new lisa"): one may open a lowercase place. */
+const PLACE_PREFIXES_LC: ReadonlySet<string> = new Set([
+  "north", "south", "east", "west", "new", "port", "lake", "fort", "mount", "saint",
+  "san", "santa", "los", "las", "el",
+]);
 
 /** The same place with its cue after it: "Toledo is the town where I was born". */
 const PLACE_TRAIL = new RegExp(
@@ -3800,9 +3887,41 @@ function placeReadsAsACity(text: string, place: Candidate): boolean {
   return false;
 }
 
-/** Every place a first-person birth or origin cue names, as LOCATION candidates. */
+/** A lowercase word no dictionary or stop list holds, so it reads as a name. */
+function lowercasePlaceWord(word: string): boolean {
+  const folded = fold(word);
+  return folded.length >= 2 && !isStop(word) && !COMMON_LOWER_CASE.has(folded) && !MONTHS.has(folded);
+}
+
+/**
+ * Which of a cue's lowercase words are the place, as a `[first, last + 1]` word range.
+ * Before the cue the place ends the run, so the range is read from the right; after it
+ * the place opens the run.
+ */
+function lowercasePlaceSpan(words: string[], trailing: boolean): readonly [number, number] | null {
+  const good = words.map(lowercasePlaceWord);
+  if (trailing) {
+    if (!good[good.length - 1]) return null;
+    let first = words.length - 1;
+    while (first > 0 && (good[first - 1]! || PLACE_PREFIXES_LC.has(fold(words[first - 1]!)))) first -= 1;
+    // A prefix may lead a place, not stand alone at its edge.
+    while (first < words.length - 1 && !good[first]) first += 1;
+    return [first, words.length];
+  }
+  const first = !good[0] && words.length > 1 && PLACE_PREFIXES_LC.has(fold(words[0]!)) ? 1 : 0;
+  let last = first;
+  while (last < words.length && good[last]) last += 1;
+  return last > first ? [0, last] : null;
+}
+
+/**
+ * Every place a first-person birth or origin cue names, as LOCATION candidates. A
+ * place written in lowercase is read too, a word at a time (see
+ * {@link lowercasePlaceWord}), so "i was born in a tiny town" masks nothing.
+ */
 export function cuedPlaces(text: string): Candidate[] {
-  if (!PLACE_CUE_WORDS.some((word) => text.includes(word))) return [];
+  const lowered = text.toLowerCase();
+  if (!PLACE_CUE_WORDS.some((word) => lowered.includes(word.toLowerCase()))) return [];
   const found: Candidate[] = [];
   for (const m of text.matchAll(PLACE_CUE)) {
     const place = m[1]!;
@@ -3816,6 +3935,17 @@ export function cuedPlaces(text: string): Candidate[] {
     const place = m[1]!;
     if (MONTHS.has(place.toLowerCase())) continue;
     found.push({ text: place, start: m.index!, end: m.index! + place.length, kind: "LOCATION" });
+  }
+  for (const [rx, trailing] of [[PLACE_CUE_LC, false], [PLACE_TRAIL_LC, true]] as const) {
+    for (const m of text.matchAll(rx)) {
+      const words = m[1]!.split(" ");
+      const span = lowercasePlaceSpan(words, trailing);
+      if (span === null) continue;
+      const groupStart = trailing ? m.index! : m.index! + m[0].length - m[1]!.length;
+      const start = groupStart + words.slice(0, span[0]).reduce((n, w) => n + w.length + 1, 0);
+      const end = start + words.slice(span[0], span[1]).join(" ").length;
+      found.push({ text: text.slice(start, end), start, end, kind: "LOCATION" });
+    }
   }
   return found;
 }

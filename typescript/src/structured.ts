@@ -37,9 +37,13 @@
  *   source produces and buys nothing on a pattern that is ASCII by construction.
  */
 
-import { pin, rx, strip as stripWs } from "./whitespace.js";
+import { pin, rx, split as stripSplit, strip as stripWs } from "./whitespace.js";
 import { ALL_ON, KEEP, ON, SKIP } from "./categories.js";
 import { ibanSpans, vinSpans } from "./identifiers.js";
+import { dateKey, fullDates, isRecent } from "./dates.js";
+import { isACommonLowerCaseWord, STOP_WORDS } from "./candidates.js";
+import { active as activeLists } from "./listScope.js";
+import type { SourceAllowlist } from "./sources.js";
 import { literaryReading } from "./candidates.js";
 import { global, PlaceholderMinter } from "./minter.js";
 
@@ -149,6 +153,49 @@ const ADDRESS = rx(
     `(?:,\\s*(?:[A-Z][A-Za-z.'-]*\\s+){0,2}[A-Z][A-Za-z.'-]*(?=,?\\s+(?:${USPS_STATES})\\b))?`,
   "gu",
 );
+
+/** Suffixes common enough in prose that a lowercase address needs a name-like street word before them. */
+const CORE_STREET_SUFFIXES: ReadonlySet<string> = new Set([
+  "street", "st", "avenue", "ave", "road", "rd", "drive", "dr", "lane", "ln", "court",
+  "ct", "boulevard", "blvd", "way", "place", "pl", "circle", "cir", "terrace", "ter",
+  "trail", "trl", "parkway", "pkwy", "highway", "hwy",
+]);
+
+/** The street address written in lowercase ("1234 smith lane apt. 5, boise, id"); the words are read in code. */
+const ADDRESS_LC = rx(
+  `\\b(?=\\d)${NUM_NOT_AFTER}(?:(?!(?:1[5-9]|20)\\d\\d\\b)\\d{1,6}|${YEAR_NOT_AFTER}(?:1[5-9]|20)\\d\\d)\\s+` +
+    `(?:(?:[nsew]\\.?|north|south|east|west|northeast|northwest|southeast|southwest)\\s+)?` +
+    `((?:[a-z][a-z.'-]*\\s+){1,3}?)` +
+    `(${STREET_SUFFIX.toLowerCase()})\\b\\.?` +
+    `(?:\\s*,?\\s*(?:apt|apartment|suite|ste|unit|#)\\.?\\s*[${W}-]+)?` +
+    `(?:(?:,|\\s+in)\\s+(?:[a-z][a-z.'-]*\\s+){0,2}[a-z][a-z.'-]*` +
+    `(?=,?\\s+(?:${USPS_STATES.toLowerCase()})\\b|,?\\s+\\d{5}\\b))?`,
+  "gu",
+);
+
+/** A ZIP within a few words after an address the lowercase pass found: ", id 83702". */
+const ZIP_AFTER_ADDRESS = rx("[\\s,]*(?:[a-z.'-]+[\\s,]+){0,3}?(\\d{5}(?:-\\d{4})?)\\b", "y");
+
+/** Python's `str.strip(chars)`. */
+function strip(text: string, chars: string): string {
+  let a = 0;
+  let b = text.length;
+  while (a < b && chars.includes(text[a]!)) a += 1;
+  while (b > a && chars.includes(text[b - 1]!)) b -= 1;
+  return text.slice(a, b);
+}
+
+/** No stop word among the street words, and a name-like one before a rare suffix. */
+function lowercaseAddressOk(words: string, suffix: string): boolean {
+  const tokens = stripSplit(words);
+  const swapped = activeLists();
+  const stops = swapped === null ? STOP_WORDS : swapped.stopWords;
+  if (tokens.some((t) => stops.has(strip(t, ".'-")))) return false;
+  // A common plural after the number counts things: "2 kids per court".
+  if (tokens[0]!.endsWith("s") && isACommonLowerCaseWord(tokens[0]!)) return false;
+  return CORE_STREET_SUFFIXES.has(strip(suffix, ".")) ||
+    tokens.some((t) => !isACommonLowerCaseWord(strip(t, ".'-")));
+}
 
 /** US ZIP, with the optional +4. Bounded so it can't eat a 5-digit year range. */
 export const ZIP = rx(
@@ -563,6 +610,7 @@ export function maskStructured(
   identity: StudentIdentity,
   minter: PlaceholderMinter,
   detectorModes: Readonly<Record<string, string>> = ALL_ON,
+  sources?: SourceAllowlist,
 ): StructuredResult {
   if (!text) return { text, nMasked: 0, reading: text, keptTokens: [], literaryText: text };
   const modeOf = (kind: string): string => detectorModes[kind] ?? ON;
@@ -596,9 +644,26 @@ export function maskStructured(
   for (const [s, e] of ibanSpans(text)) claim(s, e, "INTERNATIONAL_BANK_ACCOUNT_NUMBER");
   for (const [s, e] of vinSpans(text)) claim(s, e, "VEHICLE_IDENTIFICATION_NUMBER");
 
+  // A street address written in lowercase, after the cased pattern had its turn.
+  for (const m of text.matchAll(ADDRESS_LC)) {
+    if (lowercaseAddressOk(m[1]!, m[2]!)) {
+      const end = m.index + m[0].length;
+      claim(m.index, end, "ADDRESS");
+      ZIP_AFTER_ADDRESS.lastIndex = end;
+      const z = ZIP_AFTER_ADDRESS.exec(text.slice(0, end + 40));
+      if (z !== null) claim(z.index + z[0].length - z[1]!.length, z.index + z[0].length, "ZIP_CODE");
+    }
+  }
+
   for (const m of text.matchAll(DOB_CLAUSE)) {
     const end = m.index + m[0].length;
     claim(end - m[1]!.length, end, "DATE_OF_BIRTH");
+  }
+
+  // Any other full date from the last 64 years may be a birth date with no cue
+  // ("My mom wrote 3/14/2011 in my baby book"), unless the sources print it.
+  for (const [start, end, date] of fullDates(text)) {
+    if (isRecent(date) && !(sources?.dates.has(dateKey(date)) ?? false)) claim(start, end, "DATE_OF_BIRTH");
   }
 
   // Cards need the Luhn gate.

@@ -40,7 +40,7 @@ from dataclasses import dataclass, field
 
 from vicary import _re as re
 from vicary import _whitespace as _ws
-from vicary import categories, identifiers
+from vicary import categories, dates, identifiers, lexicon
 from vicary.fame import DEFAULT_FULL_NAME_MIN_SITELINKS, check_full_name_min_sitelinks
 from vicary.gazetteer import bound
 from vicary.name_candidates import (
@@ -57,6 +57,7 @@ from vicary.name_candidates import (
     candidates_to_mask,
     check_literary_cue_window,
     check_place_of_birth_keep,
+    is_a_common_lower_case_word,
     literary_reading,
 )
 from vicary.sources import SourceAllowlist
@@ -168,6 +169,45 @@ _ADDRESS = re.compile(
     (?:,\s*(?:[A-Z][A-Za-z.'-]*\s+){{0,2}}[A-Z][A-Za-z.'-]*(?=,?\s+(?:{_USPS_STATES})\b))?
     """
 )
+
+#: Suffixes common enough in prose that a lowercase address needs a name-like street
+#: word before them; the rest of the USPS list reads as a street on its own.
+_CORE_STREET_SUFFIXES = frozenset((
+    "street", "st", "avenue", "ave", "road", "rd", "drive", "dr", "lane", "ln", "court",
+    "ct", "boulevard", "blvd", "way", "place", "pl", "circle", "cir", "terrace", "ter",
+    "trail", "trl", "parkway", "pkwy", "highway", "hwy",
+))
+#: The street address written in lowercase: "1234 smith lane apt. 5, boise, id".
+#: Words are read in code (:func:`_lowercase_address_ok`), so "3 miles down the road"
+#: stays. The city is taken after a comma or "in" when a state code or a ZIP follows.
+_ADDRESS_LC = re.compile(
+    rf"""(?x)
+    \b(?=\d){_NUM_NOT_AFTER}(?:(?!(?:1[5-9]|20)\d\d\b)\d{{1,6}}
+    |{_YEAR_NOT_AFTER}(?:1[5-9]|20)\d\d)\s+
+    (?:(?:[nsew]\.?|north|south|east|west|northeast|northwest|southeast|southwest)\s+)?
+    ((?:[a-z][a-z.'-]*\s+){{1,3}}?)
+    ({_STREET_SUFFIX.lower()})\b\.?
+    (?:\s*,?\s*(?:apt|apartment|suite|ste|unit|\#)\.?\s*[\w-]+)?
+    (?:(?:,|\s+in)\s+(?:[a-z][a-z.'-]*\s+){{0,2}}[a-z][a-z.'-]*
+       (?=,?\s+(?:{_USPS_STATES.lower()})\b|,?\s+\d{{5}}\b))?
+    """
+)
+#: A ZIP within a few words after an address the lowercase pass found: ", id 83702".
+_ZIP_AFTER_ADDRESS = re.compile(r"[\s,]*(?:[a-z.'-]+[\s,]+){0,3}?(\d{5}(?:-\d{4})?)\b")
+
+
+def _lowercase_address_ok(words: str, suffix: str) -> bool:
+    """No stop word among the street words, and a name-like one before a rare suffix."""
+    tokens = words.split()
+    stops = lexicon.stop_words()
+    if any(t.strip(".'-") in stops for t in tokens):
+        return False
+    # A common plural after the number counts things: "2 kids per court".
+    if tokens[0].endswith("s") and is_a_common_lower_case_word(tokens[0]):
+        return False
+    return suffix.rstrip(".") in _CORE_STREET_SUFFIXES or any(
+        not is_a_common_lower_case_word(t.strip(".'-")) for t in tokens)
+
 
 #: US ZIP, with the optional +4. Bounded so it can't eat a 5-digit year range.
 _ZIP = re.compile(
@@ -680,8 +720,23 @@ class LocalNameClassifier:
         for start, end in identifiers.vin_spans(text):
             _claim(start, end, "VEHICLE_IDENTIFICATION_NUMBER")
 
+        # A street address written in lowercase, after the cased pattern had its turn.
+        for m in _ADDRESS_LC.finditer(text):
+            if _lowercase_address_ok(m.group(1), m.group(2)):
+                _claim(m.start(), m.end(), "ADDRESS")
+                z = _ZIP_AFTER_ADDRESS.match(text, m.end(), m.end() + 40)
+                if z is not None:
+                    _claim(z.start(1), z.end(1), "ZIP_CODE")
+
         for m in _DOB_CLAUSE.finditer(text):
             _claim(m.start(1), m.end(1), "DATE_OF_BIRTH")
+
+        # Any other full date from the last 64 years may be a birth date with no cue
+        # ("My mom wrote 3/14/2011 in my baby book"), unless the sources print it.
+        source_dates = self.sources.dates if self.sources is not None else frozenset()
+        for start, end, date in dates.full_dates(text):
+            if dates.is_recent(date) and date not in source_dates:
+                _claim(start, end, "DATE_OF_BIRTH")
 
         # Cards need the Luhn gate.
         for m in _CARD_CANDIDATE.finditer(text):

@@ -8,6 +8,7 @@
 
 import { split as splitWs, strip as stripWs } from "./whitespace.js";
 import { stringItems } from "./items.js";
+import { datesIn } from "./dates.js";
 
 /** `strict` masks a listed name the essay ties to the writer, or that the sources only
  * use as the front of a longer name. `every` keeps every listed name. */
@@ -500,6 +501,8 @@ export class SourceAllowlist {
   readonly settings: Readonly<Record<AssociationType, AssociationSettings>>;
   /** The shared writer-action cues, DEFAULT_INTERACTION unless replaced. */
   readonly interaction: InteractionSettings;
+  /** Every full date the sources print (see `dateKey`): the source's dates, never a birth date. */
+  readonly dates: ReadonlySet<string>;
   /** Every word the sources use, lower-cased; a term whose last word is here never fires. */
   readonly vocabulary: ReadonlySet<string>;
   /** One-word interaction verbs: "our sister told" is a role, "our sister planet" is not. @internal */
@@ -557,6 +560,7 @@ export class SourceAllowlist {
     }
     this.terms = terms;
     this.frontOnly = new Set([...front].filter((word) => !alone.has(word) && terms.has(word)));
+    this.dates = datesIn(texts);
     this.vocabulary = this.associations.size > 0
       ? new Set(texts.flatMap((text) => text.match(new RegExp(`[${LETTER}]+`, "g")) ?? [])
         .map((word) => word.toLowerCase()))
