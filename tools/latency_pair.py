@@ -269,22 +269,33 @@ def _version_tuple(text: str) -> tuple[int, ...]:
     return tuple(parts)
 
 
-def _asset_is_readable_by(root: Path, version: str) -> tuple[bool, str]:
+def _asset_is_readable_by(
+    root: Path, version: str, tree: Path | None = None
+) -> tuple[bool, str]:
     """Whether a release at `version` can read THIS checkout's asset payload.
 
     The manifest already answers this: every entry carries a
     ``min_package_version``, which is the format contract between the payload and
     the code that reads it. Sharing an asset across that line hands old code a
     payload it was never written for.
+
+    The floor alone misses an asset added since the release: it is stamped with the
+    unreleased VERSION, which still equals the release's, and that release's sync
+    refuses a described asset it does not vendor. So with `tree` given, an asset its
+    own manifest never described gates too.
     """
     manifest = root / "asset" / "data" / "MANIFEST.json"
     if not manifest.exists():
         return True, ""
     entries = json.loads(manifest.read_text()).get("assets", {})
     have = _version_tuple(version)
+    theirs = tree / "asset" / "data" / "MANIFEST.json" if tree else None
+    known = (json.loads(theirs.read_text()).get("assets", {})
+             if theirs and theirs.exists() else entries)
     gating = sorted(
         name for name, entry in entries.items()
         if _version_tuple(str(entry.get("min_package_version", "0"))) > have
+        or name not in known
     )
     if not gating:
         return True, ""
@@ -317,7 +328,7 @@ def worktree(root: Path, ref: str, dest: Path) -> None:
     shutil.copytree(root / pools, dest / pools, dirs_exist_ok=True)
 
     version = (dest / "VERSION").read_text().strip() if (dest / "VERSION").exists() else "0"
-    readable, gating = _asset_is_readable_by(root, version)
+    readable, gating = _asset_is_readable_by(root, version, dest)
     if readable:
         target = dest / "asset"
         if target.exists():
@@ -325,8 +336,9 @@ def worktree(root: Path, ref: str, dest: Path) -> None:
         shutil.copytree(root / "asset", target)
     else:
         print(
-            f"{ref} ({version}) predates this checkout's asset format — "
-            f"{gating} declares a higher min_package_version — so it is timed "
+            f"{ref} ({version}) predates this checkout's asset — "
+            f"{gating} declares a higher min_package_version or is new since "
+            f"that release — so it is timed "
             f"against its own asset. The corpus is still shared, so the essays "
             f"are identical; the word lists are not.",
             flush=True,

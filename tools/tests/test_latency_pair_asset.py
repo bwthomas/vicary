@@ -64,3 +64,36 @@ def test_this_checkout_can_always_read_its_own_asset(latency_pair) -> None:
     version = (ROOT / "VERSION").read_text().strip()
     readable, gating = latency_pair._asset_is_readable_by(ROOT, version)
     assert readable, f"{version} cannot read the asset it ships: {gating}"
+
+
+def _tree_with_manifest(tmp_path: Path, assets: dict) -> Path:
+    target = tmp_path / "asset" / "data"
+    target.mkdir(parents=True)
+    (target / "MANIFEST.json").write_text(json.dumps({"assets": assets}))
+    return tmp_path
+
+
+def test_an_asset_the_release_never_described_keeps_its_own_asset(
+    latency_pair, tmp_path: Path
+) -> None:
+    """A new asset stamped with the unreleased VERSION clears the floor but not the release.
+
+    fame.txt.gz was added after 0.5.1 and stamped 0.5.1, so the floor said 0.5.1 could
+    read it, and 0.5.1's TypeScript sync refused "described but not vendored: fame.txt.gz".
+    """
+    version = (ROOT / "VERSION").read_text().strip()
+    ours = json.loads((ROOT / "asset" / "data" / "MANIFEST.json").read_text())["assets"]
+    dropped = sorted(ours)[0]
+    older = {name: entry for name, entry in ours.items() if name != dropped}
+    readable, gating = latency_pair._asset_is_readable_by(
+        ROOT, version, _tree_with_manifest(tmp_path, older))
+    assert not readable
+    assert dropped in gating
+
+
+def test_a_release_that_describes_every_asset_shares_ours(latency_pair, tmp_path: Path) -> None:
+    version = (ROOT / "VERSION").read_text().strip()
+    ours = json.loads((ROOT / "asset" / "data" / "MANIFEST.json").read_text())["assets"]
+    readable, gating = latency_pair._asset_is_readable_by(
+        ROOT, version, _tree_with_manifest(tmp_path, ours))
+    assert readable, gating
