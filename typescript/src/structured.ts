@@ -175,6 +175,14 @@ const ADDRESS_LC = rx(
 
 /** A ZIP within a few words after an address the lowercase pass found: ", id 83702". */
 const ZIP_AFTER_ADDRESS = rx("[\\s,]*(?:[a-z.'-]+[\\s,]+){0,3}?(\\d{5}(?:-\\d{4})?)\\b", "y");
+/** The city, state and ZIP later in an address's sentence: "... and it's in boise id
+ * 83702". Only the city word (with a leading "new", "san", ...) and the ZIP are claimed. */
+const CITY_STATE_ZIP_LC = rx(
+  "(?<city>(?:\\b(?:north|south|east|west|new|port|lake|fort|mount|saint|san|santa|los|las|el)\\s+)?"
+    + `\\b[a-z][a-z.'-]*),?\\s+(?:${USPS_STATES.toLowerCase()}),?\\s+(?<zip>\\d{5}(?:-\\d{4})?)\\b`,
+  "gd",
+);
+const SENTENCE_END = /[.!?\n]/;
 
 /** Python's `str.strip(chars)`. */
 function strip(text: string, chars: string): string {
@@ -236,6 +244,24 @@ const STUDENT_ID_TRAIL = rx(
     "(?:student|school|lunch|pupil|library)\\s+(?:id\\b|i\\.d\\.|identification\\b|number\\b|num\\b|no\\b|code\\b))",
   "gi",
 );
+
+/** A bare "ID" straight before its number ("Show me ID 4829173"). A state's "ID"
+ * ("Boise, ID 83702") is told apart in code: see {@link isAStateId}. */
+const STUDENT_ID_BARE = /\b(?:id|i\.d\.)[ \t]+([0-9]{4,10})(?![0-9A-Za-z_-]|[.,/][0-9])/gi;
+/** A city's last word and an optional comma, ending where the "ID" starts. */
+const CITY_BEFORE = /[A-Za-z]{2,},?[ \t]+(?=\n?$)/;
+const NOT_A_CITY: ReadonlySet<string> = new Set(
+  "me my the an his her their our your is was use show see new this that with".split(" "),
+);
+
+/** Whether "ID <digits>" at `start` is Idaho before a ZIP, not a student ID. */
+function isAStateId(text: string, start: number, digits: string): boolean {
+  if (digits.length !== 5) return false;
+  const head = text.slice(Math.max(0, start - 30), start);
+  const city = CITY_BEFORE.exec(head);
+  if (city === null) return false;
+  return stripWs(head).endsWith(",") || !NOT_A_CITY.has(city[0].replace(/[ \t,]/g, "").toLowerCase());
+}
 
 /** The cheap test that lets most essays skip STUDENT_ID: no four digits, no ID. */
 const FOUR_DIGITS = /[0-9]{4}/;
@@ -652,6 +678,15 @@ export function maskStructured(
       ZIP_AFTER_ADDRESS.lastIndex = end;
       const z = ZIP_AFTER_ADDRESS.exec(text.slice(0, end + 40));
       if (z !== null) claim(z.index + z[0].length - z[1]!.length, z.index + z[0].length, "ZIP_CODE");
+      // The address may take its sentence's period ("crest."): look from before it.
+      const stop = text.slice(end - 1, end + 80).search(SENTENCE_END);
+      CITY_STATE_ZIP_LC.lastIndex = end;
+      const c = CITY_STATE_ZIP_LC.exec(text.slice(0, stop === -1 ? end + 80 : end - 1 + stop));
+      if (c !== null) {
+        const { city, zip } = c.indices!.groups!;
+        claim(city![0], city![1], "ADDRESS");
+        claim(zip![0], zip![1], "ZIP_CODE");
+      }
     }
   }
 
@@ -682,6 +717,10 @@ export function maskStructured(
     }
     for (const m of text.matchAll(STUDENT_ID_TRAIL)) {
       claim(m.index, m.index + m[1]!.length, "STUDENT_ID");
+    }
+    for (const m of text.matchAll(STUDENT_ID_BARE)) {
+      const end = m.index + m[0].length;
+      if (!isAStateId(text, m.index, m[1]!)) claim(end - m[1]!.length, end, "STUDENT_ID");
     }
   }
 

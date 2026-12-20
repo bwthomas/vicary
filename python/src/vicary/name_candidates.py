@@ -401,6 +401,9 @@ _LOWERCASE_MIN_TOKENS: int = 2
 #: Measured on 25 ASAP essays it accounted for 22 of ~34 lowercase over-fire
 #: seeds, `a` alone for 12. Possessives are included: a student writes "my cousin
 #: terrence", never "my terrence".
+#: Subject pronouns: the lowercase word after one is a verb, never a name seed.
+_SUBJECT_PRONOUNS = frozenset(("i", "we", "you", "they", "he", "she"))
+
 _DETERMINERS: frozenset[str] = frozenset(
     """
     a an the this that these those
@@ -1944,6 +1947,19 @@ def _find_lowercase_candidates(
             # arrived" must stay reachable, and punctuation between the two means
             # they are not one noun phrase.
             if preceding and _ws.blank(preceding):
+                index += 1
+                continue
+        # A contraction cut by an odd apostrophe ("don\x92t", "don'{username_1}") is no name.
+        tail = text[tokens[index][2] : tokens[index][2] + 2]
+        if (word[-1] in "'’" and tail[:1] and not tail[0].isspace()
+                and tail[0] not in _LONE_NAME_FOLLOWERS) or (
+                    tail[:1] in ("\x92", "`") and tail[1:2].isalpha()):
+            index += 1
+            continue
+        # A word straight after a subject pronoun is its verb ("i love music"), not a name.
+        if index and tokens[index - 1][0] in _SUBJECT_PRONOUNS:
+            between = text[tokens[index - 1][2] : start]
+            if between and _ws.blank(between):
                 index += 1
                 continue
         reach = index
@@ -3644,6 +3660,7 @@ _PLACE_CUE_HEAD = (
     r"(?<![" + _LETTER + r"])(?:"
     r"(?:[Ii]|[Ww]e) +(?:was|were) +(?:born(?: +and +raised)?|raised) +in"
     r"|(?:[Ii]|[Ww]e) +grew +up +in"
+    r"|(?:[Ii]|[Ww]e) +(?:live|lived|have +lived|am +living|are +living) +in"
     r"|(?:[Ii]'m|[Ii]’m|[Ii] +am|[Ii] +was|[Ww]e're|[Ww]e’re|[Ww]e +are|[Ww]e +were)"
     r" +(?:originally +)?from"
     r"|(?:[Mm]y|[Oo]ur) +(?:family|parents|ancestors?) +(?:is|are|was|were|came|comes|come)"
@@ -3664,10 +3681,25 @@ _PLACE_CUE_LC = re.compile(
 )
 _PLACE_TRAIL_LC = re.compile(
     r"(?<![" + _LETTER + r"])(" + _PLACE_WORD_LC + r"(?: " + _PLACE_WORD_LC + r"){0,2})(?=,? +(?:"
-    r"(?:is|was) +(?:my|our) +(?:hometown|home +town|birthplace|birth +place)(?![" + _LETTER + r"])"
+    r"(?:is|was) +(?:my|our) +(?:hometown|home +town|home|birthplace|birth +place)"
+    r"(?![" + _LETTER + r"])"
     r"|(?:is|was) +(?:the|a) +[^.!?\n]{0,30}?(?:where|that) +(?:i|we) +(?:was|were) +born"
     r"))"
 )
+#: A sentence that opens "Born in X," and goes on as the writer ("Born in Boise, I
+#: ..."): the participle's subject is the "I" or "we" after the comma.
+_PLACE_BORN_LEAD = re.compile(
+    r"(?<![" + _LETTER + r"] )(?<![" + _LETTER + r"])[Bb]orn(?: +and +raised)? +in +("
+    + _PLACE_WORD + r"(?: " + _PLACE_WORD + r"){0,2})(?=, +(?:I|[Ww]e)(?![" + _LETTER + r"]))"
+)
+_PLACE_BORN_LEAD_LC = re.compile(
+    r"(?<![" + _LETTER + r"] )(?<![" + _LETTER + r"])[Bb]orn(?: +and +raised)? +in +("
+    + _PLACE_WORD_LC + r"(?: " + _PLACE_WORD_LC + r"){0,2})"
+    r"(?=, +(?:[Ii]|[Ww]e)(?![" + _LETTER + r"]))"
+)
+#: What opens a trailing cue but is no place: "This is my hometown", "Mom is my home".
+_NOT_A_TRAIL_PLACE = frozenset(("this", "that", "it", "here", "there", "which", "what", "where"))
+
 #: Words that lead a town's name but are ordinary words on their own ("new lisa",
 #: "port kevin"): one may open a lowercase place when a place word follows it.
 _PLACE_PREFIXES_LC = frozenset((
@@ -3679,7 +3711,8 @@ _PLACE_PREFIXES_LC = frozenset((
 #: "Kearney was my hometown". The cue still needs "I", "we", "my" or "our".
 _PLACE_TRAIL = re.compile(
     r"(?<![" + _LETTER + r"])(" + _PLACE_WORD + r"(?: " + _PLACE_WORD + r"){0,2})(?=,? +(?:"
-    r"(?:is|was) +(?:my|our) +(?:hometown|home +town|birthplace|birth +place)(?![" + _LETTER + r"])"
+    r"(?:is|was) +(?:my|our) +(?:hometown|home +town|home|birthplace|birth +place)"
+    r"(?![" + _LETTER + r"])"
     r"|(?:is|was) +(?:the|a) +[^.!?\n]{0,30}?(?:where|that) +(?:I|we) +(?:was|were) +born"
     r"))"
 )
@@ -3693,7 +3726,9 @@ _MONTHS = frozenset((
 
 #: The words every :data:`_PLACE_CUE` alternative contains; a text with none of
 #: them skips the regex.
-_PLACE_CUE_WORDS = ("born", "raised", "grew", "from", "home", "birth", "Birth", "Home", "lace of")
+_PLACE_CUE_WORDS = (
+    "born", "raised", "grew", "from", "home", "live", "living", "birth", "Birth", "Home", "lace of",
+)
 
 #: What follows a kept-level place and makes it a city of the same name instead:
 #: ", <state or postal code>" ("Toledo, Ohio", "Yuma, AZ"), or a trailing cue that
@@ -3766,11 +3801,13 @@ def cued_places(text: str) -> list[Candidate]:
         return []
     found = [
         Candidate(m.group(1), m.start(1), m.end(1), "LOCATION")
-        for rx in (_PLACE_CUE, _PLACE_TRAIL)
+        for rx in (_PLACE_CUE, _PLACE_TRAIL, _PLACE_BORN_LEAD)
         for m in rx.finditer(text)
         if m.group(1).lower() not in _MONTHS
+        and not (rx is _PLACE_TRAIL and _is_no_trail_place(m.group(1)))
     ]
-    for rx, trailing in ((_PLACE_CUE_LC, False), (_PLACE_TRAIL_LC, True)):
+    for rx, trailing in ((_PLACE_CUE_LC, False), (_PLACE_TRAIL_LC, True),
+                         (_PLACE_BORN_LEAD_LC, False)):
         for m in rx.finditer(text):
             words = m.group(1).split(" ")
             span = _lowercase_place_span(words, trailing)
@@ -3780,6 +3817,13 @@ def cued_places(text: str) -> list[Candidate]:
             end = start + len(" ".join(words[span[0]:span[1]]))
             found.append(Candidate(text[start:end], start, end, "LOCATION"))
     return found
+
+
+def _is_no_trail_place(run: str) -> bool:
+    """Whether a trailing cue's one-word run is a pronoun or a common word ("This", "Mom")."""
+    return " " not in run and (
+        run.lower() in _NOT_A_TRAIL_PLACE or is_a_common_lower_case_word(run.lower())
+    )
 
 
 def _widest_first(masked: list[Candidate]) -> list[Candidate]:

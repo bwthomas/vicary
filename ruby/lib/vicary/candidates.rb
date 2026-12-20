@@ -387,6 +387,9 @@ module Vicary
     # Measured on 25 ASAP essays it accounted for 22 of ~34 lowercase over-fire
     # seeds, `a` alone for 12. Possessives are included: a student writes "my
     # cousin terrence", never "my terrence".
+    # Subject pronouns: the lowercase word after one is a verb, never a name seed.
+    SUBJECT_PRONOUNS = Set.new(%w[i we you they he she]).freeze
+
     DETERMINERS = Set.new(%w[
       a an the this that these those
       my your his her its our their
@@ -836,6 +839,7 @@ module Vicary
       "(?<![#{LETTER}])(?:" \
       "(?:[Ii]|[Ww]e) +(?:was|were) +(?:born(?: +and +raised)?|raised) +in" \
       "|(?:[Ii]|[Ww]e) +grew +up +in" \
+      "|(?:[Ii]|[Ww]e) +(?:live|lived|have +lived|am +living|are +living) +in" \
       "|(?:[Ii]'m|[Ii]’m|[Ii] +am|[Ii] +was|[Ww]e're|[Ww]e’re|[Ww]e +are|[Ww]e +were)" \
       " +(?:originally +)?from" \
       "|(?:[Mm]y|[Oo]ur) +(?:family|parents|ancestors?) +(?:is|are|was|were|came|comes|come)" \
@@ -851,10 +855,23 @@ module Vicary
     PLACE_CUE_LC = Regexp.new("(?i:#{PLACE_CUE_HEAD}) +(#{PLACE_WORD_LC}(?: #{PLACE_WORD_LC}){0,2})")
     PLACE_TRAIL_LC = Regexp.new(
       "(?<![#{LETTER}])(#{PLACE_WORD_LC}(?: #{PLACE_WORD_LC}){0,2})(?=,? +(?:" \
-      "(?:is|was) +(?:my|our) +(?:hometown|home +town|birthplace|birth +place)(?![#{LETTER}])" \
+      "(?:is|was) +(?:my|our) +(?:hometown|home +town|home|birthplace|birth +place)(?![#{LETTER}])" \
       "|(?:is|was) +(?:the|a) +[^.!?\\n]{0,30}?(?:where|that) +(?:i|we) +(?:was|were) +born" \
       "))",
     )
+    # A sentence that opens "Born in X," and goes on as the writer ("Born in Boise, I
+    # ..."): the participle's subject is the "I" or "we" after the comma.
+    PLACE_BORN_LEAD = Regexp.new(
+      "(?<![#{LETTER}] )(?<![#{LETTER}])[Bb]orn(?: +and +raised)? +in +(" \
+      "#{PLACE_WORD}(?: #{PLACE_WORD}){0,2})(?=, +(?:I|[Ww]e)(?![#{LETTER}]))",
+    )
+    PLACE_BORN_LEAD_LC = Regexp.new(
+      "(?<![#{LETTER}] )(?<![#{LETTER}])[Bb]orn(?: +and +raised)? +in +(" \
+      "#{PLACE_WORD_LC}(?: #{PLACE_WORD_LC}){0,2})(?=, +(?:[Ii]|[Ww]e)(?![#{LETTER}]))",
+    )
+    # What opens a trailing cue but is no place: "This is my hometown", "Mom is my home".
+    NOT_A_TRAIL_PLACE = Set.new(%w[this that it here there which what where]).freeze
+
     # Words that lead a town's name but are ordinary words on their own ("new lisa",
     # "port kevin"): one may open a lowercase place when a place word follows it.
     PLACE_PREFIXES_LC = Set.new(%w[
@@ -864,7 +881,7 @@ module Vicary
     # The same place with its cue after it: "Toledo is the town where I was born".
     PLACE_TRAIL = Regexp.new(
       "(?<![#{LETTER}])(#{PLACE_WORD}(?: #{PLACE_WORD}){0,2})(?=,? +(?:" \
-      "(?:is|was) +(?:my|our) +(?:hometown|home +town|birthplace|birth +place)(?![#{LETTER}])" \
+      "(?:is|was) +(?:my|our) +(?:hometown|home +town|home|birthplace|birth +place)(?![#{LETTER}])" \
       "|(?:is|was) +(?:the|a) +[^.!?\\n]{0,30}?(?:where|that) +(?:I|we) +(?:was|were) +born" \
       "))",
     )
@@ -886,7 +903,7 @@ module Vicary
     # word ending m/e/s/y (I'm, am, are, were, came, was, is, originally). A text
     # with none skips the regex; a bare "from" alone would let nearly every essay in.
     # Read on lower-cased text, so the lower-case cues pass it too.
-    PLACE_CUE_PREFILTER_LC = /born|raised|grew|home|birth|lace of|[mesy] +from/
+    PLACE_CUE_PREFILTER_LC = /born|raised|grew|home|live|living|birth|lace of|[mesy] +from/
 
     # What follows a kept-level place and makes it a city of the same name instead:
     # ", <state or postal code>" ("New York, NY"), or a trailing cue that calls it a
@@ -2592,12 +2609,28 @@ module Vicary
             index += 1
             next
           end
+          # A contraction cut by an odd apostrophe ("don\x92t", "don'{username_1}") is no name.
+          tail = text[tokens[index][2], 2].to_s
+          if (["'", "\u2019"].include?(word[-1]) && !tail.empty? && !tail[0].match?(PYTHON_SPACE) &&
+              !LONE_NAME_FOLLOWERS.include?(tail[0])) ||
+             (["\u0092", "`"].include?(tail[0]) && tail[1].to_s.match?(/\A\p{Alpha}\z/))
+            index += 1
+            next
+          end
           if index.positive? && DETERMINERS.include?(tokens[index - 1][0])
             # Only a directly-adjacent determiner counts. "the day terrence
             # arrived" must stay reachable, and punctuation between the two means
             # they are not one noun phrase.
             preceding = text[tokens[index - 1][2]...start]
             if !preceding.empty? && Whitespace.blank?(preceding)
+              index += 1
+              next
+            end
+          end
+          # A word straight after a subject pronoun is its verb ("i love music"), not a name.
+          if index.positive? && SUBJECT_PRONOUNS.include?(tokens[index - 1][0])
+            between = text[tokens[index - 1][2]...start]
+            if !between.empty? && Whitespace.blank?(between)
               index += 1
               next
             end
@@ -2703,12 +2736,15 @@ module Vicary
         return [] unless lowered.match?(PLACE_CUE_PREFILTER_LC)
 
         out = []
-        [PLACE_CUE, PLACE_TRAIL].each do |rx|
+        [PLACE_CUE, PLACE_TRAIL, PLACE_BORN_LEAD].each do |rx|
           each_match(text, rx) do |m|
-            out << Candidate.new(m[1], m.begin(1), m.end(1), "LOCATION") unless MONTHS.include?(m[1].downcase)
+            next if MONTHS.include?(m[1].downcase)
+            next if rx.equal?(PLACE_TRAIL) && no_trail_place?(m[1])
+
+            out << Candidate.new(m[1], m.begin(1), m.end(1), "LOCATION")
           end
         end
-        [[PLACE_CUE_LC, false], [PLACE_TRAIL_LC, true]].each do |rx, trailing|
+        [[PLACE_CUE_LC, false], [PLACE_TRAIL_LC, true], [PLACE_BORN_LEAD_LC, false]].each do |rx, trailing|
           each_match(text, rx) do |m|
             words = m[1].split(/ /, -1)
             span = lowercase_place_span(words, trailing)
@@ -2720,6 +2756,12 @@ module Vicary
           end
         end
         out
+      end
+
+      # Whether a trailing cue's one-word run is a pronoun or a common word ("This", "Mom").
+      def no_trail_place?(run)
+        !run.include?(" ") && (NOT_A_TRAIL_PLACE.include?(run.downcase) ||
+                               Candidates.a_common_lower_case_word?(run.downcase))
       end
 
       # Whether a cue's lower-case +word+ reads as a surname, not an English word.

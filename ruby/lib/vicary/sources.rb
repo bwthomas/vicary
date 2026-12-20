@@ -194,6 +194,9 @@ module Vicary
     NOT_AN_END = /(?<![A-Za-z])(?:#{ABBREVIATIONS.map { |abbr| abbr.chars.map(&TWO_CASE).join }.join("|")})\./.freeze
     DIGIT_POINT = /(?<=[0-9])\.(?=[0-9])/.freeze
     SOURCE_SENTENCE = /(?<=[.!?])#{S}+/.freeze
+    ESSAY_SENTENCE = /(?<=[.!?])[\p{White_Space}\u001C-\u001F]+|\n+/.freeze
+    # Words that make a bare front-only name a peer ("narciso told me"), not the source's.
+    PEER_WORDS = /(?<![a-z])(?:me|we|us|our|kids?|class|classmates?|grade|school|play|plays|played|sits|sat|yelled|told|besties?|friends?|lunch|recess|fun)(?![a-z])/.freeze
     # Not evidence that an essay sentence retells a source one.
     PRONOUNS = Set.new(%w[i me my mine you your he him his she her hers we us our they them their it its up s]).freeze
 
@@ -382,7 +385,7 @@ module Vicary
       # `associations` are the types that are on, `settings` and `interaction` every type's
       # settings and the shared cues; `vocabulary` is every word the sources use,
       # lower-cased, and a term whose last word is there never fires.
-      attr_reader :terms, :front_only, :rule, :associations, :settings, :interaction, :vocabulary, :types, :interaction_patterns, :verbs, :companions, :dates
+      attr_reader :terms, :front_only, :fronts, :rule, :associations, :settings, :interaction, :vocabulary, :types, :interaction_patterns, :verbs, :companions, :dates
 
       def initialize(sources, rule = DEFAULT_RULE, associations = DEFAULT_ASSOCIATIONS, settings = nil)
         raise ArgumentError, "source_rule must be one of #{RULES}, got #{rule.inspect}" unless RULES.include?(rule)
@@ -402,6 +405,8 @@ module Vicary
           text.scan(RUN) { read_run(Regexp.last_match, text, lower, front, alone) }
         end
         @front_only = (front - alone) & @terms
+        # Each front-only word's longer source terms ("narciso" -> "narciso rodriguez").
+        @fronts = @front_only.to_h { |word| [word, @terms.select { |t| t.start_with?("#{word} ") }] }
         # Every full date the sources print: the source's dates, never a birth date.
         @dates = Dates.dates_in(texts)
         @vocabulary = if @associations.any?
@@ -476,7 +481,22 @@ module Vicary
         return true if @allowlist.rule == RULE_EVERY
 
         @answers.fetch(key) do
-          @answers[key] = !@allowlist.front_only.include?(key) && !tied_to_the_writer?(key)
+          @answers[key] = (!@allowlist.front_only.include?(key) || front_is_the_sources?(key)) &&
+                          !tied_to_the_writer?(key)
+        end
+      end
+
+      # Whether a front-only key ("narciso") is the source's own here: the essay also
+      # prints a longer term it fronts and no sentence naming it bare has a peer word.
+      def front_is_the_sources?(key)
+        fronts = @allowlist.fronts.fetch(key, [])
+        low = @text.downcase
+        return false unless fronts.any? { |f| low.match?(/(?<![#{LETTER}])#{Regexp.escape(f)}(?![#{LETTER}])/) }
+
+        bare = /(?<![#{LETTER}])#{Regexp.escape(key)}(?![#{LETTER}])/
+        low.split(ESSAY_SENTENCE).none? do |sentence|
+          fronts.each { |f| sentence = sentence.gsub(f, " ") }
+          sentence.match?(bare) && sentence.match?(PEER_WORDS)
         end
       end
 

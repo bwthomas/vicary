@@ -175,6 +175,17 @@ class StructuredTest < Minitest::Test
     assert_equal "On July 4, 1776, the nation was born.", mask.call("On July 4, 1776, the nation was born.")
   end
 
+  def test_a_front_only_source_name_keeps_beside_its_full_name_unless_a_peer
+    sources = Vicary::Sources::Allowlist.new(["Describe the mood the author creates in the memoir.",
+                                              "Narciso Rodriguez, from Home: The Blueprints of Our Lives"])
+    mask = ->(text) { Vicary.redact(text, nil, sources: sources) }
+    kept = "Narciso Rodriguez wrote a memoir. Narciso shows his home was warm."
+    assert_equal kept, mask.call(kept)
+    assert_includes mask.call("Narciso shows his home was warm."), "{NAME_"
+    assert_includes mask.call("Narciso Rodriguez wrote a memoir. Narciso told me we should be besties!"), "{NAME_"
+    assert_includes mask.call("Narciso Rodriguez wrote a memoir. Narciso is my best friend."), "{NAME_"
+  end
+
   def test_a_lowercase_address_needs_a_name_like_street_and_no_stop_word
     mask = ->(text) { Vicary.redact(text, nil) }
     assert_equal "I live at {ADDRESS_1}, id {ZIP_CODE_1}.", mask.call("I live at 1234 smith lane apt. 5, boise, id 83702.")

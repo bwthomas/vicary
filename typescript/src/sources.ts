@@ -6,7 +6,7 @@
  * `python/src/vicary/sources.py`; `conformance/primitives.json` holds the shared cases.
  */
 
-import { split as splitWs, strip as stripWs } from "./whitespace.js";
+import { split as splitWs, strip as stripWs, WS_RANGES } from "./whitespace.js";
 import { stringItems } from "./items.js";
 import { datesIn } from "./dates.js";
 
@@ -458,6 +458,13 @@ const wholeWords = (before: string, size: number): string => {
   return tail;
 };
 const SOURCE_SENTENCE = /(?<=[.!?])[ \t\r\n\f\v]+/;
+const ESSAY_SENTENCE = new RegExp(`(?<=[.!?])[${WS_RANGES}\\x1c-\\x1f]+|\\n+`);
+/** Words that make a bare front-only name a peer ("narciso told me"), not the source's. */
+const PEER_WORDS = new RegExp(
+  "(?<![a-z])(?:me|we|us|our|kids?|class|classmates?|grade|school|play|plays|played|sits|sat"
+  + "|yelled|told|besties?|friends?|lunch|recess|fun)(?![a-z])",
+);
+const escapeTerm = (term: string): string => term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** Not evidence that an essay sentence retells a source one. */
 const PRONOUNS: ReadonlySet<string> = new Set(
   "i me my mine you your he him his she her hers we us our they them their it its up s".split(" "),
@@ -495,6 +502,8 @@ export class SourceAllowlist {
   readonly terms: ReadonlySet<string>;
   /** The terms the sources only use as the front of a longer name. */
   readonly frontOnly: ReadonlySet<string>;
+  /** Each front-only word's longer source terms ("narciso" -> "narciso rodriguez"). */
+  readonly fronts: ReadonlyMap<string, readonly string[]>;
   /** Which of ASSOCIATION_TYPES are on. */
   readonly associations: ReadonlySet<AssociationType>;
   /** Every type's settings, DEFAULT_ASSOCIATION_SETTINGS unless replaced. */
@@ -560,6 +569,8 @@ export class SourceAllowlist {
     }
     this.terms = terms;
     this.frontOnly = new Set([...front].filter((word) => !alone.has(word) && terms.has(word)));
+    this.fronts = new Map([...this.frontOnly].map((word) =>
+      [word, [...terms].filter((term) => term.startsWith(`${word} `))]));
     this.dates = datesIn(texts);
     this.vocabulary = this.associations.size > 0
       ? new Set(texts.flatMap((text) => text.match(new RegExp(`[${LETTER}]+`, "g")) ?? [])
@@ -622,10 +633,25 @@ export class DocumentSources {
     if (this.allowlist.rule === "every") return true;
     let answer = this.answers.get(key);
     if (answer === undefined) {
-      answer = !this.allowlist.frontOnly.has(key) && !this.isTiedToTheWriter(key);
+      answer = (!this.allowlist.frontOnly.has(key) || this.frontIsTheSources(key))
+        && !this.isTiedToTheWriter(key);
       this.answers.set(key, answer);
     }
     return answer;
+  }
+
+  /** Whether a front-only key ("narciso") is the source's own here: the essay also
+   * prints a longer term it fronts and no sentence naming it bare has a peer word. */
+  private frontIsTheSources(key: string): boolean {
+    const fronts = this.allowlist.fronts.get(key) ?? [];
+    const low = this.text.toLowerCase();
+    const whole = (term: string): RegExp => new RegExp(`(?<![${LETTER}])${escapeTerm(term)}(?![${LETTER}])`);
+    if (!fronts.some((front) => whole(front).test(low))) return false;
+    const bare = whole(key);
+    return !low.split(ESSAY_SENTENCE).some((sentence) => {
+      for (const front of fronts) sentence = sentence.replaceAll(front, " ");
+      return bare.test(sentence) && PEER_WORDS.test(sentence);
+    });
   }
 
   private isTiedToTheWriter(key: string): boolean {

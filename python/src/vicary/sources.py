@@ -431,6 +431,12 @@ def _sentence_ends(text: str) -> list[int]:
     skipped.update(match.start() for match in _DIGIT_POINT.finditer(text))
     return [match.start() for match in _SENTENCE_END.finditer(text) if match.start() not in skipped]
 _SOURCE_SENTENCE = re.compile(r"(?<=[.!?])[ \t\r\n\f\v]+")
+_ESSAY_SENTENCE = re.compile(r"(?<=[.!?])\s+|\n+")
+#: Words that make a bare front-only name a peer ("narciso told me"), not the source's.
+_PEER_WORDS = re.compile(
+    r"(?<![a-z])(me|we|us|our|kids?|class|classmates?|grade|school|play|plays|played|sits|sat"
+    r"|yelled|told|besties?|friends?|lunch|recess|fun)(?![a-z])"
+)
 #: Not evidence that an essay sentence retells a source one.
 _PRONOUNS = frozenset(
     "i me my mine you your he him his she her hers we us our they them their it its up s"
@@ -524,6 +530,10 @@ class SourceAllowlist:
                         terms.add(" ".join(words[i:j]))
         self.terms = frozenset(terms)
         self.front_only = frozenset((front - alone) & terms)
+        #: Each front-only word's longer source terms ("narciso" -> "narciso rodriguez").
+        self.fronts = {
+            word: tuple(t for t in terms if t.startswith(word + " ")) for word in self.front_only
+        }
         #: Every full date the sources print: the source's dates, never a birth date.
         self.dates = dates.dates_in(texts)
         #: Every word the sources use, lower-cased; a term whose last word is here never fires.
@@ -585,10 +595,29 @@ class DocumentSources:
             return True
         if key not in self._answers:
             self._answers[key] = (
-                key not in self._allowlist.front_only
+                (key not in self._allowlist.front_only or self._front_is_the_sources(key))
                 and not self._is_tied_to_the_writer(key)
             )
         return self._answers[key]
+
+    def _front_is_the_sources(self, key: str) -> bool:
+        """Whether a front-only ``key`` ("narciso") is the source's own here.
+
+        Only when the essay also prints a longer source term it fronts ("narciso
+        rodriguez") and no sentence naming it bare carries a peer word.
+        """
+        fronts = self._allowlist.fronts.get(key, ())
+        low = self._text.lower()
+        bare = re.compile(rf"(?<![{_LETTER}]){re.escape(key)}(?![{_LETTER}])")
+        whole = (rf"(?<![{_LETTER}]){re.escape(f)}(?![{_LETTER}])" for f in fronts)
+        if not any(re.search(pattern, low) for pattern in whole):
+            return False
+        for sentence in _ESSAY_SENTENCE.split(low):
+            for front in fronts:
+                sentence = sentence.replace(front, " ")
+            if bare.search(sentence) and _PEER_WORDS.search(sentence):
+                return False
+        return True
 
     def _is_tied_to_the_writer(self, key: str) -> bool:
         from vicary.name_candidates import (

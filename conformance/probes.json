@@ -212,6 +212,31 @@
       "id": "non-ascii-digits-are-no-date",
       "why": "SCRIBLE-678: dates read ASCII digits only; a Unicode \\d differs between the ports' engines.",
       "text": "My mom wrote ٣/١٤/٢٠١١ in my baby book."
+    },
+    {
+      "id": "subjectless-born-in-lowercase",
+      "why": "SCRIBLE-678: 'born in X, i ...' opens with the writer's birthplace though no subject precedes 'born'.",
+      "text": "born in sawyerborough, i am happy. Born in Kearney, we moved."
+    },
+    {
+      "id": "live-in-and-home-trail",
+      "why": "SCRIBLE-678: 'i live in X' and 'X is my home' name the writer's town; 'This is my hometown' and 'Mom is my home' name none.",
+      "text": "\"i live in sawyerborough!\" i said. Toledo is my home. This is my hometown. Mom is my home."
+    },
+    {
+      "id": "bare-id-and-idaho",
+      "why": "SCRIBLE-678: a bare 'ID' before its number is a student ID; Idaho before a ZIP stays a ZIP.",
+      "text": "show me id 4829173 now. I live in Boise, ID 83702 now. Boise ID 83702"
+    },
+    {
+      "id": "city-state-zip-later-in-address",
+      "why": "SCRIBLE-678: the lowercase city and ZIP later in an address sentence mask; a period the address took ends the look.",
+      "text": "i live at 920 contreras crest and it's in new gutierreztown sc 93659 ok. i live at 920 contreras crest. we were in me 12345 times"
+    },
+    {
+      "id": "subject-pronoun-and-cut-contraction",
+      "why": "SCRIBLE-678: a word after a subject pronoun is its verb; a contraction cut by an odd apostrophe is no name.",
+      "text": "i love music, sports, and art. i don\u0092t like it, don'{username_3} ok. i love jake."
     }
   ],
   "gazetteer_names": [

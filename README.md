@@ -792,8 +792,10 @@ The list is explicit: `SourceAllowlist(sources).terms` (Python, TypeScript) or
 and nothing a student wrote. Under the default rule, `strict`, a listed name is
 still masked when the essay ties it to the writer ("my friend Thor", "Thor and I",
 "I live in Akron"), or when the sources only use it as the front of a longer name
-("Daniel" where they write "Daniel Boone" and then "Boone"). One such mention masks
-the name everywhere in that essay. `every` keeps every listed name. The rule is the
+("Daniel" where they write "Daniel Boone" and then "Boone"). Such a front is kept only
+when the essay also prints the longer name and no sentence naming it alone has a
+classmate's word in it ("me", "we", "class", "friend", "told", "sat", ...). One such
+mention masks the name everywhere in that essay. `every` keeps every listed name. The rule is the
 caller's choice: a class whose students share names with the reading needs `strict`.
 
 | | sources | rule | rules |

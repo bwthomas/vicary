@@ -433,6 +433,9 @@ export const LOWERCASE_MIN_TOKENS = 2;
  * `a` alone for 12. Possessives are included: a student writes "my cousin
  * terrence", never "my terrence".
  */
+/** Subject pronouns: the lowercase word after one is a verb, never a name seed. */
+const SUBJECT_PRONOUNS: ReadonlySet<string> = new Set(["i", "we", "you", "they", "he", "she"]);
+
 export const DETERMINERS: ReadonlySet<string> = new Set(
   `
   a an the this that these those
@@ -2798,6 +2801,22 @@ export function findLowercaseCandidates(
         continue;
       }
     }
+    // A contraction cut by an odd apostrophe ("don\x92t", "don'{username_1}") is no name.
+    const tail = text.slice(tokens[index]![2], tokens[index]![2] + 2);
+    if (("'\u2019".includes(word.slice(-1)) && tail !== "" && !pyIsSpace(tail[0]!)
+        && !LONE_NAME_FOLLOWERS.has(tail[0]!))
+      || ((tail[0] === "\x92" || tail[0] === "`") && /^\p{L}$/u.test(tail.slice(1, 2)))) {
+      index += 1;
+      continue;
+    }
+    // A word straight after a subject pronoun is its verb ("i love music"), not a name.
+    if (index > 0 && SUBJECT_PRONOUNS.has(tokens[index - 1]![0])) {
+      const between = text.slice(tokens[index - 1]![2], start);
+      if (between !== "" && blankWs(between)) {
+        index += 1;
+        continue;
+      }
+    }
     let reach = index;
     while (!possessive && reach + 1 < tokens.length) {
       if (reach > index && !PARTICLE_SET.has(tokens[reach]![0])) break;
@@ -3741,6 +3760,7 @@ const PLACE_CUE_HEAD =
   `(?<![${LETTER}])(?:` +
     `(?:[Ii]|[Ww]e) +(?:was|were) +(?:born(?: +and +raised)?|raised) +in` +
     `|(?:[Ii]|[Ww]e) +grew +up +in` +
+    `|(?:[Ii]|[Ww]e) +(?:live|lived|have +lived|am +living|are +living) +in` +
     `|(?:[Ii]'m|[Ii]’m|[Ii] +am|[Ii] +was|[Ww]e're|[Ww]e’re|[Ww]e +are|[Ww]e +were)` +
     ` +(?:originally +)?from` +
     `|(?:[Mm]y|[Oo]ur) +(?:family|parents|ancestors?) +(?:is|are|was|were|came|comes|come)` +
@@ -3787,11 +3807,30 @@ const PLACE_CUE_LC = new RegExp(
 );
 const PLACE_TRAIL_LC = new RegExp(
   `(?<![${LETTER}])(${PLACE_WORD_LC}(?: ${PLACE_WORD_LC}){0,2})(?=,? +(?:` +
-    `(?:is|was) +(?:my|our) +(?:hometown|home +town|birthplace|birth +place)(?![${LETTER}])` +
+    `(?:is|was) +(?:my|our) +(?:hometown|home +town|home|birthplace|birth +place)(?![${LETTER}])` +
     `|(?:is|was) +(?:the|a) +[^.!?\\n]{0,30}?(?:where|that) +(?:i|we) +(?:was|were) +born` +
     `))`,
   "gu",
 );
+
+/** A sentence that opens "Born in X," and goes on as the writer ("Born in Boise, I ..."). */
+const PLACE_BORN_LEAD = new RegExp(
+  `(?<![${LETTER}] )(?<![${LETTER}])[Bb]orn(?: +and +raised)? +in +(` +
+    `${PLACE_WORD}(?: ${PLACE_WORD}){0,2})(?=, +(?:I|[Ww]e)(?![${LETTER}]))`,
+  "gu",
+);
+const PLACE_BORN_LEAD_LC = new RegExp(
+  `(?<![${LETTER}] )(?<![${LETTER}])[Bb]orn(?: +and +raised)? +in +(` +
+    `${PLACE_WORD_LC}(?: ${PLACE_WORD_LC}){0,2})(?=, +(?:[Ii]|[Ww]e)(?![${LETTER}]))`,
+  "gu",
+);
+/** What opens a trailing cue but is no place: "This is my hometown", "Mom is my home". */
+const NOT_A_TRAIL_PLACE: ReadonlySet<string> = new Set(
+  ["this", "that", "it", "here", "there", "which", "what", "where"],
+);
+/** Whether a trailing cue's one-word run is a pronoun or a common word ("This", "Mom"). */
+const isNoTrailPlace = (run: string): boolean =>
+  !run.includes(" ") && (NOT_A_TRAIL_PLACE.has(run.toLowerCase()) || isACommonLowerCaseWord(run.toLowerCase()));
 
 /** Words that lead a town's name but are ordinary words alone ("new lisa"): one may open a lowercase place. */
 const PLACE_PREFIXES_LC: ReadonlySet<string> = new Set([
@@ -3802,7 +3841,7 @@ const PLACE_PREFIXES_LC: ReadonlySet<string> = new Set([
 /** The same place with its cue after it: "Toledo is the town where I was born". */
 const PLACE_TRAIL = new RegExp(
   `(?<![${LETTER}])(${PLACE_WORD}(?: ${PLACE_WORD}){0,2})(?=,? +(?:` +
-    `(?:is|was) +(?:my|our) +(?:hometown|home +town|birthplace|birth +place)(?![${LETTER}])` +
+    `(?:is|was) +(?:my|our) +(?:hometown|home +town|home|birthplace|birth +place)(?![${LETTER}])` +
     `|(?:is|was) +(?:the|a) +[^.!?\\n]{0,30}?(?:where|that) +(?:I|we) +(?:was|were) +born` +
     `))`,
   "gu",
@@ -3854,7 +3893,7 @@ const MONTHS = new Set([
 ]);
 
 /** The words every PLACE_CUE alternative contains; a text with none skips the regex. */
-const PLACE_CUE_WORDS = ["born", "raised", "grew", "from", "home", "birth", "Birth", "Home", "lace of"];
+const PLACE_CUE_WORDS = ["born", "raised", "grew", "from", "home", "live", "living", "birth", "Birth", "Home", "lace of"];
 
 /**
  * What follows a kept-level place and makes it a city of the same name instead:
@@ -3933,10 +3972,17 @@ export function cuedPlaces(text: string): Candidate[] {
   // The trailing cue's place starts the match.
   for (const m of text.matchAll(PLACE_TRAIL)) {
     const place = m[1]!;
-    if (MONTHS.has(place.toLowerCase())) continue;
+    if (MONTHS.has(place.toLowerCase()) || isNoTrailPlace(place)) continue;
     found.push({ text: place, start: m.index!, end: m.index! + place.length, kind: "LOCATION" });
   }
-  for (const [rx, trailing] of [[PLACE_CUE_LC, false], [PLACE_TRAIL_LC, true]] as const) {
+  // "Born in Boise, I ...": the place ends the match, as a leading cue's does.
+  for (const m of text.matchAll(PLACE_BORN_LEAD)) {
+    const place = m[1]!;
+    if (MONTHS.has(place.toLowerCase())) continue;
+    const start = m.index! + m[0].length - place.length;
+    found.push({ text: place, start, end: start + place.length, kind: "LOCATION" });
+  }
+  for (const [rx, trailing] of [[PLACE_CUE_LC, false], [PLACE_TRAIL_LC, true], [PLACE_BORN_LEAD_LC, false]] as const) {
     for (const m of text.matchAll(rx)) {
       const words = m[1]!.split(" ");
       const span = lowercasePlaceSpan(words, trailing);

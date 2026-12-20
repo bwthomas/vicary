@@ -157,6 +157,14 @@ module Vicary
     # A ZIP within a few words after an address the lowercase pass found: ", id 83702".
     ZIP_AFTER_ADDRESS = /\A[\p{White_Space},]*(?:[a-z.'-]+[\p{White_Space},]+){0,3}?(\d{5}(?:-\d{4})?)\b/
 
+    # The city, state and ZIP later in an address's sentence: "... and it's in boise id
+    # 83702". Only the city word (with a leading "new", "san", ...) and the ZIP are claimed.
+    CITY_STATE_ZIP_LC = Regexp.new(
+      "(?<city>(?:\\b(?:north|south|east|west|new|port|lake|fort|mount|saint|san|santa|los|las|el)\\p{White_Space}+)?" \
+      "\\b[a-z][a-z.'-]*),?\\p{White_Space}+(?:#{USPS_STATES.downcase}),?\\p{White_Space}+(?<zip>\\d{5}(?:-\\d{4})?)\\b",
+    )
+    SENTENCE_END = /[.!?\n]/
+
     # No stop word among the street words, and a name-like one before a rare suffix.
     def self.lowercase_address_ok?(words, suffix)
       tokens = Whitespace.split(words)
@@ -204,6 +212,24 @@ module Vicary
       '(?:student|school|lunch|pupil|library)\p{White_Space}+(?:id\b|i\.d\.|identification\b|number\b|num\b|no\b|code\b))',
       Regexp::IGNORECASE,
     )
+
+    # A bare "ID" straight before its number ("Show me ID 4829173"). A state's "ID"
+    # ("Boise, ID 83702") is told apart in code: see {.state_id?}.
+    STUDENT_ID_BARE = /\b(?:id|i\.d\.)[ \t]+([0-9]{4,10})(?![0-9A-Za-z_-]|[.,\/][0-9])/i
+    # A city's last word and an optional comma, ending where the "ID" starts.
+    CITY_BEFORE = /[A-Za-z]{2,},?[ \t]+(?=\n?\z)/
+    NOT_A_CITY = Set.new(%w[me my the an his her their our your is was use show see new this that with]).freeze
+
+    # Whether "ID <digits>" at +start+ is Idaho before a ZIP, not a student ID.
+    def self.state_id?(text, start, digits)
+      return false unless digits.length == 5
+
+      head = text[[0, start - 30].max...start]
+      city = CITY_BEFORE.match(head)
+      return false if city.nil?
+
+      head.rstrip.end_with?(",") || !NOT_A_CITY.include?(city[0].delete(" \t,").downcase)
+    end
 
     # The cheap test that lets most essays skip STUDENT_ID: no four digits, no ID.
     FOUR_DIGITS = /[0-9]{4}/
@@ -534,6 +560,14 @@ module Vicary
           claim.call(m.begin(0), m.end(0), "ADDRESS")
           z = ZIP_AFTER_ADDRESS.match(text[m.end(0), 40])
           claim.call(m.end(0) + z.begin(1), m.end(0) + z.end(1), "ZIP_CODE") unless z.nil?
+          # The address may take its sentence's period ("crest."): look from before it.
+          stop = text[(m.end(0) - 1)...(m.end(0) + 80)].to_s.index(SENTENCE_END)
+          limit = stop.nil? ? m.end(0) + 80 : m.end(0) - 1 + stop
+          c = CITY_STATE_ZIP_LC.match(text[m.end(0)...[limit, m.end(0)].max].to_s)
+          unless c.nil?
+            claim.call(m.end(0) + c.begin(:city), m.end(0) + c.end(:city), "ADDRESS")
+            claim.call(m.end(0) + c.begin(:zip), m.end(0) + c.end(:zip), "ZIP_CODE")
+          end
         end
 
         scan_spans(text, DOB_CLAUSE) { |m| claim.call(m.begin(1), m.end(1), "DATE_OF_BIRTH") }
@@ -554,6 +588,9 @@ module Vicary
         if text.match?(FOUR_DIGITS)
           scan_spans(text, STUDENT_ID) { |m| claim.call(m.begin(1), m.end(1), "STUDENT_ID") }
           scan_spans(text, STUDENT_ID_TRAIL) { |m| claim.call(m.begin(1), m.end(1), "STUDENT_ID") }
+          scan_spans(text, STUDENT_ID_BARE) do |m|
+            claim.call(m.begin(1), m.end(1), "STUDENT_ID") unless Structured.state_id?(text, m.begin(0), m[1])
+          end
         end
 
         # ZIP and AGE come last: both are bare digits and would otherwise claim

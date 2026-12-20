@@ -299,6 +299,18 @@ test("the batch's masked bytes equal one pass over the joined document", () => {
   );
 });
 
+test("a front-only source name keeps beside its full name, unless a peer word sits with it", () => {
+  const sources = ["Describe the mood the author creates in the memoir.",
+    "Narciso Rodriguez, from Home: The Blueprints of Our Lives"];
+  const kept = "Narciso Rodriguez wrote a memoir. Narciso shows his home was warm.";
+  assert.equal(redact(kept, IDENTITY, { sources }), kept);
+  assert.ok(!redact("Narciso shows his home was warm.", IDENTITY, { sources }).includes("Narciso"));
+  for (const peer of ["Narciso told me we should be besties!", "Narciso is my best friend."]) {
+    const essay = `Narciso Rodriguez wrote a memoir. ${peer}`;
+    assert.ok(!redact(essay, IDENTITY, { sources }).endsWith(peer), peer);
+  }
+});
+
 test("the assignment's sources keep their names, unless the essay ties one to the writer", () => {
   const sources = ["The Story of Thor tells how Thor lost his hammer."];
   const essay = "Thor carried a hammer. Yesterday Thor and I walked home.";

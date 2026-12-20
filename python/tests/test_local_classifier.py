@@ -694,3 +694,67 @@ def test_a_recent_full_date_masks_unless_the_sources_print_it() -> None:
     assert r.redact_inbound("Safewise said so on 7 May 2019.").text == (
         "Safewise said so on 7 May 2019.")
     assert r.redact_inbound("It was 2/30/2011 or so.").text == "It was 2/30/2011 or so."
+
+
+def _guard(text: str, sources: tuple[str, ...] = ()) -> str:
+    from vicary.redaction import build_redactor_if_enabled
+
+    return build_redactor_if_enabled("guard-native", sources=sources).redact_inbound(text).text
+
+
+_MEMOIR = ("Describe the mood the author creates in the memoir.",
+           "Narciso Rodriguez, from Home: The Blueprints of Our Lives")
+
+
+def test_a_front_only_source_name_keeps_beside_its_full_name_unless_a_peer() -> None:
+    """"Narciso" fronts "Narciso Rodriguez": kept when the essay prints the full name
+    and no sentence naming it bare reads as a classmate; masked otherwise."""
+    kept = "Narciso Rodriguez wrote a memoir. Narciso shows his home was warm."
+    assert _guard(kept, _MEMOIR) == kept
+    assert "{NAME_" in _guard("Narciso shows his home was warm.", _MEMOIR)
+    assert "{NAME_" in _guard(
+        "Narciso Rodriguez wrote a memoir. Narciso told me we should be besties!", _MEMOIR)
+    assert "{NAME_" in _guard(
+        "Narciso Rodriguez wrote a memoir. Narciso is my best friend.", _MEMOIR)
+
+
+def test_a_bare_id_before_its_number_is_a_student_id_but_idaho_stays_a_zip() -> None:
+    assert _guard("show me id 4829173 and i showed it.") == (
+        "show me id {STUDENT_ID_1} and i showed it.")
+    assert _guard("The ID 48291 is my number.") == "The ID {STUDENT_ID_1} is my number."
+    assert _guard("I live in Boise, ID 83702 now.") == (
+        "I live in {LOCATION_1}, ID {ZIP_CODE_1} now.")
+    assert "STUDENT_ID" not in _guard("Boise ID 83702")
+
+
+def test_a_lowercase_city_and_zip_later_in_an_address_sentence_mask() -> None:
+    assert _guard("i live at 920 contreras crest and it's in gutierreztown sc 93659 ok.") == (
+        "i live at {ADDRESS_1} and it's in {ADDRESS_2} sc {ZIP_CODE_1} ok.")
+    # The sentence ends first: a later number is no ZIP.
+    assert "ZIP_CODE" not in _guard("i live at 920 contreras crest. we were in me 12345 times")
+
+
+@pytest.mark.parametrize(
+    "text,expected",
+    [
+        ("born in sawyerborough, i am happy.", "born in {LOCATION_1}, i am happy."),
+        ('"i live in sawyerborough!" i said.', '"i live in {LOCATION_1}!" i said.'),
+        ("I live in Boise.", "I live in {LOCATION_1}."),
+        # Coarse places, ordinary words, a biography and pronouns stay.
+        ("I live in America.", "I live in America."),
+        ("we lived in a van.", "we lived in a van."),
+        ("Lincoln, born in Kentucky, was tall.", "Lincoln, born in Kentucky, was tall."),
+        ("This is my hometown.", "This is my hometown."),
+        ("Mom is my home.", "Mom is my home."),
+    ],
+)
+def test_lowercase_and_subjectless_places_of_birth_and_residence(text: str, expected: str) -> None:
+    assert _guard(text) == expected
+
+
+def test_a_word_after_a_subject_pronoun_or_a_cut_contraction_is_no_name() -> None:
+    for prose in ("i love music, sports, and art.", "i don\x92t like it.",
+                  "i don't like it, don'{username_3} ok."):
+        assert _guard(prose) == prose
+    assert _guard("i love jake.") == "i love {NAME_1}."
+    assert _guard("that is don's car.") == "that is {NAME_1}'s car."

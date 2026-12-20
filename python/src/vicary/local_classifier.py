@@ -195,6 +195,14 @@ _ADDRESS_LC = re.compile(
 #: A ZIP within a few words after an address the lowercase pass found: ", id 83702".
 _ZIP_AFTER_ADDRESS = re.compile(r"[\s,]*(?:[a-z.'-]+[\s,]+){0,3}?(\d{5}(?:-\d{4})?)\b")
 
+#: The city, state and ZIP later in an address's sentence: "... and it's in boise id
+#: 83702". Only the city word (with a leading "new", "san", ...) and the ZIP are claimed.
+_CITY_STATE_ZIP_LC = re.compile(
+    rf"(?P<city>(?:\b(?:north|south|east|west|new|port|lake|fort|mount|saint|san|santa|los|las|el)\s+)?"
+    rf"\b[a-z][a-z.'-]*),?\s+(?:{_USPS_STATES.lower()}),?\s+(?P<zip>\d{{5}}(?:-\d{{4}})?)\b"
+)
+_SENTENCE_END = re.compile(r"[.!?\n]")
+
 
 def _lowercase_address_ok(words: str, suffix: str) -> bool:
     """No stop word among the street words, and a name-like one before a rare suffix."""
@@ -249,6 +257,29 @@ _STUDENT_ID_TRAIL = re.compile(
     r"(?:student|school|lunch|pupil|library)\s+(?:id\b|i\.d\.|identification\b|number\b|num\b|no\b|code\b))",
     re.IGNORECASE,
 )
+
+#: A bare "ID" straight before its number ("Show me ID 4829173"). A state's "ID"
+#: ("Boise, ID 83702", "boise id 83702") is told apart in code: see
+#: :func:`_is_a_state_id`.
+_STUDENT_ID_BARE = re.compile(
+    r"\b(?:id|i\.d\.)[ \t]+([0-9]{4,10})(?![0-9A-Za-z_-]|[.,/][0-9])", re.IGNORECASE
+)
+#: A city's last word and an optional comma, ending where the "ID" starts.
+_CITY_BEFORE = re.compile(r"[A-Za-z]{2,},?[ \t]+$")
+_NOT_A_CITY = frozenset(("me", "my", "the", "an", "his", "her", "their", "our", "your",
+                         "is", "was", "use", "show", "see", "new", "this", "that", "with"))
+
+
+def _is_a_state_id(text: str, start: int, digits: str) -> bool:
+    """Whether "ID <digits>" at ``start`` is Idaho before a ZIP, not a student ID."""
+    if len(digits) != 5:
+        return False
+    head = text[max(0, start - 30):start]
+    city = _CITY_BEFORE.search(head)
+    if city is None:
+        return False
+    return head.rstrip().endswith(",") or city.group(0).strip(" \t,").lower() not in _NOT_A_CITY
+
 
 #: The cheap test that lets most essays skip :data:`_STUDENT_ID`: no run of
 #: four digits, no student ID.
@@ -727,6 +758,12 @@ class LocalNameClassifier:
                 z = _ZIP_AFTER_ADDRESS.match(text, m.end(), m.end() + 40)
                 if z is not None:
                     _claim(z.start(1), z.end(1), "ZIP_CODE")
+                # The address may take its sentence's period ("crest."): look from before it.
+                stop = _SENTENCE_END.search(text, m.end() - 1, m.end() + 80)
+                c = _CITY_STATE_ZIP_LC.search(text, m.end(), stop.start() if stop else m.end() + 80)
+                if c is not None:
+                    _claim(c.start("city"), c.end("city"), "ADDRESS")
+                    _claim(c.start("zip"), c.end("zip"), "ZIP_CODE")
 
         for m in _DOB_CLAUSE.finditer(text):
             _claim(m.start(1), m.end(1), "DATE_OF_BIRTH")
@@ -750,6 +787,9 @@ class LocalNameClassifier:
                 _claim(m.start(1), m.end(1), "STUDENT_ID")
             for m in _STUDENT_ID_TRAIL.finditer(text):
                 _claim(m.start(1), m.end(1), "STUDENT_ID")
+            for m in _STUDENT_ID_BARE.finditer(text):
+                if not _is_a_state_id(text, m.start(), m.group(1)):
+                    _claim(m.start(1), m.end(1), "STUDENT_ID")
 
         # ZIP and AGE come last: both are bare digits and would otherwise claim
         # characters belonging to a phone, SSN, card or street address.
