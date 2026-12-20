@@ -169,7 +169,16 @@ test("a cued student ID masks only its digits", () => {
   assert.ok(redact("We moved to Boise, ID 83702 last year.", IDENTITY).includes("ID {ZIP_CODE_1}"));
   // "my idea" is not "my ID", and a newline ends the cue.
   assert.equal(redact("my idea 12345 here", IDENTITY), "my idea 12345 here");
-  assert.equal(redact("my ID\n123456 here", IDENTITY), "my ID\n123456 here");
+  assert.equal(redact("my ID\n1234 here", IDENTITY), "my ID\n1234 here");
+});
+
+test("six digits or more need no cue, unless money or a count", () => {
+  assert.equal(redact("I type 39397129 into the lunch machine.", IDENTITY), "I type {STUDENT_ID_1} into the lunch machine.");
+  assert.equal(redact("Login: 30193507", IDENTITY), "Login: {STUDENT_ID_1}");
+  assert.equal(redact("my ID\n123456 here", IDENTITY), "my ID\n{STUDENT_ID_1} here");
+  for (const kept of ["The city has 1000000 people.", "He won $1000000 once.", "It weighs 250000 pounds."]) {
+    assert.equal(redact(kept, IDENTITY), kept);
+  }
 });
 
 test("the age pattern masks the digits and leaves the prose", () => {

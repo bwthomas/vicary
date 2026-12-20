@@ -1833,8 +1833,9 @@ const FOLLOWING_WORDS = new RegExp(
 );
 
 /**
- * A lone sentence-initial capital, outside emphasis, that {@link leadsAClause}
- * and that the document never writes lower-case. A heading does not exempt it:
+ * A lone sentence-initial capital, outside emphasis, that {@link leadsAClause} or that a
+ * first-person contact frame ties to the writer ("Minfong is my best friend", "Minfong
+ * and I"), and that the document never writes lower-case. A heading does not exempt it:
  * the lower-case verb shows the line is not in title case, so its first capital
  * is a sentence start's.
  */
@@ -1851,7 +1852,9 @@ export function subjectOfAClause(
     starts.has(start) &&
     !isACommonLowerCaseWord(run[0]!) &&
     !overlaps(emphasis, start, end) &&
-    leadsAClause(text, end) &&
+    (leadsAClause(text, end) ||
+      // "Thirdly, my friend": an adverb is no name.
+      (run[0]!.length > 1 && !run[0]!.toLowerCase().endsWith("ly") && namesSomeoneTheWriterKnows(text, start, end))) &&
     !writtenLowerCaseElsewhere(text, run[0]!)
   );
 }
@@ -2055,7 +2058,7 @@ const PEER = "kid|student|boy|girl|guy|classmate";
 const PEER_INTRODUCED_BEFORE = new RegExp(
   `\\b(?:the|a|an|this|that|one)\\s+(?:new\\s+(?:${PEER})` +
     `|${MODIFIERS}(?:${PEER})\\s+(?:in|from|at|on)\\s+(?:my|our)\\s+[a-z]+)` +
-    `(?:\\s+(?:named|called)|\\s*,)\\s+$`,
+    `(?:\\s+(?:named|called)\\s+|\\s*,\\s+|\\s*\\(\\s*)$`,
   "u",
 );
 
@@ -2458,6 +2461,8 @@ const MORE_BEFORE = new RegExp(
 const MORE_AFTER = new RegExp(
   "^(?:'s)? +(?:is|was) +(?:my|our) +" +
     "(?!(?:all[ -]+time +)?(?:favou?rite|hero|idol|role +model|inspiration)(?![a-z]))" +
+    "|^ +(?:is|was) +the +(?:[a-z]+est|best|worst|most +[a-z]+) +" + PEOPLE +
+    " +(?:in|at|i)(?![a-z])" +
     "|^ +(?:lives|lived) +(?:next +door|down +the +street|across +the +street" +
     "|near +(?:me|us)|by +(?:me|us)|on +my +street|[a-z]+ +doors? +down)" +
     "|^ +(?:always +|sometimes +|never +)?(?:lets|let|lent|lends|gave|gives|drove" +
@@ -2941,6 +2946,23 @@ const NOT_A_PERSON: ReadonlySet<string> = new Set(
   playstation nintendo google iphone ipad discord twitter spotify`.split(/\s+/),
 );
 
+/**
+ * Lowercase-only frames around a peer's name, which a capital makes unnecessary on cased
+ * text: the speaker of a line of dialogue before it; the writer coordinated with or told
+ * by the name after it.
+ */
+const LOWERCASE_PEER_BEFORE = /["\u201d]\s*(?:yelled|said|asked|shouted|screamed|whispered|replied|called)\s+(?![\s\S])/u;
+const LOWERCASE_PEER_AFTER = /^ +(?:and +(?:i|me)|(?:told|tells|texted|showed) +(?:me|us))(?![a-z])/u;
+/** Those hold only where a clause's subject (or "with"'s object) goes: "summer and i" after "i love" is a season. */
+const SUBJECT_OR_COMPANION_SLOT = new RegExp(
+  "(?:^|[.!?\\n]\\s*|,\\s+|(?<![a-z])with\\s+" +
+    "|(?<![a-z])(?:yesterday|today|tonight|then|last +(?:week|night|year|summer)|one +day" +
+    "|after +school)\\s+)(?![\\s\\S])",
+  "u",
+);
+/** "do you know x?": asked about by name, so a person. */
+const ASKED_ABOUT_BEFORE = /(?<![a-z])(?:do|did) +you +(?:know|remember|like) +(?![\s\S])/u;
+
 /** Endings that make a second word a verb or an adverb ("me and libni skedaddled"). */
 const VERB_SHAPED = ["ed", "ing", "ly"] as const;
 
@@ -2948,17 +2970,28 @@ const VERB_SHAPED = ["ed", "ing", "ly"] as const;
 const LOWER_TOKEN_AT_START = new RegExp(LOWER_TOKEN.source, "uy");
 
 /**
- * The contact frames that hold up on lowercase text, without a capital to help. The
- * frames that follow the name ("x and i") do not count here. A relation or kin frame
- * also needs the next word not to be a verb's object, and a relation frame a comma.
+ * The contact frames that hold up on lowercase text, without a capital to help. Besides
+ * the shared frames: the writer after the name ("x and i", "x told me"), a line of
+ * dialogue's speaker ('"wait up!" yelled x'), "do you know x?" and "playing with x". A
+ * relation or kin frame also needs the next word not to be a verb's object, and a
+ * relation a comma on either side of the name.
  */
 function framesALowercaseName(text: string, start: number, end: number): boolean {
   const before = text.slice(Math.max(0, start - RELATION_WINDOW), start).toLowerCase();
   const after = text.slice(end, end + RELATION_WINDOW).toLowerCase();
-  if (writerMeets(before, after) || COORDINATED_BEFORE.test(before) || moreContactFrames(before, after)) {
+  if (
+    writerMeets(before, after) ||
+    COORDINATED_BEFORE.test(before) ||
+    moreContactFrames(before, after) ||
+    LOWERCASE_PEER_BEFORE.test(before) ||
+    (LOWERCASE_PEER_AFTER.test(after) && SUBJECT_OR_COMPANION_SLOT.test(before)) ||
+    (ASKED_ABOUT_BEFORE.test(before) && after.trimStart().startsWith("?"))
+  ) {
     return true;
   }
   const relation = RELATION_ATTACHED_BEFORE.exec(before);
+  // "my friend, x," but not "my friends face," (a plural relation is a possessive).
+  if (relation !== null && after.startsWith(",") && !relation[0].trimEnd().endsWith("s")) return true;
   if (!(KIN_TITLE_BEFORE.test(before.slice(-16)) || (relation !== null && relation[0].includes(",")))) {
     return false;
   }
@@ -3691,7 +3724,9 @@ const SURNAME_ANY = `[${LETTER}][${LETTER}'’-]*`;
 const SURNAME_CUE = new RegExp(
   `(?<![${LETTER}])(?:` +
     `[Mm]aiden +[Nn]ame(?: +(?:was|is)| *[:,\\-–—])` +
-    `|(?:[Ll]ast +[Nn]ame|[Ss]urname) +used +to +be` +
+    `|(?:(?:[Ll]ast|[Ff]amily|[Mm]aiden|[Oo]ld|[Hh]er|[Mm]y +[Mm]om(?:'s|’s)) +[Nn]ame|[Ss]urname)` +
+    ` +used +to +be` +
+    `|(?:[Mm]om|[Mm]other|[Mm]um) +grew +up +as` +
     `|(?:grew +up|was +born|were +born) +with +(?:the|a|her|his|their|my|our)` +
     ` +(?:last|family|maiden) +name(?: *[:,\\-–—])?` +
     `|(?:[Mm]y|[Oo]ur) +(?:[${LOWER}][${LOWER}'’]* +){0,2}` +
@@ -3700,7 +3735,8 @@ const SURNAME_CUE = new RegExp(
     `|(?<![${LETTER}])(?:[Ll]ast +[Nn]ame|[Ss]urname) +was +(` +
     `${SURNAME_ANY}(?: ${SURNAME_WORD})?) +before(?![${LETTER}])` +
     `|(?<![${LETTER}])(?:` +
-    `(?:[Kk]ept|[Kk]eeps|[Kk]eep) +(?:her|his|their|my|our) +(?:family|maiden|last|old)` +
+    `(?:[Kk]ept|[Kk]eeps|[Kk]eep) +(?:her|his|their|my|our) +(?:(?:old|original) +)?` +
+    `(?:family|maiden|last|old)` +
     ` +name *[:,\\-–—]?` +
     `|[Nn]ame +before +(?:marriage|(?:she|he|they) +(?:got +)?married|the +wedding)` +
     ` +(?:was|is) *[:,\\-–—]?` +
@@ -3709,7 +3745,11 @@ const SURNAME_CUE = new RegExp(
     `|(?<![${LETTER}])(?:was|were) +born +(${SURNAME_ANY})` +
     `(?=,? +(?:and|but) +(?:took|changed|kept|became|then))` +
     `|(?<![${LETTER}])(?:was|were) +an? +(${SURNAME_ANY})` +
-    ` +before +(?:she|he|they) +(?:got +)?married`,
+    ` +before +(?:she|he|they) +(?:got +)?married` +
+    `|(?<![${LETTER}])(?:was|were) +an? +(${SURNAME_ANY}) +first(?![${LETTER}])` +
+    `(?=[^.!?\\n]{0,40}?(?<![${LETTER}])(?:[Mm]om|[Mm]other|[Mm]um)(?![${LETTER}]))` +
+    `|(?<![${LETTER}])married,? +(?:my +(?:mom|mother|mum)|she) +was +an? +(${SURNAME_ANY})` +
+    `|(?<![${LETTER}])family,? +the +(${SURNAME_ANY}) +family(?![${LETTER}])`,
   "gdu",
 );
 
@@ -3767,6 +3807,10 @@ const PLACE_CUE_HEAD =
     ` +(?:originally +)?from` +
     `|(?:[Mm]y|[Oo]ur) +(?:hometown|home +town|birthplace|birth +place) +(?:is|was)(?: +in)?` +
     `|(?:[Bb]irth ?[Pp]lace|[Pp]lace +of +[Bb]irth|[Hh]ome ?[Tt]own) *:` +
+    `|(?:[Mm]y|[Oo]ur) +(?:mom|mother|mum|dad|father|parents) +had +(?:me|us) +in` +
+    `|(?:[Ii]|[Ww]e) +(?:was|were) +(?:a +baby|babies|little|tiny) +in` +
+    `|[Ww]here +(?:was|were) +(?:[Ii]|we) +born *[?:!]` +
+    `(?= +(?!(?:[Aa]n?|[Tt]he|[Ii]n|[Aa]t|[Oo]n|[Mm]y|[Oo]ur|[Tt]his|[Tt]hat)(?![a-z])))` +
     `)`;
 const PLACE_CUE = new RegExp(`${PLACE_CUE_HEAD} +(${PLACE_WORD}(?: ${PLACE_WORD}){0,2})`, "gu");
 
@@ -3806,9 +3850,13 @@ const PLACE_CUE_LC = new RegExp(
   "gu",
 );
 const PLACE_TRAIL_LC = new RegExp(
-  `(?<![${LETTER}])(${PLACE_WORD_LC}(?: ${PLACE_WORD_LC}){0,2})(?=,? +(?:` +
+  `(?<![${LETTER}])(${PLACE_WORD_LC}(?: ${PLACE_WORD_LC}){0,2})` +
+    `(?=(?:, +${PLACE_WORD_LC}(?: ${PLACE_WORD_LC})?)?,? +(?:` +
     `(?:is|was) +(?:my|our) +(?:hometown|home +town|home|birthplace|birth +place)(?![${LETTER}])` +
     `|(?:is|was) +(?:the|a) +[^.!?\\n]{0,30}?(?:where|that) +(?:i|we) +(?:was|were) +born` +
+    `|(?:where|that) +(?:i|we) +(?:was|were) +born` +
+    `|(?:is|was) +where +(?:(?:my|our) +(?:life|lives) +(?:started|began|begins|starts)` +
+    `|(?:i|we) +(?:was|were) +born|it +all +(?:started|began))` +
     `))`,
   "gu",
 );
@@ -3840,9 +3888,13 @@ const PLACE_PREFIXES_LC: ReadonlySet<string> = new Set([
 
 /** The same place with its cue after it: "Toledo is the town where I was born". */
 const PLACE_TRAIL = new RegExp(
-  `(?<![${LETTER}])(${PLACE_WORD}(?: ${PLACE_WORD}){0,2})(?=,? +(?:` +
+  `(?<![${LETTER}])(${PLACE_WORD}(?: ${PLACE_WORD}){0,2})` +
+    `(?=(?:, +${PLACE_WORD}(?: ${PLACE_WORD})?)?,? +(?:` +
     `(?:is|was) +(?:my|our) +(?:hometown|home +town|home|birthplace|birth +place)(?![${LETTER}])` +
     `|(?:is|was) +(?:the|a) +[^.!?\\n]{0,30}?(?:where|that) +(?:I|we) +(?:was|were) +born` +
+    `|(?:where|that) +(?:I|i|[Ww]e) +(?:was|were) +born` +
+    `|(?:is|was) +where +(?:(?:my|our) +(?:life|lives) +(?:started|began|begins|starts)` +
+    `|(?:I|i|[Ww]e) +(?:was|were) +born|it +all +(?:started|began))` +
     `))`,
   "gu",
 );
@@ -3893,7 +3945,8 @@ const MONTHS = new Set([
 ]);
 
 /** The words every PLACE_CUE alternative contains; a text with none skips the regex. */
-const PLACE_CUE_WORDS = ["born", "raised", "grew", "from", "home", "live", "living", "birth", "Birth", "Home", "lace of"];
+const PLACE_CUE_WORDS = ["born", "raised", "grew", "from", "home", "live", "living", "birth", "Birth", "Home", "lace of",
+  "had me", "had us", "baby", "babies", "little", "tiny", "started", "began", "begins", "starts"];
 
 /**
  * What follows a kept-level place and makes it a city of the same name instead:
@@ -3932,14 +3985,20 @@ function lowercasePlaceWord(word: string): boolean {
   return folded.length >= 2 && !isStop(word) && !COMMON_LOWER_CASE.has(folded) && !MONTHS.has(folded);
 }
 
+/** Verbs that take a place as their object and are missing from the word lists ("i miss tulsa where i was born"). */
+const PLACE_OBJECT_VERBS_LC: ReadonlySet<string> = new Set([
+  "miss", "missed", "misses", "love", "loved", "visit", "visited", "left", "leave", "remember",
+]);
+
 /**
  * Which of a cue's lowercase words are the place, as a `[first, last + 1]` word range.
  * Before the cue the place ends the run, so the range is read from the right; after it
  * the place opens the run.
  */
 function lowercasePlaceSpan(words: string[], trailing: boolean): readonly [number, number] | null {
-  const good = words.map(lowercasePlaceWord);
+  let good = words.map(lowercasePlaceWord);
   if (trailing) {
+    good = good.map((g, i) => g && !PLACE_OBJECT_VERBS_LC.has(fold(words[i]!)));
     if (!good[good.length - 1]) return null;
     let first = words.length - 1;
     while (first > 0 && (good[first - 1]! || PLACE_PREFIXES_LC.has(fold(words[first - 1]!)))) first -= 1;

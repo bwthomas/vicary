@@ -248,6 +248,15 @@ const STUDENT_ID_TRAIL = rx(
 /** A bare "ID" straight before its number ("Show me ID 4829173"). A state's "ID"
  * ("Boise, ID 83702") is told apart in code: see {@link isAStateId}. */
 const STUDENT_ID_BARE = /\b(?:id|i\.d\.)[ \t]+([0-9]{4,10})(?![0-9A-Za-z_-]|[.,/][0-9])/gi;
+/** A bare 6-9 digit run with no label ("Login: 30193507"); money and a counted noun ("1000000 people") stay. */
+const UNLABELLED_ID = new RegExp(
+  "(?<![0-9A-Za-z_$£€.,/-])([0-9]{6,9})(?![0-9A-Za-z_%-]|[.,/][0-9])" +
+    "(?![ \\t]*(?:dollars?|bucks|cents|pounds?|euros?|people|persons|miles?|meters?|metres?" +
+    "|kilometers?|km|feet|foot|inches|yards?|acres?|tons?|gallons?|liters?|years?|days?" +
+    "|hours?|minutes?|seconds?|times|points?|views|followers|likes|subscribers|copies|votes" +
+    "|users|kids|students|cells|degrees|percent|light)(?![a-z]))",
+  "gi",
+);
 /** A city's last word and an optional comma, ending where the "ID" starts. */
 const CITY_BEFORE = /[A-Za-z]{2,},?[ \t]+(?=\n?$)/;
 const NOT_A_CITY: ReadonlySet<string> = new Set(
@@ -722,6 +731,7 @@ export function maskStructured(
       const end = m.index + m[0].length;
       if (!isAStateId(text, m.index, m[1]!)) claim(end - m[1]!.length, end, "STUDENT_ID");
     }
+    for (const m of text.matchAll(UNLABELLED_ID)) claim(m.index + m[0].length - m[1]!.length, m.index + m[0].length, "STUDENT_ID");
   }
 
   // ZIP and AGE come last: both are bare digits and would otherwise claim

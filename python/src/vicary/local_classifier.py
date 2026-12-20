@@ -264,6 +264,18 @@ _STUDENT_ID_TRAIL = re.compile(
 _STUDENT_ID_BARE = re.compile(
     r"\b(?:id|i\.d\.)[ \t]+([0-9]{4,10})(?![0-9A-Za-z_-]|[.,/][0-9])", re.IGNORECASE
 )
+#: A bare run of six to nine digits with no label at all ("I type 39397129 into the lunch
+#: machine", "Login: 30193507"): too long for a year or a ZIP, and a student writes a
+#: count that large with commas or words. Money ("$1000000") and a count the next word
+#: names ("1000000 people") stay; a phone or a card claims its digits first.
+_UNLABELLED_ID = re.compile(
+    r"(?<![0-9A-Za-z_$£€.,/-])([0-9]{6,9})(?![0-9A-Za-z_%-]|[.,/][0-9])"
+    r"(?![ \t]*(?:dollars?|bucks|cents|pounds?|euros?|people|persons|miles?|meters?|metres?"
+    r"|kilometers?|km|feet|foot|inches|yards?|acres?|tons?|gallons?|liters?|years?|days?"
+    r"|hours?|minutes?|seconds?|times|points?|views|followers|likes|subscribers|copies|votes"
+    r"|users|kids|students|cells|degrees|percent|light)(?![a-z]))",
+    re.IGNORECASE,
+)
 #: A city's last word and an optional comma, ending where the "ID" starts.
 _CITY_BEFORE = re.compile(r"[A-Za-z]{2,},?[ \t]+$")
 _NOT_A_CITY = frozenset(("me", "my", "the", "an", "his", "her", "their", "our", "your",
@@ -790,6 +802,8 @@ class LocalNameClassifier:
             for m in _STUDENT_ID_BARE.finditer(text):
                 if not _is_a_state_id(text, m.start(), m.group(1)):
                     _claim(m.start(1), m.end(1), "STUDENT_ID")
+            for m in _UNLABELLED_ID.finditer(text):
+                _claim(m.start(1), m.end(1), "STUDENT_ID")
 
         # ZIP and AGE come last: both are bare digits and would otherwise claim
         # characters belonging to a phone, SSN, card or street address.

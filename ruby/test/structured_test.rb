@@ -203,7 +203,58 @@ class StructuredTest < Minitest::Test
     assert_includes Vicary.redact("We moved to Boise, ID 83702 last year.", IDENTITY), "ID {ZIP_CODE_1}"
     # "my idea" is not "my ID", and a newline ends the cue.
     assert_equal "my idea 12345 here", Vicary.redact("my idea 12345 here", IDENTITY)
-    assert_equal "my ID\n123456 here", Vicary.redact("my ID\n123456 here", IDENTITY)
+    assert_equal "my ID\n1234 here", Vicary.redact("my ID\n1234 here", IDENTITY)
+    # Six digits or more need no cue: an unlabelled number that long is an ID,
+    # unless it is money or a count.
+    assert_equal "I type {STUDENT_ID_1} into the lunch machine.",
+                 Vicary.redact("I type 39397129 into the lunch machine.", IDENTITY)
+    assert_equal "Login: {STUDENT_ID_1}", Vicary.redact("Login: 30193507", IDENTITY)
+    assert_equal "my ID\n{STUDENT_ID_1} here", Vicary.redact("my ID\n123456 here", IDENTITY)
+    assert_equal "The city has 1000000 people.", Vicary.redact("The city has 1000000 people.", IDENTITY)
+    assert_equal "He won $1000000 once.", Vicary.redact("He won $1000000 once.", IDENTITY)
+    assert_equal "It weighs 250000 pounds.", Vicary.redact("It weighs 250000 pounds.", IDENTITY)
+  end
+
+  # Place-of-birth cues, maiden-name cues and lowercase peer frames of the sixth draw.
+  SIXTH_DRAW_CASES = [
+    ["Where was I born? Tulsa! It was hot.", "Where was I born? {LOCATION_1}! It was hot."],
+    ["Where was I born? A hospital! It was hot.", "Where was I born? A hospital! It was hot."],
+    ["My mom had me in Tulsa during a storm.", "My mom had me in {LOCATION_1} during a storm."],
+    ["My mom had me in the car.", "My mom had me in the car."],
+    ["I was a baby in Tulsa when we moved.", "I was a baby in {LOCATION_1} when we moved."],
+    ["I was a baby in the photo.", "I was a baby in the photo."],
+    ["Tulsa, Oklahoma is where my life started.", "{LOCATION_1}, Oklahoma is where my life started."],
+    ["i really miss tulsa where i was born.", "i really miss {LOCATION_1} where i was born."],
+    ["my mom's last name used to be fennimore.", "my mom's last name used to be {NAME_1}."],
+    ["My mom grew up as Mary Fennimore in Ohio.", "My mom grew up as {NAME_1} in Ohio."],
+    ["She grew up as a farmer.", "She grew up as a farmer."],
+    ["I was a nerd first and an athlete second.", "I was a nerd first and an athlete second."],
+    ["Minfong is my best friend. We walk to school.", "{NAME_1} is my best friend. We walk to school."],
+    ["Minfong and I went to the park.", "{NAME_1} and I went to the park."],
+    ["Today is the best day of my life.", "Today is the best day of my life."],
+    ["the new kid (Minfong) sat next to me.", "the new kid ({NAME_1}) sat next to me."],
+    ["i went to the park with minfong and i was happy.", "i went to the park with {NAME_1} and i was happy."],
+    ["we ate. minfong and i left.", "we ate. {NAME_1} and i left."],
+    ["i love summer and i love fall.", "i love summer and i love fall."],
+    ['"wait up!" yelled minfong as we ran. it was fun.', '"wait up!" yelled {NAME_1} as we ran. it was fun.'],
+    ["minfong told me a secret. i kept it.", "{NAME_1} told me a secret. i kept it."],
+    ["she told me the answer.", "she told me the answer."],
+    ["do you know minfong? she is nice.", "do you know {NAME_1}? she is nice."],
+    ["minfong is the nicest person in my class.", "{NAME_1} is the nicest person in my class."],
+    ["mom and i went home.", "mom and i went home."],
+    ["last week minfong and i built a fort.", "last week {NAME_1} and i built a fort."],
+    # Over-redactions these frames first made on ASAP essays.
+    ["Even at ten I still played with toys, and that was fun.",
+     "Even at ten I still played with toys, and that was fun."],
+    ["i looked at my friends face, she was shocked.", "i looked at my friends face, she was shocked."],
+    ["Thirdly, my friend was watching a movie.", "Thirdly, my friend was watching a movie."],
+    ["my ten year old cusin told me that she was happy.", "my ten year old cusin told me that she was happy."],
+  ].freeze
+
+  def test_the_sixth_draws_place_maiden_and_peer_frames
+    SIXTH_DRAW_CASES.each do |text, expected|
+      assert_equal expected, Vicary.redact(text, IDENTITY), text
+    end
   end
 
   def test_the_age_pattern_masks_the_digits_and_leaves_the_prose

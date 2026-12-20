@@ -216,6 +216,18 @@ module Vicary
     # A bare "ID" straight before its number ("Show me ID 4829173"). A state's "ID"
     # ("Boise, ID 83702") is told apart in code: see {.state_id?}.
     STUDENT_ID_BARE = /\b(?:id|i\.d\.)[ \t]+([0-9]{4,10})(?![0-9A-Za-z_-]|[.,\/][0-9])/i
+    # A bare run of six to nine digits with no label at all ("I type 39397129 into the
+    # lunch machine", "Login: 30193507"): too long for a year or a ZIP, and a student
+    # writes a count that large with commas or words. Money ("$1000000") and a count
+    # the next word names ("1000000 people") stay; a phone or a card claims its digits first.
+    UNLABELLED_ID = Regexp.new(
+      '(?<![0-9A-Za-z_$£€.,/-])([0-9]{6,9})(?![0-9A-Za-z_%-]|[.,/][0-9])' \
+      '(?![ \t]*(?:dollars?|bucks|cents|pounds?|euros?|people|persons|miles?|meters?|metres?' \
+      '|kilometers?|km|feet|foot|inches|yards?|acres?|tons?|gallons?|liters?|years?|days?' \
+      '|hours?|minutes?|seconds?|times|points?|views|followers|likes|subscribers|copies|votes' \
+      '|users|kids|students|cells|degrees|percent|light)(?![a-z]))',
+      Regexp::IGNORECASE,
+    )
     # A city's last word and an optional comma, ending where the "ID" starts.
     CITY_BEFORE = /[A-Za-z]{2,},?[ \t]+(?=\n?\z)/
     NOT_A_CITY = Set.new(%w[me my the an his her their our your is was use show see new this that with]).freeze
@@ -591,6 +603,7 @@ module Vicary
           scan_spans(text, STUDENT_ID_BARE) do |m|
             claim.call(m.begin(1), m.end(1), "STUDENT_ID") unless Structured.state_id?(text, m.begin(0), m[1])
           end
+          scan_spans(text, UNLABELLED_ID) { |m| claim.call(m.begin(1), m.end(1), "STUDENT_ID") }
         end
 
         # ZIP and AGE come last: both are bare digits and would otherwise claim

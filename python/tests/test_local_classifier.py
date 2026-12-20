@@ -95,13 +95,21 @@ def test_structured_entities_are_masked(text: str, placeholder: str) -> None:
         ("We moved to Boise, ID 83702 last year.", "We moved to Boise, ID {ZIP_CODE} last year."),
         # "my idea" is not "my ID", and a newline ends the cue.
         ("my idea 12345 here", "my idea 12345 here"),
-        ("my ID\n123456 here", "my ID\n123456 here"),
+        ("my ID\n1234 here", "my ID\n1234 here"),
+        # Six digits or more need no cue: an unlabelled number that long is an ID,
+        # unless it is money or a count.
+        ("I type 39397129 into the lunch machine.", "I type {STUDENT_ID} into the lunch machine."),
+        ("Login: 30193507", "Login: {STUDENT_ID}"),
+        ("my ID\n123456 here", "my ID\n{STUDENT_ID} here"),
+        ("The city has 1000000 people.", "The city has 1000000 people."),
+        ("He won $1000000 once.", "He won $1000000 once."),
+        ("It weighs 250000 pounds.", "It weighs 250000 pounds."),
         # The cue after the number, in the same sentence.
         ("Put 4471023 on the top of the page, which is my student number.",
          "Put {STUDENT_ID} on the top of the page, which is my student number."),
         ("I scored 1450, which is my school record.", "I scored 1450, which is my school record."),
         ("Put 4471023 on top. That is my student number.",
-         "Put 4471023 on top. That is my student number."),
+         "Put {STUDENT_ID} on top. That is my student number."),
         # A comma after the cue, and where the ID is from.
         ("My student number, 4471023, was on the card.",
          "My student number, {STUDENT_ID}, was on the card."),
@@ -758,3 +766,53 @@ def test_a_word_after_a_subject_pronoun_or_a_cut_contraction_is_no_name() -> Non
         assert _guard(prose) == prose
     assert _guard("i love jake.") == "i love {NAME_1}."
     assert _guard("that is don's car.") == "that is {NAME_1}'s car."
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # Place-of-birth cues the sixth held-out draw used; the look-alikes stay.
+        ("Where was I born? Tulsa! It was hot.", "Where was I born? {LOCATION_1}! It was hot."),
+        ("Where was I born? A hospital! It was hot.", "Where was I born? A hospital! It was hot."),
+        ("My mom had me in Tulsa during a storm.", "My mom had me in {LOCATION_1} during a storm."),
+        ("My mom had me in the car.", "My mom had me in the car."),
+        ("I was a baby in Tulsa when we moved.", "I was a baby in {LOCATION_1} when we moved."),
+        ("I was a baby in the photo.", "I was a baby in the photo."),
+        ("Tulsa, Oklahoma is where my life started.",
+         "{LOCATION_1}, Oklahoma is where my life started."),
+        ("i really miss tulsa where i was born.", "i really miss {LOCATION_1} where i was born."),
+        # Maiden names a "used to be" or "grew up as" cue; not someone's job.
+        ("my mom's last name used to be fennimore.", "my mom's last name used to be {NAME_1}."),
+        ("My mom grew up as Mary Fennimore in Ohio.", "My mom grew up as {NAME_1} in Ohio."),
+        ("She grew up as a farmer.", "She grew up as a farmer."),
+        ("I was a nerd first and an athlete second.", "I was a nerd first and an athlete second."),
+        # A given name no gazetteer holds, in a frame that ties it to the writer.
+        ("Minfong is my best friend. We walk to school.",
+         "{NAME_1} is my best friend. We walk to school."),
+        ("Minfong and I went to the park.", "{NAME_1} and I went to the park."),
+        ("Today is the best day of my life.", "Today is the best day of my life."),
+        ("the new kid (Minfong) sat next to me.", "the new kid ({NAME_1}) sat next to me."),
+        ("i went to the park with minfong and i was happy.",
+         "i went to the park with {NAME_1} and i was happy."),
+        ("we ate. minfong and i left.", "we ate. {NAME_1} and i left."),
+        ("i love summer and i love fall.", "i love summer and i love fall."),
+        ('"wait up!" yelled minfong as we ran. it was fun.',
+         '"wait up!" yelled {NAME_1} as we ran. it was fun.'),
+        ("minfong told me a secret. i kept it.", "{NAME_1} told me a secret. i kept it."),
+        ("she told me the answer.", "she told me the answer."),
+        ("do you know minfong? she is nice.", "do you know {NAME_1}? she is nice."),
+        ("minfong is the nicest person in my class.", "{NAME_1} is the nicest person in my class."),
+        ("mom and i went home.", "mom and i went home."),
+        ("last week minfong and i built a fort.", "last week {NAME_1} and i built a fort."),
+        # Over-redactions these frames first made on ASAP essays.
+        ("Even at ten I still played with toys, and that was fun.",
+         "Even at ten I still played with toys, and that was fun."),
+        ("i looked at my friends face, she was shocked.",
+         "i looked at my friends face, she was shocked."),
+        ("Thirdly, my friend was watching a movie.", "Thirdly, my friend was watching a movie."),
+        ("my ten year old cusin told me that she was happy.",
+         "my ten year old cusin told me that she was happy."),
+    ],
+)
+def test_the_sixth_draws_place_maiden_and_peer_frames(text: str, expected: str) -> None:
+    assert _guard(text) == expected

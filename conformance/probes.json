@@ -237,6 +237,26 @@
       "id": "subject-pronoun-and-cut-contraction",
       "why": "SCRIBLE-678: a word after a subject pronoun is its verb; a contraction cut by an odd apostrophe is no name.",
       "text": "i love music, sports, and art. i don\u0092t like it, don'{username_3} ok. i love jake."
+    },
+    {
+      "id": "unlabelled-student-id",
+      "why": "SCRIBLE-678: a bare six-to-nine-digit run is a student ID; a quantity, money and a year stay.",
+      "text": "Type 39397129 into the lunch machine. Login: 30193507. We saw 1000000 people and paid $1000000 in 1999."
+    },
+    {
+      "id": "place-of-birth-cues-sixth-draw",
+      "why": "SCRIBLE-678: 'Where was I born? X!', 'had me in', 'a baby in', 'X, State is where my life started', and a trailing run that stops at 'miss'; articles stay.",
+      "text": "Where was I born? Tulsa! Where was I born? A hospital! My mom had me in Tulsa. My mom had me in the car. I was a baby in Tulsa. Tulsa, Oklahoma is where my life started. i really miss tulsa where i was born."
+    },
+    {
+      "id": "maiden-used-to-be-and-grew-up-as",
+      "why": "SCRIBLE-678: a mother's former surname after 'used to be' or 'grew up as'; 'grew up as a farmer' and 'a nerd first' stay.",
+      "text": "my mom's last name used to be fennimore. My mom grew up as Mary Fennimore in Ohio. She grew up as a farmer. I was a nerd first."
+    },
+    {
+      "id": "out-of-gazetteer-peer-frames",
+      "why": "SCRIBLE-678: a given name no gazetteer holds, tied to the writer cased or lowercase; seasons, typos, plurals and adverbs in the same frames stay.",
+      "text": "Minfong is my best friend. Minfong and I went to the park. the new kid (Minfong) sat down. last week minfong and i built a fort. \"wait up!\" yelled minfong. do you know minfong? i love summer and i love fall. Even at ten I still played with toys, and that was fun. i looked at my friends face, she was shocked. Thirdly, my friend was watching. my ten year old cusin told me that."
     }
   ],
   "gazetteer_names": [

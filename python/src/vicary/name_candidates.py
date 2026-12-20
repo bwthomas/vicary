@@ -1753,13 +1753,16 @@ def _subject_of_a_clause(
     emphasis: tuple[tuple[int, int], ...],
 ) -> bool:
     """A lone sentence-initial capital, outside emphasis, that :func:`leads_a_clause`
-    and that the document never writes lower-case. A heading does not exempt it:
-    the lower-case verb shows the line is not in title case, so its first capital
-    is a sentence start's."""
+    or that a first-person contact frame ties to the writer ("Minfong is my best
+    friend", "Minfong and I"), and that the document never writes lower-case. A
+    heading does not exempt it: the lower-case verb shows the line is not in title
+    case, so its first capital is a sentence start's."""
     return (len(run) == 1 and start in starts
             and not is_a_common_lower_case_word(run[0])
             and not any(start < e and end > s for s, e in emphasis)
-            and leads_a_clause(text, end)
+            and (leads_a_clause(text, end) or (
+                len(run[0]) > 1 and not run[0].lower().endswith("ly")  # "Thirdly, my friend"
+                and names_someone_the_writer_knows(text, start, end)))
             and not _written_lower_case_elsewhere(text, run[0]))
 
 
@@ -2083,6 +2086,25 @@ _NOT_A_PERSON = frozenset({
     "ipad", "discord", "twitter", "spotify",
 })
 
+#: Lowercase-only frames around a peer's name, which a capital makes unnecessary on
+#: cased text: the speaker of a line of dialogue before it; the writer coordinated
+#: with or told by the name after it.
+_LOWERCASE_PEER_BEFORE = re.compile(
+    r"[\"”]\s*(?:yelled|said|asked|shouted|screamed|whispered|replied|called)\s+\Z"
+)
+_LOWERCASE_PEER_AFTER = re.compile(
+    r"^ +(?:and +(?:i|me)|(?:told|tells|texted|showed) +(?:me|us))(?![a-z])"
+)
+#: Those hold only where a clause's subject (or "with"'s object) goes: after "i
+#: love", "summer and i" is a season, and "my cusin told me" is the cousin.
+_SUBJECT_OR_COMPANION_SLOT = re.compile(
+    r"(?:\A|[.!?\n]\s*|,\s+|(?<![a-z])with\s+"
+    r"|(?<![a-z])(?:yesterday|today|tonight|then|last +(?:week|night|year|summer)|one +day"
+    r"|after +school)\s+)\Z"
+)
+#: "do you know x?": asked about by name, so a person.
+_ASKED_ABOUT_BEFORE = re.compile(r"(?<![a-z])(?:do|did) +you +(?:know|remember|like) +\Z")
+
 #: Endings that make a second word a verb or an adverb ("me and libni skedaddled").
 _VERB_SHAPED = ("ed", "ing", "ly")
 
@@ -2090,15 +2112,23 @@ _VERB_SHAPED = ("ed", "ing", "ly")
 def _frames_a_lowercase_name(text: str, start: int, end: int) -> bool:
     """The contact frames that hold up on lowercase text, without a capital to help.
 
-    The frames that follow the name ("x and i") do not count here. A relation or kin
-    frame also needs the next word not to be a verb's object, and a relation a comma.
+    Besides the shared frames: the writer after the name ("x and i", "x told me"),
+    a line of dialogue's speaker ('"wait up!" yelled x'), "do you know x?" and
+    "playing with x". A relation or kin frame also needs the next word not to be a
+    verb's object, and a relation a comma on either side of the name.
     """
     before = text[max(0, start - _RELATION_WINDOW):start].lower()
     after = text[end:end + _RELATION_WINDOW].lower()
     if writer_meets(before, after) or _COORDINATED_BEFORE.search(before) or (
-            more_contact_frames(before, after)):
+            more_contact_frames(before, after)) or _LOWERCASE_PEER_BEFORE.search(before) or (
+            _LOWERCASE_PEER_AFTER.match(after)
+            and _SUBJECT_OR_COMPANION_SLOT.search(before)) or (
+            _ASKED_ABOUT_BEFORE.search(before) and after.lstrip().startswith("?")):
         return True
     relation = _RELATION_ATTACHED_BEFORE.search(before)
+    # "my friend, x," but not "my friends face," (a plural relation is a possessive).
+    if relation and after.startswith(",") and not relation.group(0).rstrip().endswith("s"):
+        return True
     if not (_KIN_TITLE_BEFORE.search(before[-16:]) or (relation and "," in relation.group(0))):
         return False
     following = _LOWER_TOKEN.match(_ws.strip(after))
@@ -2749,7 +2779,7 @@ _PEER: str = "kid|student|boy|girl|guy|classmate"
 _PEER_INTRODUCED_BEFORE = re.compile(
     rf"\b(?:the|a|an|this|that|one)\s+(?:new\s+(?:{_PEER})"
     rf"|{_MODIFIERS}(?:{_PEER})\s+(?:in|from|at|on)\s+(?:my|our)\s+[a-z]+)"
-    rf"(?:\s+(?:named|called)|\s*,)\s+$"
+    rf"(?:\s+(?:named|called)\s+|\s*,\s+|\s*\(\s*)$"
 )
 
 
@@ -3169,6 +3199,8 @@ _MORE_BEFORE = re.compile(
 _MORE_AFTER = re.compile(
     r"^(?:'s)? +(?:is|was) +(?:my|our) +"
     r"(?!(?:all[ -]+time +)?(?:favou?rite|hero|idol|role +model|inspiration)(?![a-z]))"
+    r"|^ +(?:is|was) +the +(?:[a-z]+est|best|worst|most +[a-z]+) +" + _PEOPLE
+    + r" +(?:in|at|i)(?![a-z])"
     r"|^ +(?:lives|lived) +(?:next +door|down +the +street|across +the +street"
     r"|near +(?:me|us)|by +(?:me|us)|on +my +street|[a-z]+ +doors? +down)"
     r"|^ +(?:always +|sometimes +|never +)?(?:lets|let|lent|lends|gave|gives|drove"
@@ -3595,7 +3627,9 @@ _SURNAME_ANY = r"[" + _LETTER + r"][" + _LETTER + r"'’-]*"
 _SURNAME_CUE = re.compile(
     r"(?<![" + _LETTER + r"])(?:"
     r"[Mm]aiden +[Nn]ame(?: +(?:was|is)| *[:,\-–—])"
-    r"|(?:[Ll]ast +[Nn]ame|[Ss]urname) +used +to +be"
+    r"|(?:(?:[Ll]ast|[Ff]amily|[Mm]aiden|[Oo]ld|[Hh]er|[Mm]y +[Mm]om(?:'s|’s)) +[Nn]ame|[Ss]urname)"
+    r" +used +to +be"
+    r"|(?:[Mm]om|[Mm]other|[Mm]um) +grew +up +as"
     r"|(?:grew +up|was +born|were +born) +with +(?:the|a|her|his|their|my|our)"
     r" +(?:last|family|maiden) +name(?: *[:,\-–—])?"
     r"|(?:[Mm]y|[Oo]ur) +(?:[" + _LOWER + r"][" + _LOWER + r"'’]* +){0,2}"
@@ -3604,7 +3638,8 @@ _SURNAME_CUE = re.compile(
     r"|(?<![" + _LETTER + r"])(?:[Ll]ast +[Nn]ame|[Ss]urname) +was +("
     + _SURNAME_ANY + r"(?: " + _SURNAME_WORD + r")?) +before(?![" + _LETTER + r"])"
     r"|(?<![" + _LETTER + r"])(?:"
-    r"(?:[Kk]ept|[Kk]eeps|[Kk]eep) +(?:her|his|their|my|our) +(?:family|maiden|last|old)"
+    r"(?:[Kk]ept|[Kk]eeps|[Kk]eep) +(?:her|his|their|my|our) +(?:(?:old|original) +)?"
+    r"(?:family|maiden|last|old)"
     r" +name *[:,\-–—]?"
     r"|[Nn]ame +before +(?:marriage|(?:she|he|they) +(?:got +)?married|the +wedding)"
     r" +(?:was|is) *[:,\-–—]?"
@@ -3614,6 +3649,12 @@ _SURNAME_CUE = re.compile(
     r"(?=,? +(?:and|but) +(?:took|changed|kept|became|then))"
     r"|(?<![" + _LETTER + r"])(?:was|were) +an? +(" + _SURNAME_ANY + r")"
     r" +before +(?:she|he|they) +(?:got +)?married"
+    r"|(?<![" + _LETTER + r"])(?:was|were) +an? +(" + _SURNAME_ANY + r") +first"
+    r"(?![" + _LETTER + r"])"
+    r"(?=[^.!?\n]{0,40}?(?<![" + _LETTER + r"])(?:[Mm]om|[Mm]other|[Mm]um)(?![" + _LETTER + r"]))"
+    r"|(?<![" + _LETTER + r"])married,? +(?:my +(?:mom|mother|mum)|she) +was +an? +("
+    + _SURNAME_ANY + r")"
+    r"|(?<![" + _LETTER + r"])family,? +the +(" + _SURNAME_ANY + r") +family(?![" + _LETTER + r"])"
 )
 
 #: Lower-case words after a surname cue that describe the name rather than give
@@ -3667,6 +3708,10 @@ _PLACE_CUE_HEAD = (
     r" +(?:originally +)?from"
     r"|(?:[Mm]y|[Oo]ur) +(?:hometown|home +town|birthplace|birth +place) +(?:is|was)(?: +in)?"
     r"|(?:[Bb]irth ?[Pp]lace|[Pp]lace +of +[Bb]irth|[Hh]ome ?[Tt]own) *:"
+    r"|(?:[Mm]y|[Oo]ur) +(?:mom|mother|mum|dad|father|parents) +had +(?:me|us) +in"
+    r"|(?:[Ii]|[Ww]e) +(?:was|were) +(?:a +baby|babies|little|tiny) +in"
+    r"|[Ww]here +(?:was|were) +(?:[Ii]|we) +born *[?:!]"
+    r"(?= +(?!(?:[Aa]n?|[Tt]he|[Ii]n|[Aa]t|[Oo]n|[Mm]y|[Oo]ur|[Tt]his|[Tt]hat)(?![a-z])))"
     r")"
 )
 _PLACE_CUE = re.compile(
@@ -3680,10 +3725,14 @@ _PLACE_CUE_LC = re.compile(
     r"(?i:" + _PLACE_CUE_HEAD + r") +(" + _PLACE_WORD_LC + r"(?: " + _PLACE_WORD_LC + r"){0,2})"
 )
 _PLACE_TRAIL_LC = re.compile(
-    r"(?<![" + _LETTER + r"])(" + _PLACE_WORD_LC + r"(?: " + _PLACE_WORD_LC + r"){0,2})(?=,? +(?:"
+    r"(?<![" + _LETTER + r"])(" + _PLACE_WORD_LC + r"(?: " + _PLACE_WORD_LC + r"){0,2})"
+    r"(?=(?:, +" + _PLACE_WORD_LC + r"(?: " + _PLACE_WORD_LC + r")?)?,? +(?:"
     r"(?:is|was) +(?:my|our) +(?:hometown|home +town|home|birthplace|birth +place)"
     r"(?![" + _LETTER + r"])"
     r"|(?:is|was) +(?:the|a) +[^.!?\n]{0,30}?(?:where|that) +(?:i|we) +(?:was|were) +born"
+    r"|(?:where|that) +(?:i|we) +(?:was|were) +born"
+    r"|(?:is|was) +where +(?:(?:my|our) +(?:life|lives) +(?:started|began|begins|starts)"
+    r"|(?:i|we) +(?:was|were) +born|it +all +(?:started|began))"
     r"))"
 )
 #: A sentence that opens "Born in X," and goes on as the writer ("Born in Boise, I
@@ -3710,10 +3759,14 @@ _PLACE_PREFIXES_LC = frozenset((
 #: The same place with its cue after it: "Toledo is the town where I was born",
 #: "Kearney was my hometown". The cue still needs "I", "we", "my" or "our".
 _PLACE_TRAIL = re.compile(
-    r"(?<![" + _LETTER + r"])(" + _PLACE_WORD + r"(?: " + _PLACE_WORD + r"){0,2})(?=,? +(?:"
+    r"(?<![" + _LETTER + r"])(" + _PLACE_WORD + r"(?: " + _PLACE_WORD + r"){0,2})"
+    r"(?=(?:, +" + _PLACE_WORD + r"(?: " + _PLACE_WORD + r")?)?,? +(?:"
     r"(?:is|was) +(?:my|our) +(?:hometown|home +town|home|birthplace|birth +place)"
     r"(?![" + _LETTER + r"])"
     r"|(?:is|was) +(?:the|a) +[^.!?\n]{0,30}?(?:where|that) +(?:I|we) +(?:was|were) +born"
+    r"|(?:where|that) +(?:I|i|[Ww]e) +(?:was|were) +born"
+    r"|(?:is|was) +where +(?:(?:my|our) +(?:life|lives) +(?:started|began|begins|starts)"
+    r"|(?:I|i|[Ww]e) +(?:was|were) +born|it +all +(?:started|began))"
     r"))"
 )
 
@@ -3728,6 +3781,7 @@ _MONTHS = frozenset((
 #: them skips the regex.
 _PLACE_CUE_WORDS = (
     "born", "raised", "grew", "from", "home", "live", "living", "birth", "Birth", "Home", "lace of",
+    "had me", "had us", "baby", "babies", "little", "tiny", "started", "began", "begins", "starts",
 )
 
 #: What follows a kept-level place and makes it a city of the same name instead:
@@ -3767,6 +3821,12 @@ def _lowercase_place_word(word: str) -> bool:
             and folded not in _MONTHS)
 
 
+#: Verbs that take a place as their object and are missing from the word lists
+#: ("i miss tulsa where i was born"), so a trailing cue's run stops at them.
+_PLACE_OBJECT_VERBS_LC = frozenset({"miss", "missed", "misses", "love", "loved", "visit",
+                                    "visited", "left", "leave", "remember"})
+
+
 def _lowercase_place_span(words: list[str], trailing: bool) -> tuple[int, int] | None:
     """Which of a cue's lowercase words are the place, as a (first, last+1) word range.
 
@@ -3775,6 +3835,8 @@ def _lowercase_place_span(words: list[str], trailing: bool) -> tuple[int, int] |
     """
     good = [_lowercase_place_word(w) for w in words]
     if trailing:
+        good = [g and _fold(w) not in _PLACE_OBJECT_VERBS_LC
+                for g, w in zip(good, words, strict=True)]
         if not good[-1]:
             return None
         first = len(words) - 1

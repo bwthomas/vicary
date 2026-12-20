@@ -824,7 +824,22 @@ module Vicary
     # A peer the writer knows, introduced by role: "a kid in my class named Thomas
     # Hill", "The new kid, James Henry,". "a girl named Katniss Everdeen" retells a book.
     PEER = "kid|student|boy|girl|guy|classmate"
-    PEER_INTRODUCED_BEFORE = /\b(?:the|a|an|this|that|one)#{WS}+(?:new#{WS}+(?:#{PEER})|#{MODIFIERS}(?:#{PEER})#{WS}+(?:in|from|at|on)#{WS}+(?:my|our)#{WS}+[a-z]+)(?:#{WS}+(?:named|called)|#{WS}*,)#{WS}+\z/
+    PEER_INTRODUCED_BEFORE = /\b(?:the|a|an|this|that|one)#{WS}+(?:new#{WS}+(?:#{PEER})|#{MODIFIERS}(?:#{PEER})#{WS}+(?:in|from|at|on)#{WS}+(?:my|our)#{WS}+[a-z]+)(?:#{WS}+(?:named|called)#{WS}+|#{WS}*,#{WS}+|#{WS}*\(#{WS}*)\z/
+
+    # Lowercase-only frames around a peer's name, which a capital makes unnecessary on
+    # cased text: the speaker of a line of dialogue before it; the writer coordinated
+    # with or told by the name after it.
+    LOWERCASE_PEER_BEFORE = /["”]#{WS}*(?:yelled|said|asked|shouted|screamed|whispered|replied|called)#{WS}+\z/
+    LOWERCASE_PEER_AFTER = /\A +(?:and +(?:i|me)|(?:told|tells|texted|showed) +(?:me|us))(?![a-z])/
+    # Those hold only where a clause's subject (or "with"'s object) goes: after "i
+    # love", "summer and i" is a season, and "my cusin told me" is the cousin.
+    SUBJECT_OR_COMPANION_SLOT = Regexp.new(
+      "(?:\\A|[.!?\\n]#{WS}*|,#{WS}+|(?<![a-z])with#{WS}+" \
+      "|(?<![a-z])(?:yesterday|today|tonight|then|last +(?:week|night|year|summer)|one +day" \
+      "|after +school)#{WS}+)\\z",
+    )
+    # "do you know x?": asked about by name, so a person.
+    ASKED_ABOUT_BEFORE = /(?<![a-z])(?:do|did) +you +(?:know|remember|like) +\z/
 
     # A place the writer says they were born in, grew up in or come from: "I was
     # born in Murphyfurt", "I'm originally from Toledo, Ohio", "my hometown is
@@ -846,6 +861,10 @@ module Vicary
       " +(?:originally +)?from" \
       "|(?:[Mm]y|[Oo]ur) +(?:hometown|home +town|birthplace|birth +place) +(?:is|was)(?: +in)?" \
       "|(?:[Bb]irth ?[Pp]lace|[Pp]lace +of +[Bb]irth|[Hh]ome ?[Tt]own) *:" \
+      "|(?:[Mm]y|[Oo]ur) +(?:mom|mother|mum|dad|father|parents) +had +(?:me|us) +in" \
+      "|(?:[Ii]|[Ww]e) +(?:was|were) +(?:a +baby|babies|little|tiny) +in" \
+      "|[Ww]here +(?:was|were) +(?:[Ii]|we) +born *[?:!]" \
+      "(?= +(?!(?:[Aa]n?|[Tt]he|[Ii]n|[Aa]t|[Oo]n|[Mm]y|[Oo]ur|[Tt]his|[Tt]hat)(?![a-z])))" \
       ")"
     PLACE_CUE = Regexp.new("#{PLACE_CUE_HEAD} +(#{PLACE_WORD}(?: #{PLACE_WORD}){0,2})")
 
@@ -854,9 +873,13 @@ module Vicary
     PLACE_WORD_LC = "[#{LOWER}][#{LOWER}'’-]*"
     PLACE_CUE_LC = Regexp.new("(?i:#{PLACE_CUE_HEAD}) +(#{PLACE_WORD_LC}(?: #{PLACE_WORD_LC}){0,2})")
     PLACE_TRAIL_LC = Regexp.new(
-      "(?<![#{LETTER}])(#{PLACE_WORD_LC}(?: #{PLACE_WORD_LC}){0,2})(?=,? +(?:" \
+      "(?<![#{LETTER}])(#{PLACE_WORD_LC}(?: #{PLACE_WORD_LC}){0,2})" \
+      "(?=(?:, +#{PLACE_WORD_LC}(?: #{PLACE_WORD_LC})?)?,? +(?:" \
       "(?:is|was) +(?:my|our) +(?:hometown|home +town|home|birthplace|birth +place)(?![#{LETTER}])" \
       "|(?:is|was) +(?:the|a) +[^.!?\\n]{0,30}?(?:where|that) +(?:i|we) +(?:was|were) +born" \
+      "|(?:where|that) +(?:i|we) +(?:was|were) +born" \
+      "|(?:is|was) +where +(?:(?:my|our) +(?:life|lives) +(?:started|began|begins|starts)" \
+      "|(?:i|we) +(?:was|were) +born|it +all +(?:started|began))" \
       "))",
     )
     # A sentence that opens "Born in X," and goes on as the writer ("Born in Boise, I
@@ -878,11 +901,19 @@ module Vicary
       north south east west new port lake fort mount saint san santa los las el
     ]).freeze
 
+    # Verbs that take a place as their object and are missing from the word lists
+    # ("i miss tulsa where i was born"), so a trailing cue's run stops at them.
+    PLACE_OBJECT_VERBS_LC = Set.new(%w[miss missed misses love loved visit visited left leave remember]).freeze
+
     # The same place with its cue after it: "Toledo is the town where I was born".
     PLACE_TRAIL = Regexp.new(
-      "(?<![#{LETTER}])(#{PLACE_WORD}(?: #{PLACE_WORD}){0,2})(?=,? +(?:" \
+      "(?<![#{LETTER}])(#{PLACE_WORD}(?: #{PLACE_WORD}){0,2})" \
+      "(?=(?:, +#{PLACE_WORD}(?: #{PLACE_WORD})?)?,? +(?:" \
       "(?:is|was) +(?:my|our) +(?:hometown|home +town|home|birthplace|birth +place)(?![#{LETTER}])" \
       "|(?:is|was) +(?:the|a) +[^.!?\\n]{0,30}?(?:where|that) +(?:I|we) +(?:was|were) +born" \
+      "|(?:where|that) +(?:I|i|[Ww]e) +(?:was|were) +born" \
+      "|(?:is|was) +where +(?:(?:my|our) +(?:life|lives) +(?:started|began|begins|starts)" \
+      "|(?:I|i|[Ww]e) +(?:was|were) +born|it +all +(?:started|began))" \
       "))",
     )
 
@@ -903,7 +934,7 @@ module Vicary
     # word ending m/e/s/y (I'm, am, are, were, came, was, is, originally). A text
     # with none skips the regex; a bare "from" alone would let nearly every essay in.
     # Read on lower-cased text, so the lower-case cues pass it too.
-    PLACE_CUE_PREFILTER_LC = /born|raised|grew|home|live|living|birth|lace of|[mesy] +from/
+    PLACE_CUE_PREFILTER_LC = /born|raised|grew|home|live|living|birth|lace of|[mesy] +from|had (?:me|us)|baby|babies|little|tiny|started|began|begins|starts/
 
     # What follows a kept-level place and makes it a city of the same name instead:
     # ", <state or postal code>" ("New York, NY"), or a trailing cue that calls it a
@@ -933,7 +964,9 @@ module Vicary
     SURNAME_CUE = Regexp.new(
       "(?<![#{LETTER}])(?:" \
       "[Mm]aiden +[Nn]ame(?: +(?:was|is)| *[:,\\-–—])" \
-      "|(?:[Ll]ast +[Nn]ame|[Ss]urname) +used +to +be" \
+      "|(?:(?:[Ll]ast|[Ff]amily|[Mm]aiden|[Oo]ld|[Hh]er|[Mm]y +[Mm]om(?:'s|’s)) +[Nn]ame|[Ss]urname)" \
+      " +used +to +be" \
+      "|(?:[Mm]om|[Mm]other|[Mm]um) +grew +up +as" \
       "|(?:grew +up|was +born|were +born) +with +(?:the|a|her|his|their|my|our)" \
       " +(?:last|family|maiden) +name(?: *[:,\\-–—])?" \
       "|(?:[Mm]y|[Oo]ur) +(?:[#{LOWER}][#{LOWER}'’]* +){0,2}" \
@@ -942,7 +975,8 @@ module Vicary
       "|(?<![#{LETTER}])(?:[Ll]ast +[Nn]ame|[Ss]urname) +was +(" \
       "#{SURNAME_ANY}(?: #{SURNAME_WORD})?) +before(?![#{LETTER}])" \
       "|(?<![#{LETTER}])(?:" \
-      "(?:[Kk]ept|[Kk]eeps|[Kk]eep) +(?:her|his|their|my|our) +(?:family|maiden|last|old)" \
+      "(?:[Kk]ept|[Kk]eeps|[Kk]eep) +(?:her|his|their|my|our) +(?:(?:old|original) +)?" \
+      "(?:family|maiden|last|old)" \
       " +name *[:,\\-–—]?" \
       "|[Nn]ame +before +(?:marriage|(?:she|he|they) +(?:got +)?married|the +wedding)" \
       " +(?:was|is) *[:,\\-–—]?" \
@@ -951,7 +985,11 @@ module Vicary
       "|(?<![#{LETTER}])(?:was|were) +born +(#{SURNAME_ANY})" \
       "(?=,? +(?:and|but) +(?:took|changed|kept|became|then))" \
       "|(?<![#{LETTER}])(?:was|were) +an? +(#{SURNAME_ANY})" \
-      " +before +(?:she|he|they) +(?:got +)?married",
+      " +before +(?:she|he|they) +(?:got +)?married" \
+      "|(?<![#{LETTER}])(?:was|were) +an? +(#{SURNAME_ANY}) +first(?![#{LETTER}])" \
+      "(?=[^.!?\\n]{0,40}?(?<![#{LETTER}])(?:[Mm]om|[Mm]other|[Mm]um)(?![#{LETTER}]))" \
+      "|(?<![#{LETTER}])married,? +(?:my +(?:mom|mother|mum)|she) +was +an? +(#{SURNAME_ANY})" \
+      "|(?<![#{LETTER}])family,? +the +(#{SURNAME_ANY}) +family(?![#{LETTER}])",
     )
 
     # Lower-case words after a surname cue that describe the name rather than give
@@ -1015,6 +1053,8 @@ module Vicary
     MORE_AFTER = Regexp.new(
       "\\A(?:'s)? +(?:is|was) +(?:my|our) +" \
       "(?!(?:all[ -]+time +)?(?:favou?rite|hero|idol|role +model|inspiration)(?![a-z]))" \
+      "|\\A +(?:is|was) +the +(?:[a-z]+est|best|worst|most +[a-z]+) +#{PEOPLE}" \
+      " +(?:in|at|i)(?![a-z])" \
       "|\\A +(?:lives|lived) +(?:next +door|down +the +street|across +the +street" \
       "|near +(?:me|us)|by +(?:me|us)|on +my +street|[a-z]+ +doors? +down)" \
       "|\\A +(?:always +|sometimes +|never +)?(?:lets|let|lent|lends|gave|gives|drove" \
@@ -1870,14 +1910,17 @@ module Vicary
       end
 
       # A lone sentence-initial capital, outside emphasis, that {.leads_a_clause?}
-      # and that the document never writes lower-case. A heading does not exempt
-      # it: the lower-case verb shows the line is not in title case, so its first
-      # capital is a sentence start's.
+      # or that a first-person contact frame ties to the writer ("Minfong is my best
+      # friend", "Minfong and I"), and that the document never writes lower-case. A
+      # heading does not exempt it: the lower-case verb shows the line is not in
+      # title case, so its first capital is a sentence start's.
       def subject_of_a_clause?(run, start, finish, text, starts, emphasis)
         run.length == 1 && starts.include?(start) &&
           !common_lower_case_word?(run[0]) &&
           !overlaps?(emphasis, start, finish) &&
-          leads_a_clause?(text, finish) &&
+          (leads_a_clause?(text, finish) ||
+           (run[0].length > 1 && !run[0].downcase.end_with?("ly") && # "Thirdly, my friend"
+            names_someone_the_writer_knows?(text, start, finish))) &&
           !written_lower_case_elsewhere?(text, run[0])
       end
 
@@ -2713,6 +2756,7 @@ module Vicary
       def lowercase_place_span(words, trailing)
         good = words.map { |w| lowercase_place_word?(w) }
         if trailing
+          good = good.each_with_index.map { |g, i| g && !PLACE_OBJECT_VERBS_LC.include?(fold(words[i])) }
           return nil unless good[-1]
 
           first = words.length - 1
@@ -2800,16 +2844,22 @@ module Vicary
       end
 
       # The contact frames that hold up on lowercase text, without a capital to help.
-      # The frames that follow the name ("x and i", "x, my cousin") do not count here:
-      # they fired on ordinary words ("facebook and i"). A relation or kin frame also
-      # needs the next word not to be a verb's object, and a relation frame a comma.
+      # Besides the shared frames: the writer after the name ("x and i", "x told me"),
+      # a line of dialogue's speaker ('"wait up!" yelled x'), "do you know x?" and
+      # "playing with x". A relation or kin frame also needs the next word not to be a
+      # verb's object, and a relation a comma on either side of the name.
       def frames_a_lowercase_name?(text, start, finish)
         before = text[[0, start - RELATION_WINDOW].max...start].to_s.downcase
         after = text[finish, RELATION_WINDOW].to_s.downcase
         return true if writer_meets?(before, after) || COORDINATED_BEFORE.match?(before) ||
-                       more_contact_frames?(before, after)
+                       more_contact_frames?(before, after) || LOWERCASE_PEER_BEFORE.match?(before) ||
+                       (LOWERCASE_PEER_AFTER.match?(after) && SUBJECT_OR_COMPANION_SLOT.match?(before)) ||
+                       (ASKED_ABOUT_BEFORE.match?(before) && after.lstrip.start_with?("?"))
 
         relation = RELATION_ATTACHED_BEFORE.match(before)
+        # "my friend, x," but not "my friends face," (a plural relation is a possessive).
+        return true if relation && after.start_with?(",") && !relation[0].rstrip.end_with?("s")
+
         return false unless KIN_TITLE_BEFORE.match?(before[[before.length - 16, 0].max..]) ||
                             (relation && relation[0].include?(","))
 
