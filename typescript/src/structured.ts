@@ -130,7 +130,7 @@ const STREET_SUFFIX =
   "st|Ridges?|River|Roads|Route|Row|Rue|Run|Shoals?|Shores?|Skyway|Springs?|Spurs?|Squa" +
   "res|Station|Stravenue|Stream|Streets|Summit|Throughway|Trace|Track|Trafficway|Tunnel" +
   "|Turnpike|Underpass|Unions?|Valleys?|Viaduct|Views?|Villages?|Ville|Vista|Walks?|Wal" +
-  "l|Ways|Wells?|Park)";
+  "l|Ways|Wells?|Park|Circles|Fords?|Forges|Keys?|Land|Loaf|Locks?|Mall|Mission|Parkways|Via)";
 
 /** Prepositions that make a four-digit year a date rather than a house number. */
 const YEAR_NOT_AFTER = ['in', 'In', 'IN', 'by', 'By', 'of', 'Of', 'since', 'Since', 'until', 'Until', 'from', 'From', 'after', 'After', 'before', 'Before', 'during', 'During', 'around', 'Around', 'circa', 'Circa', 'year', 'Year', 'the', 'The', 'a', 'A', 'new', 'New']
@@ -170,7 +170,26 @@ const ADDRESS_LC = rx(
     `(?:\\s*,?\\s*(?:apt|apartment|suite|ste|unit|#)\\.?\\s*[${W}-]+)?` +
     `(?:(?:,|\\s+in)\\s+(?:[a-z][a-z.'-]*\\s+){0,2}[a-z][a-z.'-]*` +
     `(?=,?\\s+(?:${USPS_STATES.toLowerCase()})\\b|,?\\s+\\d{5}\\b))?`,
-  "gu",
+  "gud",
+);
+
+/** What says a lowercase number-and-street run is an address: a cue right before it
+ * ("we live at", "ship it to", "return to:", "come over it is"), or a unit, a state code or a ZIP right after it. */
+const ADDRESS_CUE_BEFORE_LC = rx(
+  "(?:(?<![a-z])(?:live|lives|lived|living|stay|stays|staying|house|home|address|apartment" +
+    "|party|located|moved|move)(?:[ \\t]+(?:is|was|at|to|on))?" +
+    "|(?<![a-z])(?:ship|send|mail|deliver|bring|return)[ \\t]+" +
+    "(?:it|them|this|that|everything)?[ \\t]*to:?" +
+    "|(?<![a-z])return[ \\t]+to[ \\t]*:" +
+    "|(?<![a-z])come[ \\t]+over[ \\t]+(?:it|it's|its)(?:[ \\t]+is)?" +
+    ")[ \\t]+(?![\\s\\S])",
+  "u",
+);
+const ADDRESS_CONFIRMED_AFTER_LC = rx(
+  "\\s*,?\\s*(?:apt|apartment|suite|ste|unit|#)\\b" +
+    "|(?:,|\\s+in)?\\s+(?:[a-z][a-z.'-]*\\s+){0,2}[a-z][a-z.'-]*,?" +
+    `\\s+(?:${USPS_STATES.toLowerCase()}),?\\s+\\d{5}\\b`,
+  "uy",
 );
 
 /** A ZIP within a few words after an address the lowercase pass found: ", id 83702". */
@@ -193,15 +212,15 @@ function strip(text: string, chars: string): string {
   return text.slice(a, b);
 }
 
-/** No stop word among the street words, and a name-like one before a rare suffix. */
-function lowercaseAddressOk(words: string, suffix: string): boolean {
+/** No stop word among the street words, and a name-like one before a rare suffix; `confirmed` (a cue before, or a unit, city, state or ZIP after) stands in for the name-like word. */
+function lowercaseAddressOk(words: string, suffix: string, confirmed = false): boolean {
   const tokens = stripSplit(words);
   const swapped = activeLists();
   const stops = swapped === null ? STOP_WORDS : swapped.stopWords;
   if (tokens.some((t) => stops.has(strip(t, ".'-")))) return false;
   // A common plural after the number counts things: "2 kids per court".
-  if (tokens[0]!.endsWith("s") && isACommonLowerCaseWord(tokens[0]!)) return false;
-  return CORE_STREET_SUFFIXES.has(strip(suffix, ".")) ||
+  if (tokens[0]!.endsWith("s") && isACommonLowerCaseWord(tokens[0]!) && !confirmed) return false;
+  return confirmed || CORE_STREET_SUFFIXES.has(strip(suffix, ".")) ||
     tokens.some((t) => !isACommonLowerCaseWord(strip(t, ".'-")));
 }
 
@@ -681,7 +700,10 @@ export function maskStructured(
 
   // A street address written in lowercase, after the cased pattern had its turn.
   for (const m of text.matchAll(ADDRESS_LC)) {
-    if (lowercaseAddressOk(m[1]!, m[2]!)) {
+    ADDRESS_CONFIRMED_AFTER_LC.lastIndex = m.indices![2]![1];
+    const confirmed = ADDRESS_CUE_BEFORE_LC.test(text.slice(Math.max(0, m.index - 30), m.index)) ||
+      ADDRESS_CONFIRMED_AFTER_LC.test(text);
+    if (lowercaseAddressOk(m[1]!, m[2]!, confirmed)) {
       const end = m.index + m[0].length;
       claim(m.index, end, "ADDRESS");
       ZIP_AFTER_ADDRESS.lastIndex = end;

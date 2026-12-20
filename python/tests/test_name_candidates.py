@@ -2339,3 +2339,37 @@ def test_cued_surnames(text, found):
     got = nc.cued_surnames(text)
     assert [c.text for c in got] == found
     assert all(text[c.start:c.end] == c.text and c.kind == "NAME" for c in got)
+
+
+_GUARD = build_redactor_if_enabled("guard-native")
+
+
+@pytest.mark.parametrize(("text", "word", "masked"), [
+    # A salutation names who the letter is to; a role or a publication is no one.
+    ("dear okonkwo,\ni hope you are well.", "okonkwo", True),
+    ("hi tavita! see you soon.", "tavita", True),
+    ("dear newspaper, computers are great.", "newspaper", False),
+    ("dear newspaper editor, i think this.", "editor", False),
+    ("dear newstimes, i really think that.", "newstimes", False),
+    ("dear state legislator, you should vote.", "legislator", False),
+    # A kin noun, then the name's own verb; a missing 's leaves a noun, not a name.
+    ("my sister zheng is in college.", "zheng", True),
+    ("my mom (aachal) works nights.", "aachal", True),
+    ("the look on my mom face could never be replaced.", "face", False),
+    # A peer's role, then the verb that names them.
+    ("my partner for the science fair was dravid.", "dravid", True),
+    ("the team captains were okafor and lindqvist.", "okafor", True),
+    ("all of my friends were mirthful and talkative.", "mirthful", False),
+    ("his family and friends are immigrants and how hard they worked.", "immigrants", False),
+    # An opponent in a game, never the object of "a law against".
+    ("i beat tavita at chess.", "tavita", True),
+    ("we played against ruangsri in the final.", "ruangsri", True),
+    ("i am against censorship in libraries.", "censorship", False),
+    ("there was a law against airships in the city.", "airships", False),
+    # A surname with its sisters or kids, read only in a mother or marriage sentence.
+    ("my mom was the youngest of the okafor girls before she married.", "okafor", True),
+    ("we don't want the littler kids to go home and tell their mom.", "littler", False),
+])
+def test_lowercase_frames_name_a_person_and_not_a_role(text, word, masked):
+    out = _GUARD.redact_inbound(text).text
+    assert (word not in out) is masked, out

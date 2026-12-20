@@ -2963,6 +2963,73 @@ const SUBJECT_OR_COMPANION_SLOT = new RegExp(
 /** "do you know x?": asked about by name, so a person. */
 const ASKED_ABOUT_BEFORE = /(?<![a-z])(?:do|did) +you +(?:know|remember|like) +(?![\s\S])/u;
 
+/** A letter or note's salutation: "dear luis,", "hi charan!". The word after is who it is to. */
+const VOCATIVE_BEFORE = rx("(?:^|[\\n.!?:]\\s*)(?:dear|hi|hey|hello)\\s+(?![\\s\\S])", "u");
+const NOT_ADDRESSED: ReadonlySet<string> = new Set([
+  "sir", "madam", "diary", "reader", "readers", "everyone", "everybody", "all", "guys", "friend",
+  "friends", "mom", "dad", "teacher", "principal", "team", "class", "world", "there", "future",
+  "self", "parents", "editor", "editors", "journalist", "company", "legislator", "senator",
+  "governor", "mayor", "superintendent", "board", "council", "committee", "community",
+  "citizens", "people", "residents", "students", "staff", "family", "librarian", "librarians",
+  "officials", "state", "local", "mr", "mrs", "ms",
+]);
+/** A letter's addressee that is a publication, not a person: "dear newspaper,", "dear newstimes,". */
+const PUBLICATION = /news|papers?(?![\s\S])|times(?![\s\S])|journal/u;
+/** A kin noun of the writer's right before a name, no comma: "my sister zheng is", "my mom (aachal) works". */
+const KIN_BEFORE_LC = rx(
+  "(?<![a-z])(?:my|our)\\s+(?:(?:little|big|older|younger|baby|twin|step|half|best)\\s+)?" +
+    "(?:sister|brother|sis|bro|mom|mother|mum|mama|dad|father|papa|cousin|aunt|auntie|uncle" +
+    "|grandma|grandpa|granny|stepmom|stepdad|stepsister|stepbrother|son|daughter|niece|nephew" +
+    "|friend|bff|neighbor|neighbour)\\s+(\\(\\s*)?(?![\\s\\S])",
+  "u",
+);
+/** What a kin's missing 's leaves before a verb: "my mom face could", "my dad car was". */
+const POSSESSED_NOUN: ReadonlySet<string> = new Set([
+  "face", "car", "truck", "house", "home", "room", "phone", "job", "work", "birthday", "hair",
+  "voice", "eyes", "hand", "hands", "dog", "cat", "friend", "friends", "boss", "boyfriend",
+  "girlfriend", "wife", "husband", "side", "family", "name", "cooking", "food", "office",
+  "computer", "laptop", "garden", "yard", "bike", "favorite", "idea", "rule", "rules",
+]);
+/** What a name's own clause goes on with: an auxiliary or a past tense, never an object. */
+const AFTER_A_NAME: ReadonlySet<string> = new Set([
+  "is", "was", "has", "had", "will", "would", "can", "could", "does", "did", "isn't", "wasn't",
+  "doesn't", "didn't", "can't", "won't", "always", "never", "just", "also", "still",
+  "ate", "went", "came", "made", "took", "got", "gave", "saw", "ran", "said", "told", "left",
+  "fell", "broke", "drove", "rode", "won", "lost", "sang", "threw", "wrote", "bought", "brought",
+  "caught", "taught", "found", "kept", "slept", "sat", "stood", "built", "felt", "heard", "held",
+  "knew", "met", "paid", "sent", "thought", "wore", "hid", "fought", "flew", "grew", "drew",
+  "became", "began", "forgot", "works", "lives", "likes", "loves", "says", "wants", "gets",
+  "goes",
+]);
+/** A relation or a peer's role, then the verb that names them: "my partner for the science fair was x". */
+const PREDICATE_NAMES_BEFORE = rx(
+  "(?:(?<![a-z])(?:my|our)\\s+(?:[a-z'’-]+\\s+){0,2}" +
+    "(?:partner|friend|bff|buddy|teammate|classmate|neighbor|neighbour|crush|cousin|tutor|coach" +
+    "|lab\\s+partner|seat\\s+partner|best\\s+friend)" +
+    "(?:\\s+(?:for|in|on|at|from)\\s+(?:[a-z'’-]+\\s+){0,3}?[a-z'’-]+)?" +
+    "|(?:person|kid|student|one|girl|boy|guy|player)\\s+(?:in|on|at)\\s+(?:my|our)\\s+" +
+    "(?:class|grade|school|team|bus|street))" +
+    "\\s+(?:is|was|will\\s+be)\\s+(?:probably\\s+|definitely\\s+|still\\s+|now\\s+)?(?![\\s\\S])",
+  "u",
+);
+const AUXILIARIES: ReadonlySet<string> = new Set([
+  "is", "was", "has", "had", "will", "would", "can", "could", "does", "did",
+]);
+/** Who the writer or a peer plays against: "nobody can beat nelson at four square". */
+const OPPONENT_BEFORE = rx(
+  "(?<![a-z])(?:beat|beats|versus|vs\\.?" +
+    "|(?:play|plays|played|playing|race|raced|racing|wrestled|competed|went\\s+up)\\s+against)\\s+(?![\\s\\S])",
+  "u",
+);
+const NOT_A_PREDICATE_NAME: ReadonlySet<string> = new Set(["hilarious", "bossy", "rich", "absent", "gone", "home"]);
+/** Two people who are the same kind of thing: "team captains were x and jaylen". */
+const ROLE_PAIR_BEFORE = rx(
+  "(?<![a-z])(?:captains|partners|winners|leaders|teammates|twins|finalists)" +
+    "\\s+(?:were|are)\\s+(?![\\s\\S])",
+  "u",
+);
+const PREDICATE_AFTER = rx("^\\s*(?:[,.!?;]|$|\\s+and\\s)", "u");
+
 /** Endings that make a second word a verb or an adverb ("me and libni skedaddled"). */
 const VERB_SHAPED = ["ed", "ing", "ly"] as const;
 
@@ -2979,6 +3046,34 @@ const LOWER_TOKEN_AT_START = new RegExp(LOWER_TOKEN.source, "uy");
 function framesALowercaseName(text: string, start: number, end: number): boolean {
   const before = text.slice(Math.max(0, start - RELATION_WINDOW), start).toLowerCase();
   const after = text.slice(end, end + RELATION_WINDOW).toLowerCase();
+  const word = fold(text.slice(start, end).split(" ")[0]!);
+  if (
+    VOCATIVE_BEFORE.test(before) && (after[0] === "," || after[0] === "!") &&
+    !splitWs(text.slice(start, end).toLowerCase()).some((w) => {
+      const f = fold(w);
+      return NOT_ADDRESSED.has(f) || PUBLICATION.test(f);
+    })
+  ) {
+    return true;
+  }
+  const kin = KIN_BEFORE_LC.exec(before);
+  if (kin !== null && !POSSESSED_NOUN.has(word)) {
+    const rest = after.trimStart();
+    LOWER_TOKEN_AT_START.lastIndex = 0;
+    const nxt = LOWER_TOKEN_AT_START.exec(rest);
+    if (
+      (kin[1] !== undefined && rest.startsWith(")")) ||
+      (after[0] === " " && nxt !== null && AFTER_A_NAME.has(nxt[0]) &&
+        (AUXILIARIES.has(nxt[0]) || !(word.endsWith("s") || word.endsWith("ed") || word.endsWith("ing"))))
+    ) {
+      return true;
+    }
+  }
+  if (PREDICATE_NAMES_BEFORE.test(before) && !NOT_A_PREDICATE_NAME.has(word) && PREDICATE_AFTER.test(after)) {
+    return true;
+  }
+  if (ROLE_PAIR_BEFORE.test(before) && after.startsWith(" and ")) return true;
+  if (OPPONENT_BEFORE.test(before) && /^ (?:at|in) /u.test(after)) return true;
   if (
     writerMeets(before, after) ||
     COORDINATED_BEFORE.test(before) ||
@@ -3723,7 +3818,7 @@ const SURNAME_WORD = `[${UPPER}][${LETTER}'’-]*`;
 const SURNAME_ANY = `[${LETTER}][${LETTER}'’-]*`;
 const SURNAME_CUE = new RegExp(
   `(?<![${LETTER}])(?:` +
-    `[Mm]aiden +[Nn]ame(?: +(?:was|is)| *[:,\\-–—])` +
+    `[Mm]aiden +[Nn]ame(?: +(?:was|is)| *[:,\\-–—])(?: *(?:which|that|and +it) +(?:is|was))?` +
     `|(?:(?:[Ll]ast|[Ff]amily|[Mm]aiden|[Oo]ld|[Hh]er|[Mm]y +[Mm]om(?:'s|’s)) +[Nn]ame|[Ss]urname)` +
     ` +used +to +be` +
     `|(?:[Mm]om|[Mm]other|[Mm]um) +grew +up +as` +
@@ -3753,6 +3848,29 @@ const SURNAME_CUE = new RegExp(
   "gdu",
 );
 
+/**
+ * Surname cues that hold only in a sentence about a mother or a marriage: "before my mom
+ * married my dad, her last name was king", "everybody knew her as the youngest khurana
+ * girl". Without that sentence, "his last name is Capulet" is a book report.
+ */
+const SURNAME_CUE_IN_CONTEXT = new RegExp(
+  `(?<![${LETTER}])(?:[Hh]er|[Hh]is|[Tt]heir) +(?:(?:old|original|real) +)?` +
+    `(?:last|family|maiden) +name +(?:was|is) *[:,\\-–—]? *(${SURNAME_ANY})` +
+    `|(?<![${LETTER}])(?:as|was|were|is|of) +(?:the +|one +of +the +)?` +
+    `(?:(?:youngest|oldest|eldest|middle|only|little|baby|last|first) +)?(${SURNAME_ANY})` +
+    ` +(?:girls?|sisters?|kids?|children|family|clan|household)(?![${LETTER}])`,
+  "gdu",
+);
+const MOTHER_OR_MARRIAGE =
+  /(?<![a-z])(?:mom|mother|mum|mama|grandma|grandmother|married|marriage|wedding|maiden)(?![a-z])/iu;
+
+/** The sentence holding `text[start:end]`: from the last terminator before to the next. */
+function sentenceText(text: string, start: number, end: number): string {
+  const head = Math.max(...[".", "!", "?", "\n"].map((c) => (start === 0 ? -1 : text.lastIndexOf(c, start - 1)))) + 1;
+  const tails = [".", "!", "?", "\n"].map((c) => text.indexOf(c, end)).filter((i) => i >= 0);
+  return text.slice(head, tails.length > 0 ? Math.min(...tails) : text.length);
+}
+
 /** Lower-case words after a surname cue that describe the name rather than give it. */
 const SURNAME_NOT_WORDS: ReadonlySet<string> = new Set(["hyphenated", "spelled", "spelt", "pronounced"]);
 
@@ -3770,7 +3888,9 @@ function startsUpper(ch: string): boolean {
 /** Every surname a maiden-name or last-name cue declares, as NAME candidates. */
 export function cuedSurnames(text: string): Candidate[] {
   const found: Candidate[] = [];
-  for (const m of text.matchAll(SURNAME_CUE)) {
+  const contextual = [...text.matchAll(SURNAME_CUE_IN_CONTEXT)].filter((m) =>
+    MOTHER_OR_MARRIAGE.test(sentenceText(text, m.index, m.index + m[0].length)));
+  for (const m of [...text.matchAll(SURNAME_CUE), ...contextual]) {
     // The first group that matched; `indices` carries where, whatever follows it.
     let group = 1;
     while (m[group] === undefined) group++;
@@ -3780,7 +3900,9 @@ export function cuedSurnames(text: string): Candidate[] {
       end = start + m[group]!.split(" ")[0]!.length;
       if (!isCuedSurname(text.slice(start, end))) continue;
     }
-    found.push({ text: text.slice(start, end), start, end, kind: "NAME" });
+    if (!found.some((f) => f.start === start && f.end === end)) {
+      found.push({ text: text.slice(start, end), start, end, kind: "NAME" });
+    }
   }
   return found;
 }
@@ -3806,6 +3928,8 @@ const PLACE_CUE_HEAD =
     `|(?:[Mm]y|[Oo]ur) +(?:family|parents|ancestors?) +(?:is|are|was|were|came|comes|come)` +
     ` +(?:originally +)?from` +
     `|(?:[Mm]y|[Oo]ur) +(?:hometown|home +town|birthplace|birth +place) +(?:is|was)(?: +in)?` +
+    `|(?:[Mm]y|[Oo]ur) +(?:very +)?(?:first|old|original|childhood|baby|real)` +
+    ` +(?:home|house|apartment|town) +(?:is|was)(?: +in)?` +
     `|(?:[Bb]irth ?[Pp]lace|[Pp]lace +of +[Bb]irth|[Hh]ome ?[Tt]own) *:` +
     `|(?:[Mm]y|[Oo]ur) +(?:mom|mother|mum|dad|father|parents) +had +(?:me|us) +in` +
     `|(?:[Ii]|[Ww]e) +(?:was|were) +(?:a +baby|babies|little|tiny) +in` +
@@ -3861,15 +3985,17 @@ const PLACE_TRAIL_LC = new RegExp(
   "gu",
 );
 
+/** A parallel participle after "Born in X," shares its subject: "born in boise, raised in texas". */
+const BORN_LEAD_GOES_ON = "(?:and +)?(?:[Rr]aised|[Gg]rew +up|[Mm]oved|[Ll]ived)";
 /** A sentence that opens "Born in X," and goes on as the writer ("Born in Boise, I ..."). */
 const PLACE_BORN_LEAD = new RegExp(
   `(?<![${LETTER}] )(?<![${LETTER}])[Bb]orn(?: +and +raised)? +in +(` +
-    `${PLACE_WORD}(?: ${PLACE_WORD}){0,2})(?=, +(?:I|[Ww]e)(?![${LETTER}]))`,
+    `${PLACE_WORD}(?: ${PLACE_WORD}){0,2})(?=, +(?:I|[Ww]e|${BORN_LEAD_GOES_ON})(?![${LETTER}]))`,
   "gu",
 );
 const PLACE_BORN_LEAD_LC = new RegExp(
   `(?<![${LETTER}] )(?<![${LETTER}])[Bb]orn(?: +and +raised)? +in +(` +
-    `${PLACE_WORD_LC}(?: ${PLACE_WORD_LC}){0,2})(?=, +(?:[Ii]|[Ww]e)(?![${LETTER}]))`,
+    `${PLACE_WORD_LC}(?: ${PLACE_WORD_LC}){0,2})(?=, +(?:[Ii]|[Ww]e|${BORN_LEAD_GOES_ON})(?![${LETTER}]))`,
   "gu",
 );
 /** What opens a trailing cue but is no place: "This is my hometown", "Mom is my home". */

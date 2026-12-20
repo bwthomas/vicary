@@ -114,7 +114,7 @@ module Vicary
       'st|Ridges?|River|Roads|Route|Row|Rue|Run|Shoals?|Shores?|Skyway|Springs?|Spurs?|Squa' \
       'res|Station|Stravenue|Stream|Streets|Summit|Throughway|Trace|Track|Trafficway|Tunnel' \
       '|Turnpike|Underpass|Unions?|Valleys?|Viaduct|Views?|Villages?|Ville|Vista|Walks?|Wal' \
-      'l|Ways|Wells?|Park)'
+      'l|Ways|Wells?|Park|Circles|Fords?|Forges|Keys?|Land|Loaf|Locks?|Mall|Mission|Parkways|Via)'
 
     # Prepositions that make a four-digit year a date rather than a house number.
     YEAR_NOT_AFTER = %w[in In IN by By of Of since Since until Until from From after After
@@ -166,17 +166,37 @@ module Vicary
     SENTENCE_END = /[.!?\n]/
 
     # No stop word among the street words, and a name-like one before a rare suffix.
-    def self.lowercase_address_ok?(words, suffix)
+    # `confirmed` (an address cue before it, or a unit, city, state or ZIP after it) stands in
+    # for the name-like word: "we live at 010 petty drives in garciahaven, sc".
+    def self.lowercase_address_ok?(words, suffix, confirmed = false)
       tokens = Whitespace.split(words)
       stops = Lexicon.stop_words
       trim = ->(t) { t.gsub(/\A[.'-]+|[.'-]+\z/, "") }
       return false if tokens.any? { |t| stops.include?(trim.call(t)) }
       # A common plural after the number counts things: "2 kids per court".
-      return false if tokens[0].end_with?("s") && Candidates.a_common_lower_case_word?(tokens[0])
+      return false if tokens[0].end_with?("s") && Candidates.a_common_lower_case_word?(tokens[0]) && !confirmed
 
-      CORE_STREET_SUFFIXES.include?(suffix.sub(/\.+\z/, "")) ||
+      confirmed || CORE_STREET_SUFFIXES.include?(suffix.sub(/\.+\z/, "")) ||
         tokens.any? { |t| !Candidates.a_common_lower_case_word?(trim.call(t)) }
     end
+
+    # What says a lowercase number-and-street run is an address: a cue right before it
+    # ("we live at", "our house at", "ship it to", "return to:", "come over it is"), or a
+    # unit, a state code or a ZIP right after it.
+    ADDRESS_CUE_BEFORE_LC = Regexp.new(
+      '(?:(?<![a-z])(?:live|lives|lived|living|stay|stays|staying|house|home|address|apartment' \
+      '|party|located|moved|move)(?:[ \t]+(?:is|was|at|to|on))?' \
+      '|(?<![a-z])(?:ship|send|mail|deliver|bring|return)[ \t]+' \
+      '(?:it|them|this|that|everything)?[ \t]*to:?' \
+      '|(?<![a-z])return[ \t]+to[ \t]*:' \
+      "|(?<![a-z])come[ \\t]+over[ \\t]+(?:it|it's|its)(?:[ \\t]+is)?" \
+      ')[ \t]+\z',
+    )
+    ADDRESS_CONFIRMED_AFTER_LC = Regexp.new(
+      '\G(?:\p{White_Space}*,?\p{White_Space}*(?:apt|apartment|suite|ste|unit|\#)\b' \
+      "|(?:,|\\p{White_Space}+in)?\\p{White_Space}+(?:[a-z][a-z.'-]*\\p{White_Space}+){0,2}[a-z][a-z.'-]*,?" \
+      "\\p{White_Space}+(?:#{USPS_STATES.downcase}),?\\p{White_Space}+\\d{5}\\b)",
+    )
 
     # US ZIP, with the optional +4. Bounded so it can't eat a 5-digit year range.
     # `\Z` rather than `$` — see the dialect note above.
@@ -567,7 +587,9 @@ module Vicary
 
         # A street address written in lowercase, after the cased pattern had its turn.
         scan_spans(text, ADDRESS_LC) do |m|
-          next unless lowercase_address_ok?(m[1], m[2])
+          confirmed = ADDRESS_CUE_BEFORE_LC.match?(text[[0, m.begin(0) - 30].max...m.begin(0)].to_s) ||
+                      !ADDRESS_CONFIRMED_AFTER_LC.match(text, m.end(2)).nil?
+          next unless lowercase_address_ok?(m[1], m[2], confirmed)
 
           claim.call(m.begin(0), m.end(0), "ADDRESS")
           z = ZIP_AFTER_ADDRESS.match(text[m.end(0), 40])

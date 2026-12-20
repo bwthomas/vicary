@@ -491,3 +491,31 @@ test("the sixth draw's place, maiden and peer frames", () => {
     assert.equal(run(text), expected, text);
   }
 });
+
+// The seventh draw's salutation, kin, role-pair and opponent frames, as the Python suite pins them.
+test("lowercase frames name a person and not a role", () => {
+  for (const [text, word, masked] of [
+    ["dear okonkwo,\ni hope you are well.", "okonkwo", true],
+    ["hi tavita! see you soon.", "tavita", true],
+    ["dear newspaper, computers are great.", "newspaper", false],
+    ["dear newspaper editor, i think this.", "editor", false],
+    ["dear newstimes, i really think that.", "newstimes", false],
+    ["dear state legislator, you should vote.", "legislator", false],
+    ["my sister zheng is in college.", "zheng", true],
+    ["my mom (aachal) works nights.", "aachal", true],
+    ["the look on my mom face could never be replaced.", "face", false],
+    ["my partner for the science fair was dravid.", "dravid", true],
+    ["the team captains were okafor and lindqvist.", "okafor", true],
+    ["all of my friends were mirthful and talkative.", "mirthful", false],
+    ["his family and friends are immigrants and how hard they worked.", "immigrants", false],
+    ["i beat tavita at chess.", "tavita", true],
+    ["we played against ruangsri in the final.", "ruangsri", true],
+    ["i am against censorship in libraries.", "censorship", false],
+    ["there was a law against airships in the city.", "airships", false],
+    ["my mom was the youngest of the okafor girls before she married.", "okafor", true],
+    ["we don't want the littler kids to go home and tell their mom.", "littler", false],
+  ] as const) {
+    const out = redact(text, NO_IDENTITY, { names: "gazetteer-lowercase" });
+    assert.equal(!out.includes(word), masked, `${text} -> ${out}`);
+  }
+});

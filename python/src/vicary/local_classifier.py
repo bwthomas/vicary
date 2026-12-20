@@ -138,7 +138,9 @@ _STREET_SUFFIX = (
     r"|Ranch|Rapids?|Rest|Ridges?|River|Roads|Route|Row|Rue|Run|Shoals?|Shores?"
     r"|Skyway|Springs?|Spurs?|Squares|Station|Stravenue|Stream|Streets|Summit"
     r"|Throughway|Trace|Track|Trafficway|Tunnel|Turnpike|Underpass|Unions?|Valleys?"
-    r"|Viaduct|Views?|Villages?|Ville|Vista|Walks?|Wall|Ways|Wells?|Park)"
+    r"|Viaduct|Views?|Villages?|Ville|Vista|Walks?|Wall|Ways|Wells?|Park"
+    # The rest of Publication 28's suffixes, which Faker's addresses use as well.
+    r"|Circles|Fords?|Forges|Keys?|Land|Loaf|Locks?|Mall|Mission|Parkways|Via)"
 )
 #: Prepositions that make a four-digit year a date rather than a house number. One
 #: fixed-width lookbehind each, so every port compiles them alike.
@@ -204,17 +206,39 @@ _CITY_STATE_ZIP_LC = re.compile(
 _SENTENCE_END = re.compile(r"[.!?\n]")
 
 
-def _lowercase_address_ok(words: str, suffix: str) -> bool:
-    """No stop word among the street words, and a name-like one before a rare suffix."""
+def _lowercase_address_ok(words: str, suffix: str, confirmed: bool = False) -> bool:
+    """No stop word among the street words, and a name-like one before a rare suffix.
+
+    ``confirmed`` (an address cue before it, or a unit, city, state or ZIP after it)
+    stands in for the name-like word: "we live at 010 petty drives in garciahaven, sc".
+    """
     tokens = words.split()
     stops = lexicon.stop_words()
     if any(t.strip(".'-") in stops for t in tokens):
         return False
     # A common plural after the number counts things: "2 kids per court".
-    if tokens[0].endswith("s") and is_a_common_lower_case_word(tokens[0]):
+    if tokens[0].endswith("s") and is_a_common_lower_case_word(tokens[0]) and not confirmed:
         return False
-    return suffix.rstrip(".") in _CORE_STREET_SUFFIXES or any(
+    return confirmed or suffix.rstrip(".") in _CORE_STREET_SUFFIXES or any(
         not is_a_common_lower_case_word(t.strip(".'-")) for t in tokens)
+
+
+#: What says a lowercase number-and-street run is an address: a cue right before it
+#: ("we live at", "our house at", "ship it to", "return to:", "come over it is"), or a
+#: unit, a state code or a ZIP right after it.
+_ADDRESS_CUE_BEFORE_LC = re.compile(
+    r"(?:(?<![a-z])(?:live|lives|lived|living|stay|stays|staying|house|home|address|apartment"
+    r"|party|located|moved|move)(?:[ \t]+(?:is|was|at|to|on))?"
+    r"|(?<![a-z])(?:ship|send|mail|deliver|bring|return)[ \t]+"
+    r"(?:it|them|this|that|everything)?[ \t]*to:?"
+    r"|(?<![a-z])return[ \t]+to[ \t]*:"
+    r"|(?<![a-z])come[ \t]+over[ \t]+(?:it|it's|its)(?:[ \t]+is)?"
+    r")[ \t]+\Z"
+)
+_ADDRESS_CONFIRMED_AFTER_LC = re.compile(
+    rf"\s*,?\s*(?:apt|apartment|suite|ste|unit|\#)\b"
+    rf"|(?:,|\s+in)?\s+(?:[a-z][a-z.'-]*\s+){{0,2}}[a-z][a-z.'-]*,?\s+(?:{_USPS_STATES.lower()}),?\s+\d{{5}}\b"
+)
 
 
 #: US ZIP, with the optional +4. Bounded so it can't eat a 5-digit year range.
@@ -765,7 +789,9 @@ class LocalNameClassifier:
 
         # A street address written in lowercase, after the cased pattern had its turn.
         for m in _ADDRESS_LC.finditer(text):
-            if _lowercase_address_ok(m.group(1), m.group(2)):
+            confirmed = bool(_ADDRESS_CUE_BEFORE_LC.search(text[max(0, m.start() - 30):m.start()])
+                             or _ADDRESS_CONFIRMED_AFTER_LC.match(text, m.end(2)))
+            if _lowercase_address_ok(m.group(1), m.group(2), confirmed):
                 _claim(m.start(), m.end(), "ADDRESS")
                 z = _ZIP_AFTER_ADDRESS.match(text, m.end(), m.end() + 40)
                 if z is not None:

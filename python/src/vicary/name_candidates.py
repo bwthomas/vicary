@@ -2105,6 +2105,70 @@ _SUBJECT_OR_COMPANION_SLOT = re.compile(
 #: "do you know x?": asked about by name, so a person.
 _ASKED_ABOUT_BEFORE = re.compile(r"(?<![a-z])(?:do|did) +you +(?:know|remember|like) +\Z")
 
+#: A letter or note's salutation: "dear luis,", "hi charan!". The word after is who it is to.
+_VOCATIVE_BEFORE = re.compile(r"(?:\A|[\n.!?:]\s*)(?:dear|hi|hey|hello)\s+\Z")
+_NOT_ADDRESSED = frozenset({"sir", "madam", "diary", "reader", "readers", "everyone", "everybody",
+                            "all", "guys", "friend", "friends", "mom", "dad", "teacher",
+                            "principal",
+                            "team", "class", "world", "there", "future", "self", "parents",
+                            "editor", "editors", "journalist", "company", "legislator",
+                            "senator", "governor", "mayor", "superintendent", "board",
+                            "council", "committee", "community", "citizens", "people",
+                            "residents", "students", "staff", "family", "librarian",
+                            "librarians", "officials", "state", "local", "mr", "mrs", "ms"})
+#: A letter's addressee that is a publication, not a person: "dear newspaper,", "dear newstimes,".
+_PUBLICATION = re.compile(r"news|papers?\Z|times\Z|journal")
+#: A kin noun of the writer's right before a name, no comma: "my sister zheng is",
+#: "my mom (aachal) works". Read with what follows (:data:`_AFTER_A_NAME`).
+_KIN_BEFORE_LC = re.compile(
+    r"(?<![a-z])(?:my|our)\s+(?:(?:little|big|older|younger|baby|twin|step|half|best)\s+)?"
+    r"(?:sister|brother|sis|bro|mom|mother|mum|mama|dad|father|papa|cousin|aunt|auntie|uncle"
+    r"|grandma|grandpa|granny|stepmom|stepdad|stepsister|stepbrother|son|daughter|niece|nephew"
+    r"|friend|bff|neighbor|neighbour)\s+(\(\s*)?\Z"
+)
+#: What a kin's missing 's leaves before a verb: "my mom face could", "my dad car was".
+_POSSESSED_NOUN = frozenset({
+    "face", "car", "truck", "house", "home", "room", "phone", "job", "work", "birthday", "hair",
+    "voice", "eyes", "hand", "hands", "dog", "cat", "friend", "friends", "boss", "boyfriend",
+    "girlfriend", "wife", "husband", "side", "family", "name", "cooking", "food", "office",
+    "computer", "laptop", "garden", "yard", "bike", "favorite", "idea", "rule", "rules",
+})
+#: What a name's own clause goes on with: an auxiliary or a past tense, never an object.
+_AFTER_A_NAME = frozenset({
+    "is", "was", "has", "had", "will", "would", "can", "could", "does", "did", "isn't", "wasn't",
+    "doesn't", "didn't", "can't", "won't", "always", "never", "just", "also", "still",
+    "ate", "went", "came", "made", "took", "got", "gave", "saw", "ran", "said", "told", "left",
+    "fell", "broke", "drove", "rode", "won", "lost", "sang", "threw", "wrote", "bought", "brought",
+    "caught", "taught", "found", "kept", "slept", "sat", "stood", "built", "felt", "heard", "held",
+    "knew", "met", "paid", "sent", "thought", "wore", "hid", "fought", "flew", "grew", "drew",
+    "became", "began", "forgot", "works", "lives", "likes", "loves", "says", "wants", "gets",
+    "goes",
+})
+#: A relation or a peer's role, then the verb that names them: "my partner for the
+#: science fair was x", "the smartest person in our class is probably x".
+_PREDICATE_NAMES_BEFORE = re.compile(
+    r"(?:(?<![a-z])(?:my|our)\s+(?:[a-z'’-]+\s+){0,2}"
+    r"(?:partner|friend|bff|buddy|teammate|classmate|neighbor|neighbour|crush|cousin|tutor|coach"
+    r"|lab\s+partner|seat\s+partner|best\s+friend)"
+    r"(?:\s+(?:for|in|on|at|from)\s+(?:[a-z'’-]+\s+){0,3}?[a-z'’-]+)?"
+    r"|(?:person|kid|student|one|girl|boy|guy|player)\s+(?:in|on|at)\s+(?:my|our)\s+"
+    r"(?:class|grade|school|team|bus|street))"
+    r"\s+(?:is|was|will\s+be)\s+(?:probably\s+|definitely\s+|still\s+|now\s+)?\Z"
+)
+_AUXILIARIES = frozenset({"is", "was", "has", "had", "will", "would", "can", "could", "does",
+                          "did"})
+#: Who the writer or a peer plays against: "nobody can beat nelson at four square".
+_OPPONENT_BEFORE = re.compile(
+    r"(?<![a-z])(?:beat|beats|versus|vs\.?"
+    r"|(?:play|plays|played|playing|race|raced|racing|wrestled|competed|went\s+up)\s+against)\s+\Z"
+)
+_NOT_A_PREDICATE_NAME = frozenset({"hilarious", "bossy", "rich", "absent", "gone", "home"})
+#: Two people who are the same kind of thing: "team captains were x and jaylen".
+_ROLE_PAIR_BEFORE = re.compile(
+    r"(?<![a-z])(?:captains|partners|winners|leaders|teammates|twins|finalists)"
+    r"\s+(?:were|are)\s+\Z"
+)
+
 #: Endings that make a second word a verb or an adverb ("me and libni skedaddled").
 _VERB_SHAPED = ("ed", "ing", "ly")
 
@@ -2119,6 +2183,25 @@ def _frames_a_lowercase_name(text: str, start: int, end: int) -> bool:
     """
     before = text[max(0, start - _RELATION_WINDOW):start].lower()
     after = text[end:end + _RELATION_WINDOW].lower()
+    word = _fold(text[start:end].split(" ")[0])
+    if _VOCATIVE_BEFORE.search(before) and after[:1] in (",", "!") and not any(
+            w in _NOT_ADDRESSED or _PUBLICATION.search(w)
+            for w in map(_fold, text[start:end].lower().split())):
+        return True
+    kin = _KIN_BEFORE_LC.search(before)
+    if kin is not None and word not in _POSSESSED_NOUN:
+        nxt = _LOWER_TOKEN.match(after.lstrip())
+        if (kin.group(1) and after.lstrip().startswith(")")) or (
+                after[:1] == " " and nxt is not None and nxt.group(0) in _AFTER_A_NAME
+                and (nxt.group(0) in _AUXILIARIES or not word.endswith(("s", "ed", "ing")))):
+            return True
+    if (_PREDICATE_NAMES_BEFORE.search(before) and word not in _NOT_A_PREDICATE_NAME
+            and re.match(r"\s*(?:[,.!?;]|$|\s+and\s)", after)):
+        return True
+    if _ROLE_PAIR_BEFORE.search(before) and after.startswith(" and "):
+        return True
+    if _OPPONENT_BEFORE.search(before) and re.match(r" (?:at|in) ", after):
+        return True
     if writer_meets(before, after) or _COORDINATED_BEFORE.search(before) or (
             more_contact_frames(before, after)) or _LOWERCASE_PEER_BEFORE.search(before) or (
             _LOWERCASE_PEER_AFTER.match(after)
@@ -3626,7 +3709,7 @@ _SURNAME_WORD = r"[" + _UPPER + r"][" + _LETTER + r"'’-]*"
 _SURNAME_ANY = r"[" + _LETTER + r"][" + _LETTER + r"'’-]*"
 _SURNAME_CUE = re.compile(
     r"(?<![" + _LETTER + r"])(?:"
-    r"[Mm]aiden +[Nn]ame(?: +(?:was|is)| *[:,\-–—])"
+    r"[Mm]aiden +[Nn]ame(?: +(?:was|is)| *[:,\-–—])(?: *(?:which|that|and +it) +(?:is|was))?"
     r"|(?:(?:[Ll]ast|[Ff]amily|[Mm]aiden|[Oo]ld|[Hh]er|[Mm]y +[Mm]om(?:'s|’s)) +[Nn]ame|[Ss]urname)"
     r" +used +to +be"
     r"|(?:[Mm]om|[Mm]other|[Mm]um) +grew +up +as"
@@ -3672,17 +3755,43 @@ def _is_cued_surname(word: str) -> bool:
     )
 
 
+#: Surname cues that hold only in a sentence about a mother or a marriage: "before my
+#: mom married my dad, her last name was king", "everybody knew her as the youngest
+#: khurana girl". Without that sentence, "his last name is Capulet" is a book report.
+_SURNAME_CUE_IN_CONTEXT = re.compile(
+    r"(?<![" + _LETTER + r"])(?:[Hh]er|[Hh]is|[Tt]heir) +(?:(?:old|original|real) +)?"
+    r"(?:last|family|maiden) +name +(?:was|is) *[:,\-–—]? *(" + _SURNAME_ANY + r")"
+    r"|(?<![" + _LETTER + r"])(?:as|was|were|is|of) +(?:the +|one +of +the +)?"
+    r"(?:(?:youngest|oldest|eldest|middle|only|little|baby|last|first) +)?(" + _SURNAME_ANY + r")"
+    r" +(?:girls?|sisters?|kids?|children|family|clan|household)(?![" + _LETTER + r"])"
+)
+_MOTHER_OR_MARRIAGE = re.compile(
+    r"(?<![a-z])(?:mom|mother|mum|mama|grandma|grandmother|married|marriage|wedding|maiden)"
+    r"(?![a-z])", re.IGNORECASE
+)
+
+
+def _sentence_text(text: str, start: int, end: int) -> str:
+    """The sentence holding ``text[start:end]``: from the last terminator before to the next."""
+    head = max(text.rfind(c, 0, start) for c in ".!?\n") + 1
+    tails = [i for i in (text.find(c, end) for c in ".!?\n") if i >= 0]
+    return text[head:min(tails) if tails else len(text)]
+
+
 def cued_surnames(text: str) -> list[Candidate]:
     """Every surname a maiden-name or last-name cue declares, as NAME candidates."""
-    found = []
-    for m in _SURNAME_CUE.finditer(text):
-        group = next(g for g in range(1, _SURNAME_CUE.groups + 1) if m.group(g) is not None)
+    found: list[Candidate] = []
+    contextual = [m for m in _SURNAME_CUE_IN_CONTEXT.finditer(text)
+                  if _MOTHER_OR_MARRIAGE.search(_sentence_text(text, m.start(), m.end()))]
+    for m in [*_SURNAME_CUE.finditer(text), *contextual]:
+        group = next(g for g in range(1, m.re.groups + 1) if m.group(g) is not None)
         start, end = m.start(group), m.end(group)
         if not text[start].isupper():
             end = start + len(m.group(group).split(" ")[0])
             if not _is_cued_surname(text[start:end]):
                 continue
-        found.append(Candidate(text[start:end], start, end))
+        if not any(f.start == start and f.end == end for f in found):
+            found.append(Candidate(text[start:end], start, end))
     return found
 
 
@@ -3707,6 +3816,8 @@ _PLACE_CUE_HEAD = (
     r"|(?:[Mm]y|[Oo]ur) +(?:family|parents|ancestors?) +(?:is|are|was|were|came|comes|come)"
     r" +(?:originally +)?from"
     r"|(?:[Mm]y|[Oo]ur) +(?:hometown|home +town|birthplace|birth +place) +(?:is|was)(?: +in)?"
+    r"|(?:[Mm]y|[Oo]ur) +(?:very +)?(?:first|old|original|childhood|baby|real)"
+    r" +(?:home|house|apartment|town) +(?:is|was)(?: +in)?"
     r"|(?:[Bb]irth ?[Pp]lace|[Pp]lace +of +[Bb]irth|[Hh]ome ?[Tt]own) *:"
     r"|(?:[Mm]y|[Oo]ur) +(?:mom|mother|mum|dad|father|parents) +had +(?:me|us) +in"
     r"|(?:[Ii]|[Ww]e) +(?:was|were) +(?:a +baby|babies|little|tiny) +in"
@@ -3735,16 +3846,19 @@ _PLACE_TRAIL_LC = re.compile(
     r"|(?:i|we) +(?:was|were) +born|it +all +(?:started|began))"
     r"))"
 )
+#: A parallel participle after "Born in X," shares its subject: "born in boise, raised in texas".
+_BORN_LEAD_GOES_ON = r"(?:and +)?(?:[Rr]aised|[Gg]rew +up|[Mm]oved|[Ll]ived)"
 #: A sentence that opens "Born in X," and goes on as the writer ("Born in Boise, I
 #: ..."): the participle's subject is the "I" or "we" after the comma.
 _PLACE_BORN_LEAD = re.compile(
     r"(?<![" + _LETTER + r"] )(?<![" + _LETTER + r"])[Bb]orn(?: +and +raised)? +in +("
-    + _PLACE_WORD + r"(?: " + _PLACE_WORD + r"){0,2})(?=, +(?:I|[Ww]e)(?![" + _LETTER + r"]))"
+    + _PLACE_WORD + r"(?: " + _PLACE_WORD + r"){0,2})"
+    r"(?=, +(?:I|[Ww]e|" + _BORN_LEAD_GOES_ON + r")(?![" + _LETTER + r"]))"
 )
 _PLACE_BORN_LEAD_LC = re.compile(
     r"(?<![" + _LETTER + r"] )(?<![" + _LETTER + r"])[Bb]orn(?: +and +raised)? +in +("
     + _PLACE_WORD_LC + r"(?: " + _PLACE_WORD_LC + r"){0,2})"
-    r"(?=, +(?:[Ii]|[Ww]e)(?![" + _LETTER + r"]))"
+    r"(?=, +(?:[Ii]|[Ww]e|" + _BORN_LEAD_GOES_ON + r")(?![" + _LETTER + r"]))"
 )
 #: What opens a trailing cue but is no place: "This is my hometown", "Mom is my home".
 _NOT_A_TRAIL_PLACE = frozenset(("this", "that", "it", "here", "there", "which", "what", "where"))

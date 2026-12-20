@@ -841,6 +841,62 @@ module Vicary
     # "do you know x?": asked about by name, so a person.
     ASKED_ABOUT_BEFORE = /(?<![a-z])(?:do|did) +you +(?:know|remember|like) +\z/
 
+    # A letter or note's salutation: "dear luis,", "hi charan!". The word after is who it is to.
+    VOCATIVE_BEFORE = Regexp.new("(?:\\A|[\\n.!?:]#{WS}*)(?:dear|hi|hey|hello)#{WS}+\\z")
+    NOT_ADDRESSED = Set.new(%w[
+      sir madam diary reader readers everyone everybody all guys friend friends mom dad teacher
+      principal team class world there future self parents editor editors journalist company
+      legislator senator governor mayor superintendent board council committee community citizens
+      people residents students staff family librarian librarians officials state local mr mrs ms
+    ]).freeze
+    # A letter's addressee that is a publication, not a person: "dear newspaper,", "dear newstimes,".
+    PUBLICATION = /news|papers?\z|times\z|journal/
+    # A kin noun of the writer's right before a name, no comma: "my sister zheng is",
+    # "my mom (aachal) works". Read with what follows (AFTER_A_NAME).
+    KIN_BEFORE_LC = Regexp.new(
+      "(?<![a-z])(?:my|our)#{WS}+(?:(?:little|big|older|younger|baby|twin|step|half|best)#{WS}+)?" \
+      "(?:sister|brother|sis|bro|mom|mother|mum|mama|dad|father|papa|cousin|aunt|auntie|uncle" \
+      "|grandma|grandpa|granny|stepmom|stepdad|stepsister|stepbrother|son|daughter|niece|nephew" \
+      "|friend|bff|neighbor|neighbour)#{WS}+(\\(#{WS}*)?\\z",
+    )
+    # What a kin's missing 's leaves before a verb: "my mom face could", "my dad car was".
+    POSSESSED_NOUN = Set.new(%w[
+      face car truck house home room phone job work birthday hair voice eyes hand hands dog cat
+      friend friends boss boyfriend girlfriend wife husband side family name cooking food office
+      computer laptop garden yard bike favorite idea rule rules
+    ]).freeze
+    # What a name's own clause goes on with: an auxiliary or a past tense, never an object.
+    AFTER_A_NAME = Set.new(%w[
+      is was has had will would can could does did isn't wasn't doesn't didn't can't won't always
+      never just also still ate went came made took got gave saw ran said told left fell broke
+      drove rode won lost sang threw wrote bought brought caught taught found kept slept sat stood
+      built felt heard held knew met paid sent thought wore hid fought flew grew drew became began
+      forgot works lives likes loves says wants gets goes
+    ]).freeze
+    # A relation or a peer's role, then the verb that names them: "my partner for the
+    # science fair was x", "the smartest person in our class is probably x".
+    PREDICATE_NAMES_BEFORE = Regexp.new(
+      "(?:(?<![a-z])(?:my|our)#{WS}+(?:[a-z'’-]+#{WS}+){0,2}" \
+      "(?:partner|friend|bff|buddy|teammate|classmate|neighbor|neighbour|crush|cousin|tutor|coach" \
+      "|lab#{WS}+partner|seat#{WS}+partner|best#{WS}+friend)" \
+      "(?:#{WS}+(?:for|in|on|at|from)#{WS}+(?:[a-z'’-]+#{WS}+){0,3}?[a-z'’-]+)?" \
+      "|(?:person|kid|student|one|girl|boy|guy|player)#{WS}+(?:in|on|at)#{WS}+(?:my|our)#{WS}+" \
+      "(?:class|grade|school|team|bus|street))" \
+      "#{WS}+(?:is|was|will#{WS}+be)#{WS}+(?:probably#{WS}+|definitely#{WS}+|still#{WS}+|now#{WS}+)?\\z",
+    )
+    AUXILIARIES = Set.new(%w[is was has had will would can could does did]).freeze
+    # Who the writer or a peer plays against: "nobody can beat nelson at four square".
+    OPPONENT_BEFORE = Regexp.new(
+      "(?<![a-z])(?:beat|beats|versus|vs\\.?" \
+      "|(?:play|plays|played|playing|race|raced|racing|wrestled|competed|went#{WS}+up)#{WS}+against)#{WS}+\\z",
+    )
+    NOT_A_PREDICATE_NAME = Set.new(%w[hilarious bossy rich absent gone home]).freeze
+    # Two people who are the same kind of thing: "team captains were x and jaylen".
+    ROLE_PAIR_BEFORE = Regexp.new(
+      "(?<![a-z])(?:captains|partners|winners|leaders|teammates|twins|finalists)" \
+      "#{WS}+(?:were|are)#{WS}+\\z",
+    )
+
     # A place the writer says they were born in, grew up in or come from: "I was
     # born in Murphyfurt", "I'm originally from Toledo, Ohio", "my hometown is
     # Kearney". The cue is first-person syntax, so it masks the capitalised run
@@ -860,6 +916,8 @@ module Vicary
       "|(?:[Mm]y|[Oo]ur) +(?:family|parents|ancestors?) +(?:is|are|was|were|came|comes|come)" \
       " +(?:originally +)?from" \
       "|(?:[Mm]y|[Oo]ur) +(?:hometown|home +town|birthplace|birth +place) +(?:is|was)(?: +in)?" \
+      "|(?:[Mm]y|[Oo]ur) +(?:very +)?(?:first|old|original|childhood|baby|real)" \
+      " +(?:home|house|apartment|town) +(?:is|was)(?: +in)?" \
       "|(?:[Bb]irth ?[Pp]lace|[Pp]lace +of +[Bb]irth|[Hh]ome ?[Tt]own) *:" \
       "|(?:[Mm]y|[Oo]ur) +(?:mom|mother|mum|dad|father|parents) +had +(?:me|us) +in" \
       "|(?:[Ii]|[Ww]e) +(?:was|were) +(?:a +baby|babies|little|tiny) +in" \
@@ -882,15 +940,17 @@ module Vicary
       "|(?:i|we) +(?:was|were) +born|it +all +(?:started|began))" \
       "))",
     )
+    # A parallel participle after "Born in X," shares its subject: "born in boise, raised in texas".
+    BORN_LEAD_GOES_ON = "(?:and +)?(?:[Rr]aised|[Gg]rew +up|[Mm]oved|[Ll]ived)"
     # A sentence that opens "Born in X," and goes on as the writer ("Born in Boise, I
     # ..."): the participle's subject is the "I" or "we" after the comma.
     PLACE_BORN_LEAD = Regexp.new(
       "(?<![#{LETTER}] )(?<![#{LETTER}])[Bb]orn(?: +and +raised)? +in +(" \
-      "#{PLACE_WORD}(?: #{PLACE_WORD}){0,2})(?=, +(?:I|[Ww]e)(?![#{LETTER}]))",
+      "#{PLACE_WORD}(?: #{PLACE_WORD}){0,2})(?=, +(?:I|[Ww]e|#{BORN_LEAD_GOES_ON})(?![#{LETTER}]))",
     )
     PLACE_BORN_LEAD_LC = Regexp.new(
       "(?<![#{LETTER}] )(?<![#{LETTER}])[Bb]orn(?: +and +raised)? +in +(" \
-      "#{PLACE_WORD_LC}(?: #{PLACE_WORD_LC}){0,2})(?=, +(?:[Ii]|[Ww]e)(?![#{LETTER}]))",
+      "#{PLACE_WORD_LC}(?: #{PLACE_WORD_LC}){0,2})(?=, +(?:[Ii]|[Ww]e|#{BORN_LEAD_GOES_ON})(?![#{LETTER}]))",
     )
     # What opens a trailing cue but is no place: "This is my hometown", "Mom is my home".
     NOT_A_TRAIL_PLACE = Set.new(%w[this that it here there which what where]).freeze
@@ -963,7 +1023,7 @@ module Vicary
     SURNAME_ANY = "[#{LETTER}][#{LETTER}'’-]*"
     SURNAME_CUE = Regexp.new(
       "(?<![#{LETTER}])(?:" \
-      "[Mm]aiden +[Nn]ame(?: +(?:was|is)| *[:,\\-–—])" \
+      "[Mm]aiden +[Nn]ame(?: +(?:was|is)| *[:,\\-–—])(?: *(?:which|that|and +it) +(?:is|was))?" \
       "|(?:(?:[Ll]ast|[Ff]amily|[Mm]aiden|[Oo]ld|[Hh]er|[Mm]y +[Mm]om(?:'s|’s)) +[Nn]ame|[Ss]urname)" \
       " +used +to +be" \
       "|(?:[Mm]om|[Mm]other|[Mm]um) +grew +up +as" \
@@ -991,6 +1051,18 @@ module Vicary
       "|(?<![#{LETTER}])married,? +(?:my +(?:mom|mother|mum)|she) +was +an? +(#{SURNAME_ANY})" \
       "|(?<![#{LETTER}])family,? +the +(#{SURNAME_ANY}) +family(?![#{LETTER}])",
     )
+
+    # Surname cues that hold only in a sentence about a mother or a marriage: "before my
+    # mom married my dad, her last name was king", "everybody knew her as the youngest
+    # khurana girl". Without that sentence, "his last name is Capulet" is a book report.
+    SURNAME_CUE_IN_CONTEXT = Regexp.new(
+      "(?<![#{LETTER}])(?:[Hh]er|[Hh]is|[Tt]heir) +(?:(?:old|original|real) +)?" \
+      "(?:last|family|maiden) +name +(?:was|is) *[:,\\-–—]? *(#{SURNAME_ANY})" \
+      "|(?<![#{LETTER}])(?:as|was|were|is|of) +(?:the +|one +of +the +)?" \
+      "(?:(?:youngest|oldest|eldest|middle|only|little|baby|last|first) +)?(#{SURNAME_ANY})" \
+      " +(?:girls?|sisters?|kids?|children|family|clan|household)(?![#{LETTER}])",
+    )
+    MOTHER_OR_MARRIAGE = /(?<![a-z])(?:mom|mother|mum|mama|grandma|grandmother|married|marriage|wedding|maiden)(?![a-z])/i
 
     # Lower-case words after a surname cue that describe the name rather than give
     # it, and that neither lexicon lists: "my last name is hyphenated".
@@ -2817,7 +2889,10 @@ module Vicary
       # Every surname a maiden-name or last-name cue declares, as NAME candidates.
       def cued_surnames(text)
         out = []
-        each_match(text, SURNAME_CUE) do |m|
+        contextual = each_match(text, SURNAME_CUE_IN_CONTEXT).select do |m|
+          MOTHER_OR_MARRIAGE.match?(sentence_text(text, m.begin(0), m.end(0)))
+        end
+        [*each_match(text, SURNAME_CUE).to_a, *contextual].each do |m|
           group = m.captures.index { |c| !c.nil? } + 1
           start = m.begin(group)
           finish = m.end(group)
@@ -2825,9 +2900,16 @@ module Vicary
             finish = start + m[group].split(/ /, -1).first.length
             next unless cued_surname?(text[start...finish])
           end
-          out << Candidate.new(text[start...finish], start, finish, "NAME")
+          out << Candidate.new(text[start...finish], start, finish, "NAME") unless out.any? { |f| f.start == start && f.end == finish }
         end
         out
+      end
+
+      # The sentence holding text[start...finish]: from the last terminator before to the next.
+      def sentence_text(text, start, finish)
+        head = ".!?\n".each_char.map { |c| text[0...start].rindex(c) || -1 }.max + 1
+        tails = ".!?\n".each_char.filter_map { |c| text.index(c, finish) }
+        text[head...(tails.empty? ? text.length : tails.min)]
       end
 
       def find_titled_lowercase_candidates(text, protected_span, settlement = nil)
@@ -2851,6 +2933,26 @@ module Vicary
       def frames_a_lowercase_name?(text, start, finish)
         before = text[[0, start - RELATION_WINDOW].max...start].to_s.downcase
         after = text[finish, RELATION_WINDOW].to_s.downcase
+        word = fold((text[start...finish].split(/ /, -1).first || ""))
+        if VOCATIVE_BEFORE.match?(before) && [",", "!"].include?(after[0, 1]) &&
+           Whitespace.split(text[start...finish].downcase).none? { |w| (w = fold(w)) && (NOT_ADDRESSED.include?(w) || PUBLICATION.match?(w)) }
+          return true
+        end
+        kin = KIN_BEFORE_LC.match(before)
+        if !kin.nil? && !POSSESSED_NOUN.include?(word)
+          rest = after.sub(/\A#{WS}+/, "")
+          nxt = LOWER_TOKEN.match(rest)
+          nxt = nil unless !nxt.nil? && nxt.begin(0).zero?
+          if (kin[1] && rest.start_with?(")")) ||
+             (after[0, 1] == " " && !nxt.nil? && AFTER_A_NAME.include?(nxt[0]) &&
+              (AUXILIARIES.include?(nxt[0]) || !word.end_with?("s", "ed", "ing")))
+            return true
+          end
+        end
+        return true if PREDICATE_NAMES_BEFORE.match?(before) && !NOT_A_PREDICATE_NAME.include?(word) &&
+                       /\A#{WS}*(?:[,.!?;]|\z|#{WS}+and#{WS})/.match?(after)
+        return true if ROLE_PAIR_BEFORE.match?(before) && after.start_with?(" and ")
+        return true if OPPONENT_BEFORE.match?(before) && /\A (?:at|in) /.match?(after)
         return true if writer_meets?(before, after) || COORDINATED_BEFORE.match?(before) ||
                        more_contact_frames?(before, after) || LOWERCASE_PEER_BEFORE.match?(before) ||
                        (LOWERCASE_PEER_AFTER.match?(after) && SUBJECT_OR_COMPANION_SLOT.match?(before)) ||

@@ -257,6 +257,26 @@
       "id": "out-of-gazetteer-peer-frames",
       "why": "SCRIBLE-678: a given name no gazetteer holds, tied to the writer cased or lowercase; seasons, typos, plurals and adverbs in the same frames stay.",
       "text": "Minfong is my best friend. Minfong and I went to the park. the new kid (Minfong) sat down. last week minfong and i built a fort. \"wait up!\" yelled minfong. do you know minfong? i love summer and i love fall. Even at ten I still played with toys, and that was fun. i looked at my friends face, she was shocked. Thirdly, my friend was watching. my ten year old cusin told me that."
+    },
+    {
+      "id": "lowercase-address-cues-seventh-draw",
+      "why": "SCRIBLE-678: a lowercase street run is an address after a cue ('we live at', 'ship it to:') or before a unit or ZIP, and the new USPS suffixes count; counted things stay.",
+      "text": "we live at 010 petty drives in garciahaven, sc 29401. ship it to: 12 oak mission apt 4. my room has 2 kids per court. we walked 3 miles down the road."
+    },
+    {
+      "id": "place-of-birth-old-house-and-born-raised",
+      "why": "SCRIBLE-678: 'my old house was in X' and 'born in X, raised in Y' are places of birth; a lowercase 'born in x, raised' too; 'my first home was nice' stays.",
+      "text": "My old house was in Tulsa. Born in Boise, raised in Texas. born in tulsa, grew up in ohio. My first home was nice."
+    },
+    {
+      "id": "maiden-cues-need-a-mother-or-marriage-sentence",
+      "why": "SCRIBLE-678: 'her last name was X' and 'the youngest of the X girls' are maiden names only in a mother or marriage sentence; 'his last name is Capulet' is a book report; 'maiden name, which is X'.",
+      "text": "before my mom married my dad, her last name was king. my mom was the youngest of the okafor girls. In the play his last name is Capulet. my maiden name, which is smith, is common. we don't want the littler kids to go home."
+    },
+    {
+      "id": "lowercase-salutation-kin-role-and-opponent-frames",
+      "why": "SCRIBLE-678: a name after a salutation, a kin noun, a peer's role, a pair of captains or an opponent is masked; a publication, a role, a possessed noun and a law's object stay.",
+      "text": "dear okonkwo,\ni hope you are well. dear newspaper, hi. my sister zheng is in college. my mom (aachal) works nights. the look on my mom face could never be replaced. my partner for the science fair was dravid. the team captains were okafor and lindqvist. i beat tavita at chess. we played against ruangsri in the final. there was a law against airships in the city."
     }
   ],
   "gazetteer_names": [
