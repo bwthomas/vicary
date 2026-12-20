@@ -519,3 +519,26 @@ test("lowercase frames name a person and not a role", () => {
     assert.equal(!out.includes(word), masked, `${text} -> ${out}`);
   }
 });
+
+// The eighth draw's town after a lowercase address and before its state, as the Python suite pins them.
+test("a lowercase city after an address or before its state", () => {
+  for (const [text, word, masked] of [
+    ["i sent a postcard to 50191 gutierrez squares, lubbock, and it took a month.", "lubbock", true],
+    ["my address is 600 dunn junctions, new rebeccafurt and the zip is 16834.", "rebeccafurt", true],
+    ["we live at 12 oak street, and it is nice.", "nice", false],
+    ["mailing address:\n7915 richardson tunnel suite 994\nfarmermouth, mn 25089", "farmermouth", true],
+    ["we lived at 233 johns river before we moved to a bigger place in bakersfield.", "bakersfield", true],
+    ["we lived at 233 johns river before we moved to a place in south stephanie.", "stephanie", true],
+    ["we live at 233 johns river in the summer.", "summer", false],
+    ["the hospital where i was born is in lubbock, texas.", "lubbock", true],
+    ["we drove to sioux falls, south dakota last summer.", "sioux", true],
+    ["first, texas is a big state.", "first", false],
+    ["the team won, ohio state lost.", "won", false],
+    ["ask tavita, me and you can go.", "tavita", false],
+    ["hindenburg was destroyed by fire in lakehurst, new jersey.", "lakehurst", false],
+    ["in downtown new york, al smith ran for office.", "york", false],
+  ] as const) {
+    const out = redact(text, NO_IDENTITY, { names: "gazetteer-lowercase" });
+    assert.equal(!out.includes(word), masked, `${text} -> ${out}`);
+  }
+});

@@ -277,6 +277,11 @@
       "id": "lowercase-salutation-kin-role-and-opponent-frames",
       "why": "SCRIBLE-678: a name after a salutation, a kin noun, a peer's role, a pair of captains or an opponent is masked; a publication, a role, a possessed noun and a law's object stay.",
       "text": "dear okonkwo,\ni hope you are well. dear newspaper, hi. my sister zheng is in college. my mom (aachal) works nights. the look on my mom face could never be replaced. my partner for the science fair was dravid. the team captains were okafor and lindqvist. i beat tavita at chess. we played against ruangsri in the final. there was a law against airships in the city."
+    },
+    {
+      "id": "lowercase-city-after-address-and-before-state",
+      "why": "SCRIBLE-678: a lowercase town after a street, on a mailing block's next line, later in the address's sentence, or before its state by name in a first-person sentence; a source's town, a postal code and a season stay.",
+      "text": "i sent it to 50191 gutierrez squares, lubbock, and it took a month. mailing address:\n7915 richardson tunnel suite 994\nfarmermouth, mn 25089\n\nwe lived at 233 johns river before we moved to a place in south stephanie. we live at 233 johns river in the summer. i was born in sioux falls, south dakota. the hindenburg burned in lakehurst, new jersey. in downtown new york, al smith ran."
     }
   ],
   "gazetteer_names": [

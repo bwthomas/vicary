@@ -4139,14 +4139,59 @@ function lowercasePlaceSpan(words: string[], trailing: boolean): readonly [numbe
 }
 
 /**
+ * A lowercase town before ", <state or province by name>": "lubbock, texas", "sioux
+ * falls, south dakota", in a sentence about the writer ("i", "my", "we", "our"): a
+ * source's "fire in lakehurst, new jersey" stays. The town is read from the right like a
+ * trailing cue's run; a postal code or a common word ("al", "me") is no division.
+ */
+const CITY_DIVISION_LC = new RegExp(
+  `(?<![${LETTER}])(${PLACE_WORD_LC}(?: ${PLACE_WORD_LC}){0,2}), +` +
+    `(${PLACE_WORD_LC}(?: ${PLACE_WORD_LC}){0,2})(?![${LETTER}])`,
+  "gu",
+);
+const FIRST_PERSON_LC = /(?<![a-z'’])(?:i|my|me|we|our|us)(?![a-z'’])/u;
+/** Ordinary words that end a town's name ("sioux falls", "palm springs"). */
+const TOWN_TAILS_LC: ReadonlySet<string> = new Set([
+  "falls", "springs", "city", "beach", "heights", "park", "rapids", "creek", "rock",
+  "bluffs", "harbor", "valley", "hills", "island", "point", "junction", "grove", "ridge", "bay",
+]);
+
+/** Every lowercase town written before its state or province, as LOCATION candidates. */
+function lowercaseCityDivisions(text: string): Candidate[] {
+  if (!text.includes(", ")) return [];
+  const divisions = loadLexicon(PLACE_FIRST_LEVEL_LIST);
+  const found: Candidate[] = [];
+  for (const m of text.matchAll(CITY_DIVISION_LC)) {
+    const after = m[2]!.split(" ");
+    let named: string | null = null;
+    for (let n = after.length; n > 0 && named === null; n -= 1) {
+      const d = after.slice(0, n).join(" ");
+      if (divisions.has(placeKeepKey(d))) named = d;
+    }
+    if (named === null || named.length < 3 || isStop(named) ||
+      (!named.includes(" ") && isACommonLowerCaseWord(named)) ||
+      !FIRST_PERSON_LC.test(sentenceText(text, m.index!, m.index! + m[0].length))) continue;
+    const words = m[1]!.split(" ");
+    const tail = words.length > 1 && TOWN_TAILS_LC.has(fold(words[words.length - 1]!));
+    const span = lowercasePlaceSpan(tail ? words.slice(0, -1) : words, true);
+    if (span === null) continue;
+    const start = m.index! + words.slice(0, span[0]).reduce((n, w) => n + w.length + 1, 0);
+    const end = tail ? m.index! + m[1]!.length : start + words.slice(span[0], span[1]).join(" ").length;
+    found.push({ text: text.slice(start, end), start, end, kind: "LOCATION" });
+  }
+  return found;
+}
+
+/**
  * Every place a first-person birth or origin cue names, as LOCATION candidates. A
  * place written in lowercase is read too, a word at a time (see
  * {@link lowercasePlaceWord}), so "i was born in a tiny town" masks nothing.
+ * A lowercase town before its state needs no cue ({@link lowercaseCityDivisions}).
  */
 export function cuedPlaces(text: string): Candidate[] {
   const lowered = text.toLowerCase();
-  if (!PLACE_CUE_WORDS.some((word) => lowered.includes(word.toLowerCase()))) return [];
-  const found: Candidate[] = [];
+  if (!PLACE_CUE_WORDS.some((word) => lowered.includes(word.toLowerCase()))) return lowercaseCityDivisions(text);
+  const found: Candidate[] = lowercaseCityDivisions(text);
   for (const m of text.matchAll(PLACE_CUE)) {
     const place = m[1]!;
     if (MONTHS.has(place.toLowerCase())) continue;

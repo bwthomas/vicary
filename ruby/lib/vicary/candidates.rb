@@ -994,6 +994,21 @@ module Vicary
     # word ending m/e/s/y (I'm, am, are, were, came, was, is, originally). A text
     # with none skips the regex; a bare "from" alone would let nearly every essay in.
     # Read on lower-cased text, so the lower-case cues pass it too.
+    # A lowercase town before ", <state or province by name>": "lubbock, texas", "sioux
+    # falls, south dakota", in a sentence about the writer ("i", "my", "we", "our"): a
+    # source's "fire in lakehurst, new jersey" stays. The town is read from the right like a
+    # trailing cue's run; a postal code or a common word ("al", "me") is no division.
+    CITY_DIVISION_LC = Regexp.new(
+      "(?<![#{LETTER}])(#{PLACE_WORD_LC}(?: #{PLACE_WORD_LC}){0,2}), +" \
+      "(#{PLACE_WORD_LC}(?: #{PLACE_WORD_LC}){0,2})(?![#{LETTER}])",
+    )
+    FIRST_PERSON_LC = /(?<![a-z'’])(?:i|my|me|we|our|us)(?![a-z'’])/
+    # Ordinary words that end a town's name ("sioux falls", "palm springs").
+    TOWN_TAILS_LC = Set.new(%w[
+      falls springs city beach heights park rapids creek rock bluffs harbor valley hills island point
+      junction grove ridge bay
+    ]).freeze
+
     PLACE_CUE_PREFILTER_LC = /born|raised|grew|home|live|living|birth|lace of|[mesy] +from|had (?:me|us)|baby|babies|little|tiny|started|began|begins|starts/
 
     # What follows a kept-level place and makes it a city of the same name instead:
@@ -2843,15 +2858,43 @@ module Vicary
         last > first ? [0, last] : nil
       end
 
+      # Every lowercase town written before its state or province, as LOCATION candidates.
+      def lowercase_city_divisions(text)
+        return [] unless text.include?(", ")
+
+        divisions = Lexicon.load(Lexicon::PLACE_FIRST_LEVEL)
+        stops = Lists.active&.stop_words || stop_words
+        out = []
+        each_match(text, CITY_DIVISION_LC) do |m|
+          after = m[2].split(" ")
+          named = after.length.downto(1).map { |n| after.first(n).join(" ") }
+                       .find { |d| divisions.include?(place_keep_key(d)) }
+          next if named.nil? || named.length < 3 || stops.include?(named) ||
+                  (!named.include?(" ") && Candidates.a_common_lower_case_word?(named)) ||
+                  !sentence_text(text, m.begin(0), m.end(0)).match?(FIRST_PERSON_LC)
+
+          words = m[1].split(/ /, -1)
+          tail = words.length > 1 && TOWN_TAILS_LC.include?(fold(words[-1]))
+          span = lowercase_place_span(tail ? words[0...-1] : words, true)
+          next if span.nil?
+
+          start = m.begin(1) + words[0...span[0]].sum { |w| w.length + 1 }
+          finish = tail ? m.end(1) : start + words[span[0]...span[1]].join(" ").length
+          out << Candidate.new(text[start...finish], start, finish, "LOCATION")
+        end
+        out
+      end
+
       # Every place a first-person birth or origin cue names, as LOCATION candidates.
       #
       # A place written in lowercase is read too, a word at a time (see
       # {.lowercase_place_word?}), so "i was born in a tiny town" masks nothing.
+      # A lowercase town before its state needs no cue ({.lowercase_city_divisions}).
       def cued_places(text)
         lowered = text.downcase
-        return [] unless lowered.match?(PLACE_CUE_PREFILTER_LC)
+        return lowercase_city_divisions(text) unless lowered.match?(PLACE_CUE_PREFILTER_LC)
 
-        out = []
+        out = lowercase_city_divisions(text)
         [PLACE_CUE, PLACE_TRAIL, PLACE_BORN_LEAD].each do |rx|
           each_match(text, rx) do |m|
             next if MONTHS.include?(m[1].downcase)

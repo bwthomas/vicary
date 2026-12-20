@@ -2373,3 +2373,34 @@ _GUARD = build_redactor_if_enabled("guard-native")
 def test_lowercase_frames_name_a_person_and_not_a_role(text, word, masked):
     out = _GUARD.redact_inbound(text).text
     assert (word not in out) is masked, out
+
+
+@pytest.mark.parametrize(("text", "word", "masked"), [
+    # The city right after a lowercase street, with no state or ZIP behind it.
+    ("i sent a postcard to 50191 gutierrez squares, lubbock, and it took a month.",
+     "lubbock", True),
+    ("my address is 600 dunn junctions, new rebeccafurt and the zip is 16834.",
+     "rebeccafurt", True),
+    ("we live at 12 oak street, and it is nice.", "nice", False),
+    # A mailing block puts the city, state and ZIP on the next line.
+    ("mailing address:\n7915 richardson tunnel suite 994\nfarmermouth, mn 25089",
+     "farmermouth", True),
+    # A town later in the address's sentence closes its clause; a season does not name one.
+    ("we lived at 233 johns river before we moved to a bigger place in bakersfield.",
+     "bakersfield", True),
+    ("we lived at 233 johns river before we moved to a place in south stephanie.",
+     "stephanie", True),
+    ("we live at 233 johns river in the summer.", "summer", False),
+    # A lowercase town before its state by name needs no cue; a common word or a
+    # division that is also a common word ("me", "in") is no town.
+    ("the hospital where i was born is in lubbock, texas.", "lubbock", True),
+    ("we drove to sioux falls, south dakota last summer.", "sioux", True),
+    ("first, texas is a big state.", "first", False),
+    ("the team won, ohio state lost.", "won", False),
+    ("ask tavita, me and you can go.", "tavita", False),
+    ("hindenburg was destroyed by fire in lakehurst, new jersey.", "lakehurst", False),
+    ("in downtown new york, al smith ran for office.", "york", False),
+])
+def test_lowercase_city_after_an_address_or_before_its_state(text, word, masked):
+    out = _GUARD.redact_inbound(text).text
+    assert (word not in out) is masked, out

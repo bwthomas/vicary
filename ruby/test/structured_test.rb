@@ -286,6 +286,31 @@ class StructuredTest < Minitest::Test
     end
   end
 
+  # The eighth draw's town after a lowercase address and before its state, as the Python suite pins them.
+  EIGHTH_DRAW_CASES = [
+    ["i sent a postcard to 50191 gutierrez squares, lubbock, and it took a month.", "lubbock", true],
+    ["my address is 600 dunn junctions, new rebeccafurt and the zip is 16834.", "rebeccafurt", true],
+    ["we live at 12 oak street, and it is nice.", "nice", false],
+    ["mailing address:\n7915 richardson tunnel suite 994\nfarmermouth, mn 25089", "farmermouth", true],
+    ["we lived at 233 johns river before we moved to a bigger place in bakersfield.", "bakersfield", true],
+    ["we lived at 233 johns river before we moved to a place in south stephanie.", "stephanie", true],
+    ["we live at 233 johns river in the summer.", "summer", false],
+    ["the hospital where i was born is in lubbock, texas.", "lubbock", true],
+    ["we drove to sioux falls, south dakota last summer.", "sioux", true],
+    ["first, texas is a big state.", "first", false],
+    ["the team won, ohio state lost.", "won", false],
+    ["ask tavita, me and you can go.", "tavita", false],
+    ["hindenburg was destroyed by fire in lakehurst, new jersey.", "lakehurst", false],
+    ["in downtown new york, al smith ran for office.", "york", false],
+  ].freeze
+
+  def test_lowercase_city_after_an_address_or_before_its_state
+    EIGHTH_DRAW_CASES.each do |text, word, masked|
+      out = Vicary.redact(text, IDENTITY)
+      assert_equal masked, !out.include?(word), "#{text} -> #{out}"
+    end
+  end
+
   def test_the_age_pattern_masks_the_digits_and_leaves_the_prose
     # "I am … years old" is the student's own writing and has to survive; only the
     # number is PII.

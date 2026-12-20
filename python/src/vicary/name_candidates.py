@@ -3966,16 +3966,58 @@ def _lowercase_place_span(words: list[str], trailing: bool) -> tuple[int, int] |
     return (0, last) if last > first else None
 
 
+#: A lowercase town before ", <state or province by name>": "lubbock, texas", "sioux
+#: falls, south dakota", in a sentence about the writer ("i", "my", "we", "our"): a
+#: source's "fire in lakehurst, new jersey" stays. The town is read from the right like a
+#: trailing cue's run; a postal code or a common word ("al", "me") is no division.
+_CITY_DIVISION_LC = re.compile(
+    r"(?<![" + _LETTER + r"])(" + _PLACE_WORD_LC + r"(?: " + _PLACE_WORD_LC + r"){0,2})"
+    r", +(" + _PLACE_WORD_LC + r"(?: " + _PLACE_WORD_LC + r"){0,2})(?![" + _LETTER + r"])"
+)
+#: Ordinary words that end a town's name ("sioux falls", "palm springs").
+_FIRST_PERSON_LC = re.compile(r"(?<![a-z'’])(?:i|my|me|we|our|us)(?![a-z'’])")
+_TOWN_TAILS_LC = frozenset((
+    "falls", "springs", "city", "beach", "heights", "park", "rapids", "creek", "rock",
+    "bluffs", "harbor", "valley", "hills", "island", "point", "junction", "grove", "ridge", "bay",
+))
+
+
+def _lowercase_city_divisions(text: str) -> list[Candidate]:
+    """Every lowercase town written before its state or province, as LOCATION candidates."""
+    if ", " not in text:
+        return []
+    divisions = lexicon.load(lexicon.PLACE_FIRST_LEVEL)
+    found = []
+    for m in _CITY_DIVISION_LC.finditer(text):
+        after = m.group(2).split(" ")
+        named = next((" ".join(after[:n]) for n in range(len(after), 0, -1)
+                      if place_keep_key(" ".join(after[:n])) in divisions), None)
+        if named is None or len(named) < 3 or named in _stop_words() \
+                or (" " not in named and is_a_common_lower_case_word(named)) \
+                or not _FIRST_PERSON_LC.search(_sentence_text(text, m.start(), m.end())):
+            continue
+        words = m.group(1).split(" ")
+        tail = len(words) > 1 and _fold(words[-1]) in _TOWN_TAILS_LC
+        span = _lowercase_place_span(words[:-1] if tail else words, trailing=True)
+        if span is None:
+            continue
+        start = m.start(1) + sum(len(w) + 1 for w in words[:span[0]])
+        end = m.end(1) if tail else start + len(" ".join(words[span[0]:span[1]]))
+        found.append(Candidate(text[start:end], start, end, "LOCATION"))
+    return found
+
+
 def cued_places(text: str) -> list[Candidate]:
     """Every place a first-person birth or origin cue names, as LOCATION candidates.
 
     A place written in lowercase is read too, a word at a time (see
     :func:`_lowercase_place_word`), so "i was born in a tiny town" masks nothing.
+    A lowercase town before its state needs no cue (:func:`_lowercase_city_divisions`).
     """
     lowered = text.lower()
     if not any(word.lower() in lowered for word in _PLACE_CUE_WORDS):
-        return []
-    found = [
+        return _lowercase_city_divisions(text)
+    found = _lowercase_city_divisions(text) + [
         Candidate(m.group(1), m.start(1), m.end(1), "LOCATION")
         for rx in (_PLACE_CUE, _PLACE_TRAIL, _PLACE_BORN_LEAD)
         for m in rx.finditer(text)

@@ -164,6 +164,28 @@ module Vicary
       "\\b[a-z][a-z.'-]*),?\\p{White_Space}+(?:#{USPS_STATES.downcase}),?\\p{White_Space}+(?<zip>\\d{5}(?:-\\d{4})?)\\b",
     )
     SENTENCE_END = /[.!?\n]/
+    # Where an address's city stops being looked for: a mailing block runs onto the next
+    # line ("7915 richardson tunnel\nfarmermouth, mn 25089"), so a single newline doesn't end it.
+    ADDRESS_BLOCK_END = /[.!?]|\n[ \t]*\n/
+    # The city right after an address, with no state or ZIP behind it: "50191 gutierrez
+    # squares, lubbock, and it took ...", "600 dunn junctions, kevinburgh and the zip is".
+    ADDRESS_CITY_TAIL_LC = /\A,[ \t]+([a-z][a-z.'-]*(?:[ \t]+[a-z][a-z.'-]*){0,2})(?=[ \t]*(?:[,.!?;:\n]|\z|[ \t]and\b))/
+    # A town later in the address's sentence: "... at 233 johns river before we moved to a
+    # bigger place in bakersfield." The run after "in" must close the clause.
+    ADDRESS_SENTENCE_TOWN_LC = /(?<![a-z])in[ \t]+([a-z][a-z.'-]*(?:[ \t]+[a-z][a-z.'-]*){0,2})(?=[ \t]*(?:[,.!?;:\n]|\z))/
+    # Words that lead a town's name but are ordinary words alone ("south stephanie", "port lisa").
+    TOWN_PREFIXES_LC = Set.new(%w[north south east west new port lake fort mount saint san santa los las el]).freeze
+
+    # A run of words that reads as a town's name: no stop word, and a word no dictionary holds.
+    # A leading prefix ("south", "port") may stand before the name-like word.
+    def self.lowercase_town?(run)
+      words = run.split(/[ \t]+/).map { |t| t.gsub(/\A[.'-]+|[.'-]+\z/, "") }
+      words = words.drop(1) if words.length > 1 && TOWN_PREFIXES_LC.include?(words[0])
+      stops = Lexicon.stop_words
+      return false if words.empty? || words.any? { |w| stops.include?(w) }
+
+      !Candidates.a_common_lower_case_word?(words[0])
+    end
 
     # No stop word among the street words, and a name-like one before a rare suffix.
     # `confirmed` (an address cue before it, or a unit, city, state or ZIP after it) stands in
@@ -595,12 +617,19 @@ module Vicary
           z = ZIP_AFTER_ADDRESS.match(text[m.end(0), 40])
           claim.call(m.end(0) + z.begin(1), m.end(0) + z.end(1), "ZIP_CODE") unless z.nil?
           # The address may take its sentence's period ("crest."): look from before it.
-          stop = text[(m.end(0) - 1)...(m.end(0) + 80)].to_s.index(SENTENCE_END)
-          limit = stop.nil? ? m.end(0) + 80 : m.end(0) - 1 + stop
-          c = CITY_STATE_ZIP_LC.match(text[m.end(0)...[limit, m.end(0)].max].to_s)
+          stop = text[(m.end(0) - 1)...(m.end(0) + 80)].to_s.index(ADDRESS_BLOCK_END)
+          limit = stop.nil? ? [text.length, m.end(0) + 80].min : m.end(0) - 1 + stop
+          window = text[m.end(0)...[limit, m.end(0)].max].to_s
+          c = CITY_STATE_ZIP_LC.match(window)
           unless c.nil?
             claim.call(m.end(0) + c.begin(:city), m.end(0) + c.end(:city), "ADDRESS")
             claim.call(m.end(0) + c.begin(:zip), m.end(0) + c.end(:zip), "ZIP_CODE")
+          end
+          t = ADDRESS_CITY_TAIL_LC.match(text[m.end(0)..].to_s)
+          claim.call(m.end(0) + t.begin(1), m.end(0) + t.end(1), "ADDRESS") if t && lowercase_town?(t[1])
+          window.scan(ADDRESS_SENTENCE_TOWN_LC) do
+            t = Regexp.last_match
+            claim.call(m.end(0) + t.begin(1), m.end(0) + t.end(1), "ADDRESS") if lowercase_town?(t[1])
           end
         end
 

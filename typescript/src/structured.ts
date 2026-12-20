@@ -202,6 +202,37 @@ const CITY_STATE_ZIP_LC = rx(
   "gd",
 );
 const SENTENCE_END = /[.!?\n]/;
+/** Where an address's city stops being looked for: a mailing block runs onto the next
+ * line ("7915 richardson tunnel\nfarmermouth, mn 25089"), so a single newline doesn't end it. */
+const ADDRESS_BLOCK_END = /[.!?]|\n[ \t]*\n/;
+/** The city right after an address, with no state or ZIP behind it: "50191 gutierrez
+ * squares, lubbock, and it took ...", "600 dunn junctions, kevinburgh and the zip is". */
+const ADDRESS_CITY_TAIL_LC = rx(
+  ",[ \\t]+([a-z][a-z.'-]*(?:[ \\t]+[a-z][a-z.'-]*){0,2})(?=[ \\t]*(?:[,.!?;:\\n]|$|[ \\t]and\\b))",
+  "yd",
+);
+/** A town later in the address's sentence: "... at 233 johns river before we moved to a
+ * bigger place in bakersfield." The run after "in" must close the clause. */
+const ADDRESS_SENTENCE_TOWN_LC = rx(
+  "(?<![a-z])in[ \\t]+([a-z][a-z.'-]*(?:[ \\t]+[a-z][a-z.'-]*){0,2})(?=[ \\t]*(?:[,.!?;:\\n]|$))",
+  "gd",
+);
+/** Words that lead a town's name but are ordinary words alone ("south stephanie", "port lisa"). */
+const TOWN_PREFIXES_LC: ReadonlySet<string> = new Set([
+  "north", "south", "east", "west", "new", "port", "lake", "fort", "mount", "saint",
+  "san", "santa", "los", "las", "el",
+]);
+
+/** A run of words that reads as a town's name: no stop word, and a word no dictionary holds.
+ * A leading prefix ("south", "port") may stand before the name-like word. */
+function lowercaseTown(run: string): boolean {
+  let words = run.split(/[ \t]+/).map((w) => strip(w, ".'-"));
+  if (words.length > 1 && TOWN_PREFIXES_LC.has(words[0]!)) words = words.slice(1);
+  const swapped = activeLists();
+  const stops = swapped === null ? STOP_WORDS : swapped.stopWords;
+  if (words.length === 0 || words.some((w) => stops.has(w))) return false;
+  return !isACommonLowerCaseWord(words[0]!);
+}
 
 /** Python's `str.strip(chars)`. */
 function strip(text: string, chars: string): string {
@@ -710,13 +741,21 @@ export function maskStructured(
       const z = ZIP_AFTER_ADDRESS.exec(text.slice(0, end + 40));
       if (z !== null) claim(z.index + z[0].length - z[1]!.length, z.index + z[0].length, "ZIP_CODE");
       // The address may take its sentence's period ("crest."): look from before it.
-      const stop = text.slice(end - 1, end + 80).search(SENTENCE_END);
+      const stop = text.slice(end - 1, end + 80).search(ADDRESS_BLOCK_END);
+      const window = text.slice(0, stop === -1 ? end + 80 : end - 1 + stop);
       CITY_STATE_ZIP_LC.lastIndex = end;
-      const c = CITY_STATE_ZIP_LC.exec(text.slice(0, stop === -1 ? end + 80 : end - 1 + stop));
+      const c = CITY_STATE_ZIP_LC.exec(window);
       if (c !== null) {
         const { city, zip } = c.indices!.groups!;
         claim(city![0], city![1], "ADDRESS");
         claim(zip![0], zip![1], "ZIP_CODE");
+      }
+      ADDRESS_CITY_TAIL_LC.lastIndex = end;
+      const t = ADDRESS_CITY_TAIL_LC.exec(text);
+      if (t !== null && lowercaseTown(t[1]!)) claim(t.indices![1]![0], t.indices![1]![1], "ADDRESS");
+      ADDRESS_SENTENCE_TOWN_LC.lastIndex = end;
+      for (let w = ADDRESS_SENTENCE_TOWN_LC.exec(window); w !== null; w = ADDRESS_SENTENCE_TOWN_LC.exec(window)) {
+        if (lowercaseTown(w[1]!)) claim(w.indices![1]![0], w.indices![1]![1], "ADDRESS");
       }
     }
   }
