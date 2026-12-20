@@ -166,13 +166,20 @@ module Vicary
     SENTENCE_END = /[.!?\n]/
     # Where an address's city stops being looked for: a mailing block runs onto the next
     # line ("7915 richardson tunnel\nfarmermouth, mn 25089"), so a single newline doesn't end it.
-    ADDRESS_BLOCK_END = /[.!?]|\n[ \t]*\n/
+    # An abbreviation's "." ("oak st. in springfield", "apt. 4") is consumed, not an end: group 1 is.
+    ADDRESS_BLOCK_END = /(?<![a-z])(?:apt|ste|no|st|ave|rd|dr|ln|blvd|ct|hwy|pkwy|mt|ft|[nsew])\.(?=[ \t]+[a-z0-9#])|([.!?]|\n[ \t]*\n)/
+    # The ZIP-less last line of a mailing block, right after the street line: "\ndouglasberg or".
+    CITY_STATE_LINE_LC = Regexp.new(
+      "\\G[ \\t,]*\n[ \\t]*([a-z][a-z.'-]*(?:[ \\t]+[a-z][a-z.'-]*){0,2}?),?[ \\t]+" \
+      "(?:#{USPS_STATES.downcase})\\b",
+    )
     # The city right after an address, with no state or ZIP behind it: "50191 gutierrez
     # squares, lubbock, and it took ...", "600 dunn junctions, kevinburgh and the zip is".
     ADDRESS_CITY_TAIL_LC = /\A,[ \t]+([a-z][a-z.'-]*(?:[ \t]+[a-z][a-z.'-]*){0,2})(?=[ \t]*(?:[,.!?;:\n]|\z|[ \t]and\b))/
     # A town later in the address's sentence: "... at 233 johns river before we moved to a
-    # bigger place in bakersfield." The run after "in" must close the clause.
-    ADDRESS_SENTENCE_TOWN_LC = /(?<![a-z])in[ \t]+([a-z][a-z.'-]*(?:[ \t]+[a-z][a-z.'-]*){0,2})(?=[ \t]*(?:[,.!?;:\n]|\z))/
+    # bigger place in bakersfield." The run after "in" must close the clause, or stop at a stop
+    # word that goes on with it ("in springfield before the 12th"): see {.sentence_towns}.
+    ADDRESS_SENTENCE_TOWN_LC = /(?<![a-z])in[ \t]+([a-z][a-z.'-]*(?:[ \t]+[a-z][a-z.'-]*){0,2})(?:(?=[ \t]*(?:[,.!?;:\n]|\z))|[ \t]+([a-z][a-z'-]*))?/
     # Words that lead a town's name but are ordinary words alone ("south stephanie", "port lisa").
     TOWN_PREFIXES_LC = Set.new(%w[north south east west new port lake fort mount saint san santa los las el]).freeze
 
@@ -185,6 +192,45 @@ module Vicary
       return false if words.empty? || words.any? { |w| stops.include?(w) }
 
       !Candidates.a_common_lower_case_word?(words[0])
+    end
+
+    TOWN_WORD_LC = /[a-z][a-z.'-]*/
+    CLAUSE_CLOSES = /\G[ \t]*(?:[,.!?;:\n]|\z)/
+
+    # Where an address's sentence or mailing block ends, an abbreviation's "." aside.
+    def self.address_block_limit(text, start, cap)
+      head = text[0...cap].to_s
+      pos = start
+      while (m = ADDRESS_BLOCK_END.match(head, pos))
+        return m.begin(0) unless m[1].nil?
+
+        pos = m.end(0)
+      end
+      [text.length, cap].min
+    end
+
+    # Each [start, end] of a town after "in" in an address's sentence, up to `limit`. The town
+    # closes its clause or stops at a stop word ("in springfield before the 12th"). Every "in"
+    # is tried, so a rejected run ("in it in boise") does not hide the next one.
+    def self.sentence_towns(text, start, limit)
+      window = text[0...limit].to_s
+      stops = Lexicon.stop_words
+      out = []
+      pos = start
+      while (m = ADDRESS_SENTENCE_TOWN_LC.match(window, pos))
+        pos = m.begin(0) + 2
+        run_at = m.begin(1)
+        words = []
+        m[1].scan(TOWN_WORD_LC) { words << [run_at + Regexp.last_match.begin(0), run_at + Regexp.last_match.end(0), $&] }
+        # A leading prefix ("new tracy") is no stop: lowercase_town? reads it.
+        lead = words.length > 1 && TOWN_PREFIXES_LC.include?(words[0][2]) ? 1 : 0
+        cut = words.each_index.find { |k| k >= lead && stops.include?(words[k][2].gsub(/\A[.'-]+|[.'-]+\z/, "")) }
+        next if cut.nil? && CLAUSE_CLOSES.match(window, m.end(1)).nil? && (m[2].nil? || !stops.include?(m[2]))
+
+        run = words[0...cut]
+        out << [run[0][0], run[-1][1]] if !run.empty? && lowercase_town?(text[run[0][0]...run[-1][1]])
+      end
+      out
     end
 
     # No stop word among the street words, and a name-like one before a rare suffix.
@@ -616,9 +662,9 @@ module Vicary
           claim.call(m.begin(0), m.end(0), "ADDRESS")
           z = ZIP_AFTER_ADDRESS.match(text[m.end(0), 40])
           claim.call(m.end(0) + z.begin(1), m.end(0) + z.end(1), "ZIP_CODE") unless z.nil?
-          # The address may take its sentence's period ("crest."): look from before it.
-          stop = text[(m.end(0) - 1)...(m.end(0) + 80)].to_s.index(ADDRESS_BLOCK_END)
-          limit = stop.nil? ? [text.length, m.end(0) + 80].min : m.end(0) - 1 + stop
+          # The address may take its sentence's period ("crest."), or end in an abbreviation's
+          # ("oak st."): look from its start, which holds no sentence end.
+          limit = address_block_limit(text, m.begin(0), m.end(0) + 80)
           window = text[m.end(0)...[limit, m.end(0)].max].to_s
           c = CITY_STATE_ZIP_LC.match(window)
           unless c.nil?
@@ -627,9 +673,22 @@ module Vicary
           end
           t = ADDRESS_CITY_TAIL_LC.match(text[m.end(0)..].to_s)
           claim.call(m.end(0) + t.begin(1), m.end(0) + t.end(1), "ADDRESS") if t && lowercase_town?(t[1])
-          window.scan(ADDRESS_SENTENCE_TOWN_LC) do
-            t = Regexp.last_match
-            claim.call(m.end(0) + t.begin(1), m.end(0) + t.end(1), "ADDRESS") if lowercase_town?(t[1])
+          t = CITY_STATE_LINE_LC.match(text, m.end(0))
+          claim.call(t.begin(1), t.end(1), "ADDRESS") if t && lowercase_town?(t[1])
+          sentence_towns(text, m.end(0), limit).each { |s, e| claim.call(s, e, "ADDRESS") }
+        end
+
+        # A cased address's town later in its sentence or block: "537 Stark Summit in
+        # Dominicmouth before the 12th", "Suite 195\nDouglasberg OR". Read on a lowercased copy.
+        lowered = text.downcase
+        if lowered.length == text.length
+          scan_spans(text, ADDRESS) do |m|
+            limit = address_block_limit(lowered, m.begin(0), m.end(0) + 80)
+            t = CITY_STATE_LINE_LC.match(lowered, m.end(0))
+            towns = t && lowercase_town?(t[1]) ? [[t.begin(1), t.end(1)]] : []
+            (towns + sentence_towns(lowered, m.end(0), limit)).each do |s, e|
+              claim.call(s, e, "ADDRESS") if text[s].match?(/\p{Lu}/)
+            end
           end
         end
 

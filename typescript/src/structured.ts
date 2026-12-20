@@ -204,7 +204,17 @@ const CITY_STATE_ZIP_LC = rx(
 const SENTENCE_END = /[.!?\n]/;
 /** Where an address's city stops being looked for: a mailing block runs onto the next
  * line ("7915 richardson tunnel\nfarmermouth, mn 25089"), so a single newline doesn't end it. */
-const ADDRESS_BLOCK_END = /[.!?]|\n[ \t]*\n/;
+const ADDRESS_BLOCK_END = rx(
+  "(?<![a-z])(?:apt|ste|no|st|ave|rd|dr|ln|blvd|ct|hwy|pkwy|mt|ft|[nsew])\\.(?=[ \\t]+[a-z0-9#])"
+    + "|([.!?]|\\n[ \\t]*\\n)",
+  "gd",
+);
+/** The ZIP-less last line of a mailing block, right after the street line: "\ndouglasberg or". */
+const CITY_STATE_LINE_LC = rx(
+  "[ \\t,]*\\n[ \\t]*([a-z][a-z.'-]*(?:[ \\t]+[a-z][a-z.'-]*){0,2}?),?[ \\t]+"
+    + `(?:${USPS_STATES.toLowerCase()})\\b`,
+  "yd",
+);
 /** The city right after an address, with no state or ZIP behind it: "50191 gutierrez
  * squares, lubbock, and it took ...", "600 dunn junctions, kevinburgh and the zip is". */
 const ADDRESS_CITY_TAIL_LC = rx(
@@ -212,11 +222,15 @@ const ADDRESS_CITY_TAIL_LC = rx(
   "yd",
 );
 /** A town later in the address's sentence: "... at 233 johns river before we moved to a
- * bigger place in bakersfield." The run after "in" must close the clause. */
+ * bigger place in bakersfield." The run after "in" must close the clause, or stop at a stop
+ * word that goes on with it ("in springfield before the 12th"): see `sentenceTowns`. */
 const ADDRESS_SENTENCE_TOWN_LC = rx(
-  "(?<![a-z])in[ \\t]+([a-z][a-z.'-]*(?:[ \\t]+[a-z][a-z.'-]*){0,2})(?=[ \\t]*(?:[,.!?;:\\n]|$))",
+  "(?<![a-z])in[ \\t]+([a-z][a-z.'-]*(?:[ \\t]+[a-z][a-z.'-]*){0,2})"
+    + "(?:(?=[ \\t]*(?:[,.!?;:\\n]|$))|[ \\t]+([a-z][a-z'-]*))?",
   "gd",
 );
+const TOWN_WORD_LC = /[a-z][a-z.'-]*/g;
+const CLAUSE_CLOSES = /[ \t]*(?:[,.!?;:\n]|$)/y;
 /** Words that lead a town's name but are ordinary words alone ("south stephanie", "port lisa"). */
 const TOWN_PREFIXES_LC: ReadonlySet<string> = new Set([
   "north", "south", "east", "west", "new", "port", "lake", "fort", "mount", "saint",
@@ -232,6 +246,49 @@ function lowercaseTown(run: string): boolean {
   const stops = swapped === null ? STOP_WORDS : swapped.stopWords;
   if (words.length === 0 || words.some((w) => stops.has(w))) return false;
   return !isACommonLowerCaseWord(words[0]!);
+}
+
+/** Where an address's sentence or mailing block ends, an abbreviation's "." aside. */
+function addressBlockLimit(text: string, start: number, cap: number): number {
+  const head = text.slice(0, cap);
+  ADDRESS_BLOCK_END.lastIndex = start;
+  for (let m = ADDRESS_BLOCK_END.exec(head); m !== null; m = ADDRESS_BLOCK_END.exec(head)) {
+    if (m[1] !== undefined) return m.index;
+  }
+  return Math.min(text.length, cap);
+}
+
+/**
+ * Each [start, end] of a town after "in" in an address's sentence, up to `limit`. The town
+ * closes its clause or stops at a stop word ("in springfield before the 12th"). Every "in"
+ * is tried, so a rejected run ("in it in boise") does not hide the next one.
+ */
+function sentenceTowns(text: string, start: number, limit: number): Array<[number, number]> {
+  const window = text.slice(0, limit);
+  const swapped = activeLists();
+  const stops = swapped === null ? STOP_WORDS : swapped.stopWords;
+  const out: Array<[number, number]> = [];
+  let pos = start;
+  while (pos <= window.length) {
+    ADDRESS_SENTENCE_TOWN_LC.lastIndex = pos;
+    const m = ADDRESS_SENTENCE_TOWN_LC.exec(window);
+    if (m === null) break;
+    pos = m.index + 2;
+    const at = m.indices![1]![0];
+    const words = [...m[1]!.matchAll(TOWN_WORD_LC)].map((w): [number, number, string] =>
+      [at + w.index, at + w.index + w[0].length, w[0]]);
+    // A leading prefix ("new tracy") is no stop: lowercaseTown reads it.
+    const lead = words.length > 1 && TOWN_PREFIXES_LC.has(words[0]![2]) ? 1 : 0;
+    const found = words.findIndex((w, k) => k >= lead && stops.has(strip(w[2], ".'-")));
+    const cut = found === -1 ? null : found;
+    CLAUSE_CLOSES.lastIndex = m.indices![1]![1];
+    if (cut === null && !CLAUSE_CLOSES.test(window) && (m[2] === undefined || !stops.has(m[2]))) continue;
+    const run = cut === null ? words : words.slice(0, cut);
+    if (run.length > 0 && lowercaseTown(text.slice(run[0]![0], run[run.length - 1]![1]))) {
+      out.push([run[0]![0], run[run.length - 1]![1]]);
+    }
+  }
+  return out;
 }
 
 /** Python's `str.strip(chars)`. */
@@ -740,9 +797,10 @@ export function maskStructured(
       ZIP_AFTER_ADDRESS.lastIndex = end;
       const z = ZIP_AFTER_ADDRESS.exec(text.slice(0, end + 40));
       if (z !== null) claim(z.index + z[0].length - z[1]!.length, z.index + z[0].length, "ZIP_CODE");
-      // The address may take its sentence's period ("crest."): look from before it.
-      const stop = text.slice(end - 1, end + 80).search(ADDRESS_BLOCK_END);
-      const window = text.slice(0, stop === -1 ? end + 80 : end - 1 + stop);
+      // The address may take its sentence's period ("crest."), or end in an abbreviation's
+      // ("oak st."): look from its start, which holds no sentence end.
+      const limit = addressBlockLimit(text, m.index, end + 80);
+      const window = text.slice(0, limit);
       CITY_STATE_ZIP_LC.lastIndex = end;
       const c = CITY_STATE_ZIP_LC.exec(window);
       if (c !== null) {
@@ -753,9 +811,26 @@ export function maskStructured(
       ADDRESS_CITY_TAIL_LC.lastIndex = end;
       const t = ADDRESS_CITY_TAIL_LC.exec(text);
       if (t !== null && lowercaseTown(t[1]!)) claim(t.indices![1]![0], t.indices![1]![1], "ADDRESS");
-      ADDRESS_SENTENCE_TOWN_LC.lastIndex = end;
-      for (let w = ADDRESS_SENTENCE_TOWN_LC.exec(window); w !== null; w = ADDRESS_SENTENCE_TOWN_LC.exec(window)) {
-        if (lowercaseTown(w[1]!)) claim(w.indices![1]![0], w.indices![1]![1], "ADDRESS");
+      CITY_STATE_LINE_LC.lastIndex = end;
+      const line = CITY_STATE_LINE_LC.exec(text);
+      if (line !== null && lowercaseTown(line[1]!)) claim(line.indices![1]![0], line.indices![1]![1], "ADDRESS");
+      for (const [s, e] of sentenceTowns(text, end, limit)) claim(s, e, "ADDRESS");
+    }
+  }
+
+  // A cased address's town later in its sentence or block: "537 Stark Summit in
+  // Dominicmouth before the 12th", "Suite 195\nDouglasberg OR". Read on a lowercased copy.
+  const lowered = text.toLowerCase();
+  if (lowered.length === text.length) {
+    for (const m of text.matchAll(ADDRESS)) {
+      const end = m.index + m[0].length;
+      const limit = addressBlockLimit(lowered, m.index, end + 80);
+      CITY_STATE_LINE_LC.lastIndex = end;
+      const line = CITY_STATE_LINE_LC.exec(lowered);
+      const towns: Array<[number, number]> =
+        line !== null && lowercaseTown(line[1]!) ? [[line.indices![1]![0], line.indices![1]![1]]] : [];
+      for (const [s, e] of [...towns, ...sentenceTowns(lowered, end, limit)]) {
+        if (text[s]! !== text[s]!.toLowerCase()) claim(s, e, "ADDRESS");
       }
     }
   }

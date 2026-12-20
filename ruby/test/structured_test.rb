@@ -311,6 +311,40 @@ class StructuredTest < Minitest::Test
     end
   end
 
+  # The ninth draw's address, birthplace, surname and name frames, as the Python suite pins them.
+  NINTH_DRAW_CASES = [
+    ["we live at 12 oak st. in springfield before school starts.", "springfield", true],
+    ["We live at 12 Oak St. in Springfield before school starts.", "Springfield", true],
+    ["we went to the park on main st. and played.", "main", false],
+    ["i first opened my eyes in fresno and my mom cried.", "fresno", true],
+    ["i first opened my eyes in the morning and it was cold.", "morning", false],
+    ["people ask me where i am from and i say modesto", "modesto", true],
+    ["where i am from we say hello to everyone.", "hello", false],
+    ["Mother's maiden name (for the form): Mammen, thanks", "Mammen", true],
+    ["on my mom's side, the okafor family came from lagos", "okafor", true],
+    ["the smith family next door is nice.", "smith", false],
+    ["Parent/Guardian: Juan Antonio Iribarren", "Iribarren", true],
+    ["Name: The Giver", "Giver", false],
+    ["my tio ramon and i went fishing.", "ramon", true],
+    ["the new kid is called dario and he is tall.", "dario", true],
+    ["my cat is called fluffy and she is soft.", "fluffy", false],
+    ["the book is called holes.", "holes", false],
+    ["this is called sexting. it is bad.", "sexting", false],
+    ["they think censorship is a good idea.", "censorship", false],
+    ["everyone says advay bath is the fastest", "advay", true],
+    ["our old apartment was at 2857 ryan village before we moved to a bigger place in new tracy.", "tracy", true],
+    ["our old apartment was at 2857 ryan village before we moved to a bigger place in new tracy.", "2857", true],
+    ["name: the main idea of the story is courage.", "courage", false],
+    ["we met at recess and the new kid is called advay", "advay", true],
+  ].freeze
+
+  def test_the_ninth_draws_address_place_surname_and_name_frames
+    NINTH_DRAW_CASES.each do |text, word, masked|
+      out = Vicary.redact(text, IDENTITY)
+      assert_equal masked, !out.include?(word), "#{text} -> #{out}"
+    end
+  end
+
   def test_the_age_pattern_masks_the_digits_and_leaves_the_prose
     # "I am … years old" is the student's own writing and has to survive; only the
     # number is PII.

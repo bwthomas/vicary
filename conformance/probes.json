@@ -282,6 +282,11 @@
       "id": "lowercase-city-after-address-and-before-state",
       "why": "SCRIBLE-678: a lowercase town after a street, on a mailing block's next line, later in the address's sentence, or before its state by name in a first-person sentence; a source's town, a postal code and a season stay.",
       "text": "i sent it to 50191 gutierrez squares, lubbock, and it took a month. mailing address:\n7915 richardson tunnel suite 994\nfarmermouth, mn 25089\n\nwe lived at 233 johns river before we moved to a place in south stephanie. we live at 233 johns river in the summer. i was born in sioux falls, south dakota. the hindenburg burned in lakehurst, new jersey. in downtown new york, al smith ran."
+    },
+    {
+      "id": "ninth-draw-address-place-surname-and-name-frames",
+      "why": "SCRIBLE-678: an address block ends at a sentence stop, not an abbreviation's dot; a town after \"in\" masks; a birthplace after \"opened my eyes in\", \"where I am from ... I say\", a visit or a town sentence; a maiden or family surname; a name after a form label, a kin title, \"is called\" with a person subject or \"everyone says\". A definition, a pet, a title and a greeting stay.",
+      "text": "we live at 12 oak st. in springfield before school starts. we went to the park on main st. and played. i first opened my eyes in fresno and my mom cried. i first opened my eyes in the morning and it was cold. people ask me where i am from and i say modesto. where i am from we say hello to everyone. mother's maiden name (for the form): mammen, thanks. on my mom's side, the okafor family came from lagos. the smith family next door is nice.\nparent/guardian: juan antonio iribarren\nname: the giver\nmy tio ramon and i went fishing. the new kid is called dario and he is tall. my cat is called fluffy and she is soft. the book is called holes. this is called sexting. it is bad. everyone says advay bath is the fastest. our old apartment was at 2857 ryan village before we moved to a bigger place in new tracy. we drove back to biloxi last summer to see where i was born. my grandfather always says that lake adamfurt is the best town in the world."
     }
   ],
   "gazetteer_names": [

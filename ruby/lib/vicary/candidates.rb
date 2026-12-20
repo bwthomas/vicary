@@ -759,7 +759,8 @@ module Vicary
     # A kin word used as a title right before a lowercase name: "grandma yochana
     # kalita", "uncle ravi". Read by the framed lowercase route only.
     KIN_TITLE_BEFORE = Regexp.new(
-      "(?<![a-z'’])(?:grandma|grandpa|granny|nana|abuela|abuelo|aunt|auntie|uncle|cousin)\\p{White_Space}+\\z",
+      "(?<![a-z'’])(?:grandma|grandpa|granny|nana|abuela|abuelo|aunt|auntie|uncle|cousin" \
+      "|t[ií]o|t[ií]a|primo|prima)\\p{White_Space}+\\z",
     )
 
     # Words that follow a verb, not a name: "my cousin goes to", "my dad complains
@@ -896,6 +897,30 @@ module Vicary
       "(?<![a-z])(?:captains|partners|winners|leaders|teammates|twins|finalists)" \
       "#{WS}+(?:were|are)#{WS}+\\z",
     )
+    # A form's or list's label right before a name, or an earlier entry of its list: "parent/guardian:
+    # irena netto", "group members: rosa; dana; me".
+    LABEL_BEFORE_LC = Regexp.new(
+      "(?:\\A|[\n.!?][ \t]*)(?:[a-z'’]+[ /]+){0,3}?" \
+      "(?:name|guardian|parent|members?|partners?|contact|teammates?)[ \t]*:(?:[^\n:]*[;,])?[ \t]*\\z",
+    )
+    # Who the writer or peers call or choose by name: "the new kid is called x", "we elected x (".
+    CALLED_BEFORE = Regexp.new("(?<![a-z])(?:is|was|'s|’s|are|were)#{WS}+(?:called|named)#{WS}+\\z")
+    # Only a person is called by a name here: "the new kid is called x", "my cousin is named x",
+    # "she is called x". A definition ("this is called sexting") or a pet stays.
+    CALLED_PERSON = Regexp.new(
+      "(?<![a-z])(?:(?:he|she)|(?:the|a|my|our|this|that|his|her|their)#{WS}+(?:[a-z]+#{WS}+){0,2}" \
+      "(?:kid|boy|girl|guy|man|woman|lady|baby|student|teacher|coach|friend|neighbou?r|" \
+      "brother|sister|cousin|aunt|uncle|grandma|grandpa|grandmother|grandfather|son|daughter|" \
+      "classmate|teammate|roommate|tutor|principal|nurse|doctor|person))#{WS}+\\z",
+    )
+    CHOSEN_BEFORE = Regexp.new(
+      "(?<![a-z])(?:we|they|i|everyone|everybody)#{WS}+(?:elected|voted#{WS}+for|picked|chose|nominated)#{WS}+\\z",
+    )
+    # What everyone says of a person, before the name's own verb: "everyone says x y is the fastest".
+    HEARSAY_BEFORE = Regexp.new(
+      "(?<![a-z])(?:everyone|everybody|people|kids)#{WS}+(?:says?|said)" \
+      "#{WS}+(?:that#{WS}+)?\\z",
+    )
 
     # A place the writer says they were born in, grew up in or come from: "I was
     # born in Murphyfurt", "I'm originally from Toledo, Ohio", "my hometown is
@@ -921,7 +946,11 @@ module Vicary
       "|(?:[Bb]irth ?[Pp]lace|[Pp]lace +of +[Bb]irth|[Hh]ome ?[Tt]own) *:" \
       "|(?:[Mm]y|[Oo]ur) +(?:mom|mother|mum|dad|father|parents) +had +(?:me|us) +in" \
       "|(?:[Ii]|[Ww]e) +(?:was|were) +(?:a +baby|babies|little|tiny) +in" \
-      "|[Ww]here +(?:was|were) +(?:[Ii]|we) +born *[?:!]" \
+      "|(?:[Ii]|[Ww]e) +(?:first +)?opened +(?:my|our) +eyes +in" \
+      "|[Ww]here +(?:[Ii]|we) +(?:am|are|come|came) +from +[^.!?\\n]{0,30}?(?:[Ii]|[Ww]e)" \
+      " +(?:say|said|tell +(?:them|people)|answer|reply)" \
+      "(?! +(?:[Hh]ello|[Hh]i|[Hh]ey|[Hh]ola|[Bb]ye|[Gg]oodbye|[Hh]owdy)(?![a-z]))" \
+      "|[Ww]here +(?:was|were) +(?:[Ii]|we|you) +born *[?:!]" \
       "(?= +(?!(?:[Aa]n?|[Tt]he|[Ii]n|[Aa]t|[Oo]n|[Mm]y|[Oo]ur|[Tt]his|[Tt]hat)(?![a-z])))" \
       ")"
     PLACE_CUE = Regexp.new("#{PLACE_CUE_HEAD} +(#{PLACE_WORD}(?: #{PLACE_WORD}){0,2})")
@@ -1009,7 +1038,22 @@ module Vicary
       junction grove ridge bay
     ]).freeze
 
-    PLACE_CUE_PREFILTER_LC = /born|raised|grew|home|live|living|birth|lace of|[mesy] +from|had (?:me|us)|baby|babies|little|tiny|started|began|begins|starts/
+    # A place the sentence goes to or visits, when it later says that is where the writer was
+    # born: "we drove back to biloxi last summer to see where i was born".
+    PLACE_GONE_TO = Regexp.new(
+      "(?<![#{LETTER}])(?:back +to|return(?:ed)? +to|visit(?:ed)?|went +to|go +to|in)" \
+      " +(#{PLACE_WORD}(?: #{PLACE_WORD}){0,2}|#{PLACE_WORD_LC}(?: #{PLACE_WORD_LC}){0,2})",
+    )
+    WHERE_BORN_LATER = /(?i:(?:where|that) +(?:i|we) +(?:was|were) +born)/
+    # A place the sentence calls a town, in a sentence about the writer or their family: "my
+    # grandfather always says that lake adamfurt is the best town in the world".
+    PLACE_IS_A_TOWN = Regexp.new(
+      "(?<![#{LETTER}])(#{PLACE_WORD}(?: #{PLACE_WORD}){0,2}|#{PLACE_WORD_LC}" \
+      "(?: #{PLACE_WORD_LC}){0,2}) +(?:is|was) +(?:the|a|my|our) +(?:[#{LOWER}]+ +){0,3}?" \
+      "(?:town|city|village|hometown)(?![#{LETTER}])",
+    )
+
+    PLACE_CUE_PREFILTER_LC = /born|eyes|raised|grew|home|live|living|birth|lace of|[mesy] +from|had (?:me|us)|baby|babies|little|tiny|started|began|begins|starts/
 
     # What follows a kept-level place and makes it a city of the same name instead:
     # ", <state or postal code>" ("New York, NY"), or a trailing cue that calls it a
@@ -1063,8 +1107,7 @@ module Vicary
       " +before +(?:she|he|they) +(?:got +)?married" \
       "|(?<![#{LETTER}])(?:was|were) +an? +(#{SURNAME_ANY}) +first(?![#{LETTER}])" \
       "(?=[^.!?\\n]{0,40}?(?<![#{LETTER}])(?:[Mm]om|[Mm]other|[Mm]um)(?![#{LETTER}]))" \
-      "|(?<![#{LETTER}])married,? +(?:my +(?:mom|mother|mum)|she) +was +an? +(#{SURNAME_ANY})" \
-      "|(?<![#{LETTER}])family,? +the +(#{SURNAME_ANY}) +family(?![#{LETTER}])",
+      "|(?<![#{LETTER}])married,? +(?:my +(?:mom|mother|mum)|she) +was +an? +(#{SURNAME_ANY})",
     )
 
     # Surname cues that hold only in a sentence about a mother or a marriage: "before my
@@ -1076,6 +1119,21 @@ module Vicary
       "|(?<![#{LETTER}])(?:as|was|were|is|of) +(?:the +|one +of +the +)?" \
       "(?:(?:youngest|oldest|eldest|middle|only|little|baby|last|first) +)?(#{SURNAME_ANY})" \
       " +(?:girls?|sisters?|kids?|children|family|clan|household)(?![#{LETTER}])",
+    )
+    # Frames that name the mother's surname outright, so a lowercase one is masked even when it is
+    # an English word ("brown", "mall"): a maiden-name label with words before its colon ("maiden
+    # name of mother: berry"), "on mom's side, the dorham family", and a word the sentence then
+    # calls her old name ("the answer is mall, because that is my mom's old family name").
+    SURNAME_STRONG = Regexp.new(
+      "(?<![#{LETTER}])[Mm]aiden +[Nn]ame[^:\\n.!?]{1,30}?: *(#{SURNAME_ANY})(?![#{LETTER}])" \
+      "|(?<![#{LETTER}])(?:side|family),? +the +(#{SURNAME_ANY}) +family(?![#{LETTER}])" \
+      "|(?<![#{LETTER}])(#{SURNAME_ANY}),? +(?:because +|since +|as +)?(?:that|which|it)" \
+      "(?:'s|’s| +is| +was) +(?:my +|her +)?(?:mom|mother|mum)(?:'s|’s) +(?:(?:old|original|first)" \
+      " +)?(?:family|maiden|last) +name(?![#{LETTER}])",
+    )
+    # "my mom was born a valdivia": a surname at birth, in a sentence about a mother or a marriage.
+    BORN_A_SURNAME = Regexp.new(
+      "(?<![#{LETTER}])(?:was|were) +born +an? +(#{SURNAME_ANY})(?![#{LETTER}])",
     )
     MOTHER_OR_MARRIAGE = /(?<![a-z])(?:mom|mother|mum|mama|grandma|grandmother|married|marriage|wedding|maiden)(?![a-z])/i
 
@@ -2892,9 +2950,9 @@ module Vicary
       # A lowercase town before its state needs no cue ({.lowercase_city_divisions}).
       def cued_places(text)
         lowered = text.downcase
-        return lowercase_city_divisions(text) unless lowered.match?(PLACE_CUE_PREFILTER_LC)
+        return lowercase_city_divisions(text) + sentence_scoped_places(text) unless lowered.match?(PLACE_CUE_PREFILTER_LC)
 
-        out = lowercase_city_divisions(text)
+        out = lowercase_city_divisions(text) + sentence_scoped_places(text)
         [PLACE_CUE, PLACE_TRAIL, PLACE_BORN_LEAD].each do |rx|
           each_match(text, rx) do |m|
             next if MONTHS.include?(m[1].downcase)
@@ -2907,6 +2965,36 @@ module Vicary
           each_match(text, rx) do |m|
             words = m[1].split(/ /, -1)
             span = lowercase_place_span(words, trailing)
+            next if span.nil?
+
+            start = m.begin(1) + words[0...span[0]].sum { |w| w.length + 1 }
+            finish = start + words[span[0]...span[1]].join(" ").length
+            out << Candidate.new(text[start...finish], start, finish, "LOCATION")
+          end
+        end
+        # A sentence-scoped rule may restate a cue's own find ("Toledo is the town where I was born").
+        out.uniq { |c| [c.start, c.end] }
+      end
+
+      # Places a sentence ties to the writer from further off than a cue's own frame.
+      def sentence_scoped_places(text)
+        out = []
+        [[PLACE_GONE_TO, WHERE_BORN_LATER], [PLACE_IS_A_TOWN, FIRST_PERSON_LC]].each do |rx, needs|
+          each_match(text, rx) do |m|
+            sentence = sentence_text(text, m.begin(0), m.end(0))
+            next unless needs.match?(needs.equal?(FIRST_PERSON_LC) ? sentence.downcase : sentence)
+            next if rx.equal?(PLACE_GONE_TO) &&
+                    !text[0, m.end(1) + sentence.length].match?(WHERE_BORN_LATER, m.end(1))
+
+            run = m[1]
+            if run[0].match?(/\p{Lu}/)
+              next if MONTHS.include?(run.downcase) || no_trail_place?(run)
+
+              out << Candidate.new(run, m.begin(1), m.end(1), "LOCATION")
+              next
+            end
+            words = run.split(/ /, -1)
+            span = lowercase_place_span(words, rx.equal?(PLACE_IS_A_TOWN))
             next if span.nil?
 
             start = m.begin(1) + words[0...span[0]].sum { |w| w.length + 1 }
@@ -2932,20 +3020,43 @@ module Vicary
       # Every surname a maiden-name or last-name cue declares, as NAME candidates.
       def cued_surnames(text)
         out = []
-        contextual = each_match(text, SURNAME_CUE_IN_CONTEXT).select do |m|
+        contextual = [SURNAME_CUE_IN_CONTEXT, BORN_A_SURNAME].flat_map { |rx| each_match(text, rx).to_a }.select do |m|
           MOTHER_OR_MARRIAGE.match?(sentence_text(text, m.begin(0), m.end(0)))
         end
-        [*each_match(text, SURNAME_CUE).to_a, *contextual].each do |m|
+        [*each_match(text, SURNAME_STRONG).to_a, *each_match(text, SURNAME_CUE).to_a, *contextual].each do |m|
           group = m.captures.index { |c| !c.nil? } + 1
           start = m.begin(group)
           finish = m.end(group)
-          unless text[start].match?(/\A\p{Lu}\z/)
+          if m.regexp.equal?(SURNAME_STRONG)
+            folded = fold(m[group])
+            next if (Lists.active&.stop_words || stop_words).include?(folded) || SURNAME_NOT_WORDS.include?(folded)
+          elsif !text[start].match?(/\A\p{Lu}\z/)
             finish = start + m[group].split(/ /, -1).first.length
             next unless cued_surname?(text[start...finish])
           end
           out << Candidate.new(text[start...finish], start, finish, "NAME") unless out.any? { |f| f.start == start && f.end == finish }
         end
         out
+      end
+
+      # A form field that holds a person's name, written with capitals: "Parent/Guardian: Juan
+      # Antonio Iribarren". The value's capitals are forced after a label, so no corroboration is
+      # owed; a field names someone in the writer's life, so a namesake is masked too.
+      NAME_LABEL = Regexp.new(
+        "(?:\\A|(?<=[\n.!?])[ \t]*)[ \t]*(?:[A-Z][a-z]*[ /]+){0,3}?" \
+        "(?:Name|Guardian|Parent|Mother|Father|Contact|Members?|Partners?)[ \t]*:[ \t]*" \
+        "(#{SURNAME_WORD}(?: (?!#{SURNAME_WORD}[ \t]*:)#{SURNAME_WORD}){0,3})" \
+        "(?![#{LETTER}])",
+      )
+
+      # Every capitalised name a form's person label holds, as NAME candidates. A title is no
+      # name: a run holding a stop word ("Name: The Giver") is skipped.
+      def labelled_names(text)
+        each_match(text, NAME_LABEL).filter_map do |m|
+          next if m[1].split(" ", -1).any? { |w| stop?(w) }
+
+          Candidate.new(m[1], m.begin(1), m.end(1), "NAME")
+        end
       end
 
       # The sentence holding text[start...finish]: from the last terminator before to the next.
@@ -2987,6 +3098,7 @@ module Vicary
           nxt = LOWER_TOKEN.match(rest)
           nxt = nil unless !nxt.nil? && nxt.begin(0).zero?
           if (kin[1] && rest.start_with?(")")) ||
+             (text[start...finish].strip.include?(" ") && /\A(?: and |[,.;!?]|(?=\n?\z))/.match?(after)) ||
              (after[0, 1] == " " && !nxt.nil? && AFTER_A_NAME.include?(nxt[0]) &&
               (AUXILIARIES.include?(nxt[0]) || !word.end_with?("s", "ed", "ing")))
             return true
@@ -2995,6 +3107,17 @@ module Vicary
         return true if PREDICATE_NAMES_BEFORE.match?(before) && !NOT_A_PREDICATE_NAME.include?(word) &&
                        /\A#{WS}*(?:[,.!?;]|\z|#{WS}+and#{WS})/.match?(after)
         return true if ROLE_PAIR_BEFORE.match?(before) && after.start_with?(" and ")
+        return true if LABEL_BEFORE_LC.match?(before) && /\A[ \t]*(?:[\n;,.]|(?=\n?\z))/.match?(after)
+
+        called = CALLED_BEFORE.match(before)
+        return true if (called && CALLED_PERSON.match?(before[0, called.begin(0)])) ||
+                       (CHOSEN_BEFORE.match?(before) &&
+                        /\A[ \t]*(?:[\n;,.!?(]|(?=\n?\z)|as#{WS}|and#{WS})/.match?(after))
+
+        if HEARSAY_BEFORE.match?(before) && after[0, 1] == " "
+          hear = LOWER_TOKEN.match(after.sub(/\A#{WS}+/, ""))
+          return true if hear && hear.begin(0).zero? && AUXILIARIES.include?(hear[0])
+        end
         return true if OPPONENT_BEFORE.match?(before) && /\A (?:at|in) /.match?(after)
         return true if writer_meets?(before, after) || COORDINATED_BEFORE.match?(before) ||
                        more_contact_frames?(before, after) || LOWERCASE_PEER_BEFORE.match?(before) ||
@@ -3542,6 +3665,7 @@ module Vicary
           cued_surnames(text).each do |candidate|
             masked << candidate unless lowered_keep.include?(candidate.text.downcase)
           end
+          masked.concat(labelled_names(text))
         end
         unless skip_kinds.include?("LOCATION")
           kept_places = place_keep_names(place_of_birth_keep)

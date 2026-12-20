@@ -816,3 +816,60 @@ def test_a_word_after_a_subject_pronoun_or_a_cut_contraction_is_no_name() -> Non
 )
 def test_the_sixth_draws_place_maiden_and_peer_frames(text: str, expected: str) -> None:
     assert _guard(text) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # An abbreviation's dot ends no address block, and the town after "in" masks
+        # though a word follows it.
+        ("we live at 12 oak st. in springfield before school starts.",
+         "we live at {ADDRESS_1} in {ADDRESS_2} before school starts."),
+        ("We live at 12 Oak St. in Springfield before school starts.",
+         "We live at {ADDRESS_1} in {ADDRESS_2} before school starts."),
+        ("we went to the park on main st. and played.",
+         "we went to the park on main st. and played."),
+        # Places of birth and origin.
+        ("i first opened my eyes in fresno and my mom cried.",
+         "i first opened my eyes in {LOCATION_1} and my mom cried."),
+        ("i first opened my eyes in the morning and it was cold.",
+         "i first opened my eyes in the morning and it was cold."),
+        ("people ask me where i am from and i say modesto",
+         "people ask me where i am from and i say {NAME_1}"),
+        ("where i am from we say hello to everyone.", "where i am from we say hello to everyone."),
+        # Maiden names and family surnames.
+        ("Mother's maiden name (for the form): Mammen, thanks",
+         "Mother's maiden name (for the form): {NAME_1}, thanks"),
+        ("on my mom's side, the okafor family came from lagos",
+         "on my mom's side, the {NAME_1} family came from lagos"),
+        ("the smith family next door is nice.", "the smith family next door is nice."),
+        # Names a label, a kin title or a calling frame holds; a pet or a title stays.
+        ("Parent/Guardian: Juan Antonio Iribarren", "Parent/Guardian: {NAME_1}"),
+        ("Name: The Giver", "Name: The Giver"),
+        ("my tio ramon and i went fishing.", "my tio {NAME_1} and i went fishing."),
+        ("the new kid is called dario and he is tall.",
+         "the new kid is called {NAME_1} and he is tall."),
+        ("my cat is called fluffy and she is soft.", "my cat is called fluffy and she is soft."),
+        ("the book is called holes.", "the book is called holes."),
+        ("this is called sexting. it is bad.", "this is called sexting. it is bad."),
+        ("they think censorship is a good idea.", "they think censorship is a good idea."),
+        ("everyone says advay bath is the fastest", "everyone says {NAME_1} is the fastest"),
+        ("our old apartment was at 2857 ryan village before we moved to a bigger place in "
+         "new tracy.",
+         "our old apartment was at {ADDRESS_1} before we moved to a bigger place in {ADDRESS_2}."),
+        ("name: the main idea of the story is courage.",
+         "name: the main idea of the story is courage."),
+    ],
+)
+def test_the_ninth_draws_address_place_maiden_and_name_frames(text: str, expected: str) -> None:
+    assert _guard(text) == expected
+
+
+def test_a_called_frame_masks_nothing_when_the_rule_is_reverted(monkeypatch) -> None:
+    """Negative control: the calling frame is what masks "dario", not some other rule."""
+    from vicary import name_candidates
+
+    text = "we met at recess and the new kid is called advay"
+    assert _guard(text) == "we met at recess and the new kid is called {NAME_1}"
+    monkeypatch.setattr(name_candidates, "_CALLED_BEFORE", re.compile(r"(?!)"))
+    assert _guard(text) == text

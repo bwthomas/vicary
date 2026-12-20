@@ -2930,7 +2930,8 @@ export function findTitledLowercaseCandidates(
 
 /** A kin word used as a title right before a lowercase name: "grandma yochana kalita". */
 const KIN_TITLE_BEFORE = rx(
-  "(?<![a-z'’])(?:grandma|grandpa|granny|nana|abuela|abuelo|aunt|auntie|uncle|cousin)\\s+$",
+  "(?<![a-z'’])(?:grandma|grandpa|granny|nana|abuela|abuelo|aunt|auntie|uncle|cousin" +
+    "|t[ií]o|t[ií]a|primo|prima)\\s+$",
   "u",
 );
 
@@ -3028,6 +3029,37 @@ const ROLE_PAIR_BEFORE = rx(
     "\\s+(?:were|are)\\s+(?![\\s\\S])",
   "u",
 );
+/**
+ * A form's or list's label right before a name, or an earlier entry of its list: "parent/guardian:
+ * irena netto", "group members: rosa; dana; me".
+ */
+const LABEL_BEFORE_LC = rx(
+  "(?:^|[\\n.!?][ \\t]*)(?:[a-z'’]+[ /]+){0,3}?" +
+    "(?:name|guardian|parent|members?|partners?|contact|teammates?)[ \\t]*:(?:[^\\n:]*[;,])?[ \\t]*(?![\\s\\S])",
+  "u",
+);
+/** Who the writer or peers call or choose by name: "the new kid is called x", "we elected x (". */
+const CALLED_BEFORE = rx("(?<![a-z])(?:is|was|'s|’s|are|were)\\s+(?:called|named)\\s+(?![\\s\\S])", "u");
+/**
+ * Only a person is called by a name here: "the new kid is called x", "my cousin is named x", "she is
+ * called x". A definition ("this is called sexting") or a pet stays.
+ */
+const CALLED_PERSON = rx(
+  "(?<![a-z])(?:(?:he|she)|(?:the|a|my|our|this|that|his|her|their)\\s+(?:[a-z]+\\s+){0,2}" +
+    "(?:kid|boy|girl|guy|man|woman|lady|baby|student|teacher|coach|friend|neighbou?r|" +
+    "brother|sister|cousin|aunt|uncle|grandma|grandpa|grandmother|grandfather|son|daughter|" +
+    "classmate|teammate|roommate|tutor|principal|nurse|doctor|person))\\s+(?![\\s\\S])",
+  "u",
+);
+const CHOSEN_BEFORE = rx(
+  "(?<![a-z])(?:we|they|i|everyone|everybody)\\s+(?:elected|voted\\s+for|picked|chose|nominated)\\s+(?![\\s\\S])",
+  "u",
+);
+/** What everyone says of a person, before the name's own verb: "everyone says x y is the fastest". */
+const HEARSAY_BEFORE = rx(
+  "(?<![a-z])(?:everyone|everybody|people|kids)\\s+(?:says?|said)\\s+(?:that\\s+)?(?![\\s\\S])",
+  "u",
+);
 const PREDICATE_AFTER = rx("^\\s*(?:[,.!?;]|$|\\s+and\\s)", "u");
 
 /** Endings that make a second word a verb or an adverb ("me and libni skedaddled"). */
@@ -3063,6 +3095,7 @@ function framesALowercaseName(text: string, start: number, end: number): boolean
     const nxt = LOWER_TOKEN_AT_START.exec(rest);
     if (
       (kin[1] !== undefined && rest.startsWith(")")) ||
+      (text.slice(start, end).trim().includes(" ") && /^(?: and |[,.;!?]|(?=\n?$))/u.test(after)) ||
       (after[0] === " " && nxt !== null && AFTER_A_NAME.has(nxt[0]) &&
         (AUXILIARIES.has(nxt[0]) || !(word.endsWith("s") || word.endsWith("ed") || word.endsWith("ing"))))
     ) {
@@ -3073,6 +3106,19 @@ function framesALowercaseName(text: string, start: number, end: number): boolean
     return true;
   }
   if (ROLE_PAIR_BEFORE.test(before) && after.startsWith(" and ")) return true;
+  if (LABEL_BEFORE_LC.test(before) && /^[ \t]*(?:[\n;,.]|(?=\n?$))/u.test(after)) return true;
+  const called = CALLED_BEFORE.exec(before);
+  if (
+    (called !== null && CALLED_PERSON.test(before.slice(0, called.index))) ||
+    (CHOSEN_BEFORE.test(before) && /^[ \t]*(?:[\n;,.!?(]|(?=\n?$)|as\s|and\s)/u.test(after))
+  ) {
+    return true;
+  }
+  if (HEARSAY_BEFORE.test(before) && after[0] === " ") {
+    LOWER_TOKEN_AT_START.lastIndex = 0;
+    const hear = LOWER_TOKEN_AT_START.exec(after.trimStart());
+    if (hear !== null && AUXILIARIES.has(hear[0])) return true;
+  }
   if (OPPONENT_BEFORE.test(before) && /^ (?:at|in) /u.test(after)) return true;
   if (
     writerMeets(before, after) ||
@@ -3763,6 +3809,7 @@ export function candidatesToMask(
     for (const candidate of cuedSurnames(text)) {
       if (!loweredKeep.has(candidate.text.toLowerCase())) masked.push(candidate);
     }
+    masked.push(...labelledNames(text));
   }
   if (!skipKinds.has("LOCATION")) {
     const keptPlaces = placeKeepNames(placeLevel);
@@ -3843,8 +3890,7 @@ const SURNAME_CUE = new RegExp(
     ` +before +(?:she|he|they) +(?:got +)?married` +
     `|(?<![${LETTER}])(?:was|were) +an? +(${SURNAME_ANY}) +first(?![${LETTER}])` +
     `(?=[^.!?\\n]{0,40}?(?<![${LETTER}])(?:[Mm]om|[Mm]other|[Mm]um)(?![${LETTER}]))` +
-    `|(?<![${LETTER}])married,? +(?:my +(?:mom|mother|mum)|she) +was +an? +(${SURNAME_ANY})` +
-    `|(?<![${LETTER}])family,? +the +(${SURNAME_ANY}) +family(?![${LETTER}])`,
+    `|(?<![${LETTER}])married,? +(?:my +(?:mom|mother|mum)|she) +was +an? +(${SURNAME_ANY})`,
   "gdu",
 );
 
@@ -3859,6 +3905,25 @@ const SURNAME_CUE_IN_CONTEXT = new RegExp(
     `|(?<![${LETTER}])(?:as|was|were|is|of) +(?:the +|one +of +the +)?` +
     `(?:(?:youngest|oldest|eldest|middle|only|little|baby|last|first) +)?(${SURNAME_ANY})` +
     ` +(?:girls?|sisters?|kids?|children|family|clan|household)(?![${LETTER}])`,
+  "gdu",
+);
+/**
+ * Frames that name the mother's surname outright, so a lowercase one is masked even when it is an
+ * English word ("brown", "mall"): a maiden-name label with words before its colon ("maiden name of
+ * mother: berry"), "on mom's side, the dorham family", and a word the sentence then calls her old
+ * name ("the answer is mall, because that is my mom's old family name").
+ */
+const SURNAME_STRONG = new RegExp(
+  `(?<![${LETTER}])[Mm]aiden +[Nn]ame[^:\\n.!?]{1,30}?: *(${SURNAME_ANY})(?![${LETTER}])` +
+    `|(?<![${LETTER}])(?:side|family),? +the +(${SURNAME_ANY}) +family(?![${LETTER}])` +
+    `|(?<![${LETTER}])(${SURNAME_ANY}),? +(?:because +|since +|as +)?(?:that|which|it)` +
+    `(?:'s|’s| +is| +was) +(?:my +|her +)?(?:mom|mother|mum)(?:'s|’s) +(?:(?:old|original|first)` +
+    ` +)?(?:family|maiden|last) +name(?![${LETTER}])`,
+  "gdu",
+);
+/** "my mom was born a valdivia": a surname at birth, in a sentence about a mother or a marriage. */
+const BORN_A_SURNAME = new RegExp(
+  `(?<![${LETTER}])(?:was|were) +born +an? +(${SURNAME_ANY})(?![${LETTER}])`,
   "gdu",
 );
 const MOTHER_OR_MARRIAGE =
@@ -3885,17 +3950,47 @@ function startsUpper(ch: string): boolean {
   return ch === ch.toUpperCase() && ch !== ch.toLowerCase();
 }
 
+/**
+ * A form field that holds a person's name, written with capitals: "Parent/Guardian: Juan Antonio
+ * Iribarren". The value's capitals are forced after a label, so no corroboration is owed; a field
+ * names someone in the writer's life, so a namesake is masked too.
+ */
+const NAME_LABEL = new RegExp(
+  `(?:^|(?<=[\\n.!?])[ \\t]*)[ \\t]*(?:[A-Z][a-z]*[ /]+){0,3}?` +
+    `(?:Name|Guardian|Parent|Mother|Father|Contact|Members?|Partners?)[ \\t]*:[ \\t]*` +
+    `(${SURNAME_WORD}(?: (?!${SURNAME_WORD}[ \\t]*:)${SURNAME_WORD}){0,3})` +
+    `(?![${LETTER}])`,
+  "gdu",
+);
+
+/**
+ * Every capitalised name a form's person label holds, as NAME candidates. A title is no name: a
+ * run holding a stop word ("Name: The Giver") is skipped.
+ */
+export function labelledNames(text: string): Candidate[] {
+  const found: Candidate[] = [];
+  for (const m of text.matchAll(NAME_LABEL)) {
+    if (m[1]!.split(" ").some((w) => isStop(w))) continue;
+    const [start, end] = m.indices![1]!;
+    found.push({ text: m[1]!, start, end, kind: "NAME" });
+  }
+  return found;
+}
+
 /** Every surname a maiden-name or last-name cue declares, as NAME candidates. */
 export function cuedSurnames(text: string): Candidate[] {
   const found: Candidate[] = [];
-  const contextual = [...text.matchAll(SURNAME_CUE_IN_CONTEXT)].filter((m) =>
+  const contextual = [SURNAME_CUE_IN_CONTEXT, BORN_A_SURNAME].flatMap((r) => [...text.matchAll(r)]).filter((m) =>
     MOTHER_OR_MARRIAGE.test(sentenceText(text, m.index, m.index + m[0].length)));
-  for (const m of [...text.matchAll(SURNAME_CUE), ...contextual]) {
+  const strong = [...text.matchAll(SURNAME_STRONG)];
+  for (const m of [...strong, ...text.matchAll(SURNAME_CUE), ...contextual]) {
     // The first group that matched; `indices` carries where, whatever follows it.
     let group = 1;
     while (m[group] === undefined) group++;
     let [start, end] = m.indices![group]!;
-    if (!startsUpper(text[start]!)) {
+    if (strong.includes(m)) {
+      if (isStop(m[group]!) || SURNAME_NOT_WORDS.has(fold(m[group]!))) continue;
+    } else if (!startsUpper(text[start]!)) {
       // Lower case: one word, and only one that is no English word.
       end = start + m[group]!.split(" ")[0]!.length;
       if (!isCuedSurname(text.slice(start, end))) continue;
@@ -3933,7 +4028,11 @@ const PLACE_CUE_HEAD =
     `|(?:[Bb]irth ?[Pp]lace|[Pp]lace +of +[Bb]irth|[Hh]ome ?[Tt]own) *:` +
     `|(?:[Mm]y|[Oo]ur) +(?:mom|mother|mum|dad|father|parents) +had +(?:me|us) +in` +
     `|(?:[Ii]|[Ww]e) +(?:was|were) +(?:a +baby|babies|little|tiny) +in` +
-    `|[Ww]here +(?:was|were) +(?:[Ii]|we) +born *[?:!]` +
+    `|(?:[Ii]|[Ww]e) +(?:first +)?opened +(?:my|our) +eyes +in` +
+    `|[Ww]here +(?:[Ii]|we) +(?:am|are|come|came) +from +[^.!?\\n]{0,30}?(?:[Ii]|[Ww]e)` +
+    ` +(?:say|said|tell +(?:them|people)|answer|reply)` +
+    `(?! +(?:[Hh]ello|[Hh]i|[Hh]ey|[Hh]ola|[Bb]ye|[Gg]oodbye|[Hh]owdy)(?![a-z]))` +
+    `|[Ww]here +(?:was|were) +(?:[Ii]|we|you) +born *[?:!]` +
     `(?= +(?!(?:[Aa]n?|[Tt]he|[Ii]n|[Aa]t|[Oo]n|[Mm]y|[Oo]ur|[Tt]his|[Tt]hat)(?![a-z])))` +
     `)`;
 const PLACE_CUE = new RegExp(`${PLACE_CUE_HEAD} +(${PLACE_WORD}(?: ${PLACE_WORD}){0,2})`, "gu");
@@ -4071,7 +4170,7 @@ const MONTHS = new Set([
 ]);
 
 /** The words every PLACE_CUE alternative contains; a text with none skips the regex. */
-const PLACE_CUE_WORDS = ["born", "raised", "grew", "from", "home", "live", "living", "birth", "Birth", "Home", "lace of",
+const PLACE_CUE_WORDS = ["born", "eyes", "raised", "grew", "from", "home", "live", "living", "birth", "Birth", "Home", "lace of",
   "had me", "had us", "baby", "babies", "little", "tiny", "started", "began", "begins", "starts"];
 
 /**
@@ -4183,6 +4282,59 @@ function lowercaseCityDivisions(text: string): Candidate[] {
 }
 
 /**
+ * A place the sentence goes to or visits, when it later says that is where the writer was born:
+ * "we drove back to biloxi last summer to see where i was born".
+ */
+const PLACE_GONE_TO = new RegExp(
+  `(?<![${LETTER}])(?:back +to|return(?:ed)? +to|visit(?:ed)?|went +to|go +to|in)` +
+    ` +(${PLACE_WORD}(?: ${PLACE_WORD}){0,2}|${PLACE_WORD_LC}(?: ${PLACE_WORD_LC}){0,2})`,
+  "gu",
+);
+const WHERE_BORN_LATER = new RegExp(caseless("(?:where|that) +(?:i|we) +(?:was|were) +born"), "gu");
+/**
+ * A place the sentence calls a town, in a sentence about the writer or their family: "my grandfather
+ * always says that lake adamfurt is the best town in the world".
+ */
+const PLACE_IS_A_TOWN = new RegExp(
+  `(?<![${LETTER}])(${PLACE_WORD}(?: ${PLACE_WORD}){0,2}|${PLACE_WORD_LC}` +
+    `(?: ${PLACE_WORD_LC}){0,2}) +(?:is|was) +(?:the|a|my|our) +(?:[${LOWER}]+ +){0,3}?` +
+    `(?:town|city|village|hometown)(?![${LETTER}])`,
+  "gu",
+);
+
+/** Places a sentence ties to the writer from further off than a cue's own frame. */
+function sentenceScopedPlaces(text: string): Candidate[] {
+  const found: Candidate[] = [];
+  for (const [r, needsLater] of [[PLACE_GONE_TO, true], [PLACE_IS_A_TOWN, false]] as const) {
+    for (const m of text.matchAll(r)) {
+      const sentence = sentenceText(text, m.index!, m.index! + m[0].length);
+      const groupEnd = r === PLACE_GONE_TO ? m.index! + m[0].length : m.index! + m[1]!.length;
+      if (needsLater) {
+        WHERE_BORN_LATER.lastIndex = 0;
+        if (!WHERE_BORN_LATER.test(sentence)) continue;
+        // Python's `search(text, pos, endpos)`: look only from the place on, within the sentence's length.
+        WHERE_BORN_LATER.lastIndex = 0;
+        if (!WHERE_BORN_LATER.test(text.slice(groupEnd, groupEnd + sentence.length))) continue;
+      } else if (!FIRST_PERSON_LC.test(sentence.toLowerCase())) continue;
+      const run = m[1]!;
+      const groupStart = r === PLACE_GONE_TO ? m.index! + m[0].length - run.length : m.index!;
+      if (startsUpper(run[0]!)) {
+        if (MONTHS.has(run.toLowerCase()) || isNoTrailPlace(run)) continue;
+        found.push({ text: run, start: groupStart, end: groupStart + run.length, kind: "LOCATION" });
+        continue;
+      }
+      const words = run.split(" ");
+      const span = lowercasePlaceSpan(words, r === PLACE_IS_A_TOWN);
+      if (span === null) continue;
+      const start = groupStart + words.slice(0, span[0]).reduce((n, w) => n + w.length + 1, 0);
+      const end = start + words.slice(span[0], span[1]).join(" ").length;
+      found.push({ text: text.slice(start, end), start, end, kind: "LOCATION" });
+    }
+  }
+  return found;
+}
+
+/**
  * Every place a first-person birth or origin cue names, as LOCATION candidates. A
  * place written in lowercase is read too, a word at a time (see
  * {@link lowercasePlaceWord}), so "i was born in a tiny town" masks nothing.
@@ -4190,8 +4342,10 @@ function lowercaseCityDivisions(text: string): Candidate[] {
  */
 export function cuedPlaces(text: string): Candidate[] {
   const lowered = text.toLowerCase();
-  if (!PLACE_CUE_WORDS.some((word) => lowered.includes(word.toLowerCase()))) return lowercaseCityDivisions(text);
-  const found: Candidate[] = lowercaseCityDivisions(text);
+  if (!PLACE_CUE_WORDS.some((word) => lowered.includes(word.toLowerCase()))) {
+    return [...lowercaseCityDivisions(text), ...sentenceScopedPlaces(text)];
+  }
+  const found: Candidate[] = [...lowercaseCityDivisions(text), ...sentenceScopedPlaces(text)];
   for (const m of text.matchAll(PLACE_CUE)) {
     const place = m[1]!;
     if (MONTHS.has(place.toLowerCase())) continue;
@@ -4223,7 +4377,14 @@ export function cuedPlaces(text: string): Candidate[] {
       found.push({ text: text.slice(start, end), start, end, kind: "LOCATION" });
     }
   }
-  return found;
+  // A sentence-scoped rule may restate a cue's own find ("Toledo is the town where I was born").
+  const seen = new Set<string>();
+  return found.filter((c) => {
+    const key = `${c.start}:${c.end}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 /**

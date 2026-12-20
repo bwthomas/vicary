@@ -2065,7 +2065,8 @@ def _find_titled_lowercase_candidates(
 #: kalita", "uncle ravi". Read by the framed lowercase route only; the capitalised
 #: route already has the name's capital.
 _KIN_TITLE_BEFORE = re.compile(
-    r"(?<![a-z'’])(?:grandma|grandpa|granny|nana|abuela|abuelo|aunt|auntie|uncle|cousin)\s+\Z"
+    r"(?<![a-z'’])(?:grandma|grandpa|granny|nana|abuela|abuelo|aunt|auntie|uncle|cousin"
+    r"|t[ií]o|t[ií]a|primo|prima)\s+\Z"
 )
 
 
@@ -2162,6 +2163,30 @@ _OPPONENT_BEFORE = re.compile(
     r"(?<![a-z])(?:beat|beats|versus|vs\.?"
     r"|(?:play|plays|played|playing|race|raced|racing|wrestled|competed|went\s+up)\s+against)\s+\Z"
 )
+#: A form's or list's label right before a name, or an earlier entry of its list: "parent/guardian:
+#: irena netto", "group members: rosa; dana; me".
+_LABEL_BEFORE_LC = re.compile(
+    r"(?:\A|[\n.!?][ \t]*)(?:[a-z'’]+[ /]+){0,3}?"
+    r"(?:name|guardian|parent|members?|partners?|contact|teammates?)[ \t]*:(?:[^\n:]*[;,])?[ \t]*\Z"
+)
+#: Who the writer or peers call or choose by name: "the new kid is called x", "we elected x (".
+_CALLED_BEFORE = re.compile(r"(?<![a-z])(?:is|was|'s|’s|are|were)\s+(?:called|named)\s+\Z")
+#: Only a person is called by a name here: "the new kid is called x", "my cousin is named
+#: x", "she is called x". A definition ("this is called sexting") or a pet stays.
+_CALLED_PERSON = re.compile(
+    r"(?<![a-z])(?:(?:he|she)|(?:the|a|my|our|this|that|his|her|their)\s+(?:[a-z]+\s+){0,2}"
+    r"(?:kid|boy|girl|guy|man|woman|lady|baby|student|teacher|coach|friend|neighbou?r|"
+    r"brother|sister|cousin|aunt|uncle|grandma|grandpa|grandmother|grandfather|son|daughter|"
+    r"classmate|teammate|roommate|tutor|principal|nurse|doctor|person))\s+\Z"
+)
+_CHOSEN_BEFORE = re.compile(
+    r"(?<![a-z])(?:we|they|i|everyone|everybody)\s+(?:elected|voted\s+for|picked|chose|nominated)\s+\Z"
+)
+#: What everyone says of a person, before the name's own verb: "everyone says x y is the fastest".
+_HEARSAY_BEFORE = re.compile(
+    r"(?<![a-z])(?:everyone|everybody|people|kids)\s+(?:says?|said)"
+    r"\s+(?:that\s+)?\Z"
+)
 _NOT_A_PREDICATE_NAME = frozenset({"hilarious", "bossy", "rich", "absent", "gone", "home"})
 #: Two people who are the same kind of thing: "team captains were x and jaylen".
 _ROLE_PAIR_BEFORE = re.compile(
@@ -2192,6 +2217,7 @@ def _frames_a_lowercase_name(text: str, start: int, end: int) -> bool:
     if kin is not None and word not in _POSSESSED_NOUN:
         nxt = _LOWER_TOKEN.match(after.lstrip())
         if (kin.group(1) and after.lstrip().startswith(")")) or (
+                " " in text[start:end].strip() and re.match(r"(?: and |[,.;!?]|$)", after)) or (
                 after[:1] == " " and nxt is not None and nxt.group(0) in _AFTER_A_NAME
                 and (nxt.group(0) in _AUXILIARIES or not word.endswith(("s", "ed", "ing")))):
             return True
@@ -2199,6 +2225,16 @@ def _frames_a_lowercase_name(text: str, start: int, end: int) -> bool:
             and re.match(r"\s*(?:[,.!?;]|$|\s+and\s)", after)):
         return True
     if _ROLE_PAIR_BEFORE.search(before) and after.startswith(" and "):
+        return True
+    if _LABEL_BEFORE_LC.search(before) and re.match(r"[ \t]*(?:[\n;,.]|$)", after):
+        return True
+    called = _CALLED_BEFORE.search(before)
+    if (called and _CALLED_PERSON.search(before[: called.start()])) or (
+            _CHOSEN_BEFORE.search(before) and re.match(
+            r"[ \t]*(?:[\n;,.!?(]|$|as\s|and\s)", after)):
+        return True
+    if _HEARSAY_BEFORE.search(before) and (nxt := _LOWER_TOKEN.match(after.lstrip())) is not None \
+            and after[:1] == " " and nxt.group(0) in _AUXILIARIES:
         return True
     if _OPPONENT_BEFORE.search(before) and re.match(r" (?:at|in) ", after):
         return True
@@ -3657,6 +3693,7 @@ def candidates_to_mask(
             c for c in cued_surnames(text)
             if c.text.lower() not in lowered_keep
         )
+        masked.extend(labelled_names(text))
     if "LOCATION" not in skip_kinds:
         kept_places = place_keep_names(place_of_birth_keep)
         cued = [c for c in cued_places(text) if c.text.lower() not in lowered_keep]
@@ -3737,7 +3774,6 @@ _SURNAME_CUE = re.compile(
     r"(?=[^.!?\n]{0,40}?(?<![" + _LETTER + r"])(?:[Mm]om|[Mm]other|[Mm]um)(?![" + _LETTER + r"]))"
     r"|(?<![" + _LETTER + r"])married,? +(?:my +(?:mom|mother|mum)|she) +was +an? +("
     + _SURNAME_ANY + r")"
-    r"|(?<![" + _LETTER + r"])family,? +the +(" + _SURNAME_ANY + r") +family(?![" + _LETTER + r"])"
 )
 
 #: Lower-case words after a surname cue that describe the name rather than give
@@ -3765,6 +3801,28 @@ _SURNAME_CUE_IN_CONTEXT = re.compile(
     r"(?:(?:youngest|oldest|eldest|middle|only|little|baby|last|first) +)?(" + _SURNAME_ANY + r")"
     r" +(?:girls?|sisters?|kids?|children|family|clan|household)(?![" + _LETTER + r"])"
 )
+#: Frames that name the mother's surname outright, so a lowercase one is masked even when it is
+#: an English word ("brown", "mall"): a maiden-name label with words before its colon ("maiden
+#: name of mother: berry", "mother's maiden name (for the form): cooke"), "on mom's side, the
+#: dorham family", and a word the sentence then calls her old name ("the answer is mall, because
+#: that is my mom's old family name").
+_SURNAME_STRONG = re.compile(
+    r"(?<![" + _LETTER + r"])[Mm]aiden +[Nn]ame[^:\n.!?]{1,30}?: *("
+    + _SURNAME_ANY
+    + r")(?![" + _LETTER + r"])"
+    r"|(?<![" + _LETTER + r"])(?:side|family),? +the +("
+    + _SURNAME_ANY
+    + r") +family(?![" + _LETTER + r"])"
+    r"|(?<![" + _LETTER + r"])("
+    + _SURNAME_ANY
+    + r"),? +(?:because +|since +|as +)?(?:that|which|it)"
+    r"(?:'s|’s| +is| +was) +(?:my +|her +)?(?:mom|mother|mum)(?:'s|’s) +(?:(?:old|original|first)"
+    r" +)?(?:family|maiden|last) +name(?![" + _LETTER + r"])"
+)
+#: "my mom was born a valdivia": a surname at birth, in a sentence about a mother or a marriage.
+_BORN_A_SURNAME = re.compile(
+    r"(?<![" + _LETTER + r"])(?:was|were) +born +an? +(" + _SURNAME_ANY + r")(?![" + _LETTER + r"])"
+)
 _MOTHER_OR_MARRIAGE = re.compile(
     r"(?<![a-z])(?:mom|mother|mum|mama|grandma|grandmother|married|marriage|wedding|maiden)"
     r"(?![a-z])", re.IGNORECASE
@@ -3778,15 +3836,42 @@ def _sentence_text(text: str, start: int, end: int) -> str:
     return text[head:min(tails) if tails else len(text)]
 
 
+#: A form field that holds a person's name, written with capitals: "Parent/Guardian: Juan
+#: Antonio Iribarren". The value's capitals are forced after a label, so no corroboration is
+#: owed; a field names someone in the writer's life, so a namesake is masked too.
+_NAME_LABEL = re.compile(
+    r"(?:\A|(?<=[\n.!?])[ \t]*)[ \t]*(?:[A-Z][a-z]*[ /]+){0,3}?"
+    r"(?:Name|Guardian|Parent|Mother|Father|Contact|Members?|Partners?)[ \t]*:[ \t]*"
+    r"(" + _SURNAME_WORD + r"(?: (?!" + _SURNAME_WORD + r"[ \t]*:)" + _SURNAME_WORD + r"){0,3})"
+    r"(?![" + _LETTER + r"])"
+)
+
+
+def labelled_names(text: str) -> list[Candidate]:
+    """Every capitalised name a form's person label holds, as NAME candidates.
+
+    A title is no name: a run holding a stop word ("Name: The Giver") is skipped.
+    """
+    return [
+        Candidate(m.group(1), m.start(1), m.end(1))
+        for m in _NAME_LABEL.finditer(text)
+        if not any(_fold(w) in _stop_words() for w in m.group(1).split(" "))
+    ]
+
+
 def cued_surnames(text: str) -> list[Candidate]:
     """Every surname a maiden-name or last-name cue declares, as NAME candidates."""
     found: list[Candidate] = []
-    contextual = [m for m in _SURNAME_CUE_IN_CONTEXT.finditer(text)
+    contextual = [m for rx in (_SURNAME_CUE_IN_CONTEXT, _BORN_A_SURNAME) for m in rx.finditer(text)
                   if _MOTHER_OR_MARRIAGE.search(_sentence_text(text, m.start(), m.end()))]
-    for m in [*_SURNAME_CUE.finditer(text), *contextual]:
+    for m in [*_SURNAME_STRONG.finditer(text), *_SURNAME_CUE.finditer(text), *contextual]:
         group = next(g for g in range(1, m.re.groups + 1) if m.group(g) is not None)
         start, end = m.start(group), m.end(group)
-        if not text[start].isupper():
+        if m.re is _SURNAME_STRONG:
+            folded = _fold(m.group(group))
+            if folded in _stop_words() or folded in _SURNAME_NOT_WORDS:
+                continue
+        elif not text[start].isupper():
             end = start + len(m.group(group).split(" ")[0])
             if not _is_cued_surname(text[start:end]):
                 continue
@@ -3821,7 +3906,11 @@ _PLACE_CUE_HEAD = (
     r"|(?:[Bb]irth ?[Pp]lace|[Pp]lace +of +[Bb]irth|[Hh]ome ?[Tt]own) *:"
     r"|(?:[Mm]y|[Oo]ur) +(?:mom|mother|mum|dad|father|parents) +had +(?:me|us) +in"
     r"|(?:[Ii]|[Ww]e) +(?:was|were) +(?:a +baby|babies|little|tiny) +in"
-    r"|[Ww]here +(?:was|were) +(?:[Ii]|we) +born *[?:!]"
+    r"|(?:[Ii]|[Ww]e) +(?:first +)?opened +(?:my|our) +eyes +in"
+    r"|[Ww]here +(?:[Ii]|we) +(?:am|are|come|came) +from +[^.!?\n]{0,30}?(?:[Ii]|[Ww]e)"
+    r" +(?:say|said|tell +(?:them|people)|answer|reply)"
+    r"(?! +(?:[Hh]ello|[Hh]i|[Hh]ey|[Hh]ola|[Bb]ye|[Gg]oodbye|[Hh]owdy)(?![a-z]))"
+    r"|[Ww]here +(?:was|were) +(?:[Ii]|we|you) +born *[?:!]"
     r"(?= +(?!(?:[Aa]n?|[Tt]he|[Ii]n|[Aa]t|[Oo]n|[Mm]y|[Oo]ur|[Tt]his|[Tt]hat)(?![a-z])))"
     r")"
 )
@@ -3894,7 +3983,8 @@ _MONTHS = frozenset((
 #: The words every :data:`_PLACE_CUE` alternative contains; a text with none of
 #: them skips the regex.
 _PLACE_CUE_WORDS = (
-    "born", "raised", "grew", "from", "home", "live", "living", "birth", "Birth", "Home", "lace of",
+    "born", "eyes", "raised", "grew", "from", "home", "live", "living",
+    "birth", "Birth", "Home", "lace of",
     "had me", "had us", "baby", "babies", "little", "tiny", "started", "began", "begins", "starts",
 )
 
@@ -4007,6 +4097,50 @@ def _lowercase_city_divisions(text: str) -> list[Candidate]:
     return found
 
 
+#: A place the sentence goes to or visits, when it later says that is where the writer was
+#: born: "we drove back to biloxi last summer to see where i was born".
+_PLACE_GONE_TO = re.compile(
+    r"(?<![" + _LETTER + r"])(?:back +to|return(?:ed)? +to|visit(?:ed)?|went +to|go +to|in)"
+    r" +(" + _PLACE_WORD + r"(?: " + _PLACE_WORD + r"){0,2}|" + _PLACE_WORD_LC + r"(?: "
+    + _PLACE_WORD_LC + r"){0,2})"
+)
+_WHERE_BORN_LATER = re.compile(r"(?i:(?:where|that) +(?:i|we) +(?:was|were) +born)")
+#: A place the sentence calls a town, in a sentence about the writer or their family: "my
+#: grandfather always says that lake adamfurt is the best town in the world".
+_PLACE_IS_A_TOWN = re.compile(
+    r"(?<![" + _LETTER + r"])(" + _PLACE_WORD + r"(?: " + _PLACE_WORD + r"){0,2}|" + _PLACE_WORD_LC
+    + r"(?: " + _PLACE_WORD_LC + r"){0,2}) +(?:is|was) +(?:the|a|my|our) +(?:[" + _LOWER
+    + r"]+ +){0,3}?(?:town|city|village|hometown)(?![" + _LETTER + r"])"
+)
+
+
+def _sentence_scoped_places(text: str) -> list[Candidate]:
+    """Places a sentence ties to the writer from further off than a cue's own frame."""
+    found = []
+    for rx, needs in ((_PLACE_GONE_TO, _WHERE_BORN_LATER), (_PLACE_IS_A_TOWN, _FIRST_PERSON_LC)):
+        for m in rx.finditer(text):
+            sentence = _sentence_text(text, m.start(), m.end())
+            if not needs.search(sentence.lower() if needs is _FIRST_PERSON_LC else sentence):
+                continue
+            if rx is _PLACE_GONE_TO and not _WHERE_BORN_LATER.search(text, m.end(1),
+                                                                     m.end(1) + len(sentence)):
+                continue
+            run = m.group(1)
+            if run[0].isupper():
+                if run.lower() in _MONTHS or _is_no_trail_place(run):
+                    continue
+                found.append(Candidate(run, m.start(1), m.end(1), "LOCATION"))
+                continue
+            words = run.split(" ")
+            span = _lowercase_place_span(words, trailing=rx is _PLACE_IS_A_TOWN)
+            if span is None:
+                continue
+            start = m.start(1) + sum(len(w) + 1 for w in words[:span[0]])
+            end = start + len(" ".join(words[span[0]:span[1]]))
+            found.append(Candidate(text[start:end], start, end, "LOCATION"))
+    return found
+
+
 def cued_places(text: str) -> list[Candidate]:
     """Every place a first-person birth or origin cue names, as LOCATION candidates.
 
@@ -4016,8 +4150,8 @@ def cued_places(text: str) -> list[Candidate]:
     """
     lowered = text.lower()
     if not any(word.lower() in lowered for word in _PLACE_CUE_WORDS):
-        return _lowercase_city_divisions(text)
-    found = _lowercase_city_divisions(text) + [
+        return _lowercase_city_divisions(text) + _sentence_scoped_places(text)
+    found = _lowercase_city_divisions(text) + _sentence_scoped_places(text) + [
         Candidate(m.group(1), m.start(1), m.end(1), "LOCATION")
         for rx in (_PLACE_CUE, _PLACE_TRAIL, _PLACE_BORN_LEAD)
         for m in rx.finditer(text)
@@ -4034,7 +4168,14 @@ def cued_places(text: str) -> list[Candidate]:
             start = m.start(1) + sum(len(w) + 1 for w in words[:span[0]])
             end = start + len(" ".join(words[span[0]:span[1]]))
             found.append(Candidate(text[start:end], start, end, "LOCATION"))
-    return found
+    # A sentence-scoped rule may restate a cue's own find ("Toledo is the town where I was born").
+    seen: set[tuple[int, int]] = set()
+    unique = []
+    for c in found:
+        if (c.start, c.end) not in seen:
+            seen.add((c.start, c.end))
+            unique.append(c)
+    return unique
 
 
 def _is_no_trail_place(run: str) -> bool:

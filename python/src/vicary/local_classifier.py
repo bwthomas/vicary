@@ -206,16 +206,37 @@ _CITY_STATE_ZIP_LC = re.compile(
 _SENTENCE_END = re.compile(r"[.!?\n]")
 #: Where an address's city stops being looked for: a mailing block runs onto the next
 #: line ("7915 richardson tunnel\nfarmermouth, mn 25089"), so a single newline doesn't end it.
-_ADDRESS_BLOCK_END = re.compile(r"[.!?]|\n[ \t]*\n")
+#: An abbreviation's "." ("oak st. in springfield", "apt. 4") is consumed, not an end: group 1 is.
+_ADDRESS_BLOCK_END = re.compile(
+    r"(?<![a-z])(?:apt|ste|no|st|ave|rd|dr|ln|blvd|ct|hwy|pkwy|mt|ft|[nsew])\.(?=[ \t]+[a-z0-9#])"
+    r"|([.!?]|\n[ \t]*\n)"
+)
+
+
+def _address_block_limit(text: str, start: int, cap: int) -> int:
+    """Where an address's sentence or mailing block ends, an abbreviation's "." aside."""
+    for m in _ADDRESS_BLOCK_END.finditer(text, start, cap):
+        if m.group(1) is not None:
+            return m.start()
+    return min(len(text), cap)
+
+
+#: The ZIP-less last line of a mailing block, right after the street line: "\ndouglasberg or".
+_CITY_STATE_LINE_LC = re.compile(
+    rf"[ \t,]*\n[ \t]*([a-z][a-z.'-]*(?:[ \t]+[a-z][a-z.'-]*){{0,2}}?),?[ \t]+"
+    rf"(?:{_USPS_STATES.lower()})\b"
+)
 #: The city right after an address, with no state or ZIP behind it: "50191 gutierrez
 #: squares, lubbock, and it took ...", "600 dunn junctions, kevinburgh and the zip is".
 _ADDRESS_CITY_TAIL_LC = re.compile(
     r",[ \t]+([a-z][a-z.'-]*(?:[ \t]+[a-z][a-z.'-]*){0,2})(?=[ \t]*(?:[,.!?;:\n]|\Z|[ \t]and\b))"
 )
 #: A town later in the address's sentence: "... at 233 johns river before we moved to a
-#: bigger place in bakersfield." The run after "in" must close the clause.
+#: bigger place in bakersfield." The run after "in" must close the clause, or stop at a stop
+#: word that goes on with it ("in springfield before the 12th"): see :func:`_sentence_towns`.
 _ADDRESS_SENTENCE_TOWN_LC = re.compile(
-    r"(?<![a-z])in[ \t]+([a-z][a-z.'-]*(?:[ \t]+[a-z][a-z.'-]*){0,2})(?=[ \t]*(?:[,.!?;:\n]|\Z))"
+    r"(?<![a-z])in[ \t]+([a-z][a-z.'-]*(?:[ \t]+[a-z][a-z.'-]*){0,2})"
+    r"(?:(?=[ \t]*(?:[,.!?;:\n]|\Z))|[ \t]+([a-z][a-z'-]*))?"
 )
 #: Words that lead a town's name but are ordinary words alone ("south stephanie", "port lisa").
 _TOWN_PREFIXES_LC = frozenset((
@@ -236,6 +257,33 @@ def _lowercase_town(run: str) -> bool:
     if not words or any(w in stops for w in words):
         return False
     return not is_a_common_lower_case_word(words[0])
+
+
+_TOWN_WORD_LC = re.compile(r"[a-z][a-z.'-]*")
+_CLAUSE_CLOSES = re.compile(r"[ \t]*(?:[,.!?;:\n]|\Z)")
+
+
+def _sentence_towns(text: str, start: int, limit: int):
+    """Each (start, end) of a town after "in" in an address's sentence, up to ``limit``.
+
+    The town closes its clause or stops at a stop word ("in springfield before the 12th").
+    Every "in" is tried, so a rejected run ("in it in boise") does not hide the next one.
+    """
+    stops = lexicon.stop_words()
+    pos = start
+    while (m := _ADDRESS_SENTENCE_TOWN_LC.search(text, pos, limit)) is not None:
+        pos = m.start() + 2
+        words = list(_TOWN_WORD_LC.finditer(text, m.start(1), m.end(1)))
+        # A leading prefix ("new tracy") is no stop: _lowercase_town reads it.
+        lead = 1 if len(words) > 1 and words[0].group(0) in _TOWN_PREFIXES_LC else 0
+        cut = next((k for k, w in enumerate(words) if k >= lead
+                    and w.group(0).strip(".'-") in stops), None)
+        if cut is None and not _CLAUSE_CLOSES.match(text[:limit], m.end(1)) and (
+                m.group(2) is None or m.group(2) not in stops):
+            continue
+        run = words[:cut]
+        if run and _lowercase_town(text[run[0].start():run[-1].end()]):
+            yield run[0].start(), run[-1].end()
 
 
 def _lowercase_address_ok(words: str, suffix: str, confirmed: bool = False) -> bool:
@@ -828,9 +876,9 @@ class LocalNameClassifier:
                 z = _ZIP_AFTER_ADDRESS.match(text, m.end(), m.end() + 40)
                 if z is not None:
                     _claim(z.start(1), z.end(1), "ZIP_CODE")
-                # The address may take its sentence's period ("crest."): look from before it.
-                stop = _ADDRESS_BLOCK_END.search(text, m.end() - 1, m.end() + 80)
-                limit = stop.start() if stop else min(len(text), m.end() + 80)
+                # The address may take its sentence's period ("crest."), or end in an abbreviation's
+                # ("oak st."): look from its start, which holds no sentence end.
+                limit = _address_block_limit(text, m.start(), m.end() + 80)
                 c = _CITY_STATE_ZIP_LC.search(text, m.end(), limit)
                 if c is not None:
                     _claim(c.start("city"), c.end("city"), "ADDRESS")
@@ -838,9 +886,27 @@ class LocalNameClassifier:
                 t = _ADDRESS_CITY_TAIL_LC.match(text, m.end())
                 if t is not None and _lowercase_town(t.group(1)):
                     _claim(t.start(1), t.end(1), "ADDRESS")
-                for t in _ADDRESS_SENTENCE_TOWN_LC.finditer(text, m.end(), limit):
-                    if _lowercase_town(t.group(1)):
-                        _claim(t.start(1), t.end(1), "ADDRESS")
+                t = _CITY_STATE_LINE_LC.match(text, m.end())
+                if t is not None and _lowercase_town(t.group(1)):
+                    _claim(t.start(1), t.end(1), "ADDRESS")
+                for start, end in _sentence_towns(text, m.end(), limit):
+                    _claim(start, end, "ADDRESS")
+
+        # A cased address's town later in its sentence or block: "537 Stark Summit in
+        # Dominicmouth before the 12th", "Suite 195\nDouglasberg OR". Read on a lowercased copy.
+        lowered = text.lower()
+        if len(lowered) == len(text):
+            for m in _ADDRESS.finditer(text):
+                limit = _address_block_limit(lowered, m.start(), m.end() + 80)
+                t = _CITY_STATE_LINE_LC.match(lowered, m.end())
+                towns = (
+                    [(t.start(1), t.end(1))]
+                    if t is not None and _lowercase_town(t.group(1))
+                    else []
+                )
+                for start, end in [*towns, *_sentence_towns(lowered, m.end(), limit)]:
+                    if text[start].isupper():
+                        _claim(start, end, "ADDRESS")
 
         for m in _DOB_CLAUSE.finditer(text):
             _claim(m.start(1), m.end(1), "DATE_OF_BIRTH")
