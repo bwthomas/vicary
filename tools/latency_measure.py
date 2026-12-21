@@ -66,12 +66,18 @@ def sweep(redactor, cases, timed: bool) -> list[list[float]]:
     return out if timed else []
 
 
-def main() -> int:
+def plan_cases() -> tuple[str, list]:
+    """The corpus id and the planned cases, read with whichever library is on the path."""
     corpus_id, essays = corpus_mod.load_essays()
     plan = carrier.load_plan(corpus_id)
     # The pool comes from the shared frames.json, like the plan: the previous
     # release's own fixture.py lacks any frame added since, and the plan names them.
-    cases = build_cases_from_plan(essays, plan, pool=frames_from_document(load_frames_document()))
+    pool = frames_from_document(load_frames_document())
+    return corpus_id, build_cases_from_plan(essays, plan, pool=pool)
+
+
+def main() -> int:
+    corpus_id, cases = plan_cases()
     if not cases:
         print(json.dumps({"error": "no corpus in this checkout"}))
         return 1

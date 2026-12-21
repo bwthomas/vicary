@@ -1,0 +1,36 @@
+{
+  "document_version": 1,
+  "implementation": "python",
+  "corpus": "persuade-20",
+  "corpus_sha256": "75ca40628d35f70122fe3abc5c233d354321d1d3c39d51f5c1604d7c7a6b0ea5",
+  "against": {
+    "ref": "v0.3.2",
+    "sha": "d1523f09f7083c1e9e94225955d7a8b609d2329f",
+    "version": "0.3.2",
+    "published_on": "PyPI",
+    "tags_skipped_unpublished": []
+  },
+  "head_sha": "6ad249df4be75825e04e6fda299184568cfc9890",
+  "rounds": 6,
+  "runtime": "3.15",
+  "machine": "unknown",
+  "previous_ms": 4.110791,
+  "current_ms": 4.425062,
+  "previous_rounds_ms": [
+    4.079437,
+    4.062166,
+    4.259229,
+    4.051354,
+    4.159416,
+    4.201812
+  ],
+  "current_rounds_ms": [
+    4.447666,
+    4.482895,
+    4.471063,
+    4.326666,
+    4.222563,
+    4.402458
+  ],
+  "regression_pct": 7.645
+}
