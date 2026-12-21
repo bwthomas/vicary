@@ -309,7 +309,7 @@ def test_guardrail_refuses_INPUT_rather_than_leak() -> None:
     call that asks for ``INPUT`` would mask nothing, bill nothing, and hand back
     the raw essay — indistinguishable from clean text at the call site.
     Measured live: 0 of 75 injected spans redacted on INPUT, 73 of 75 on OUTPUT;
-    re-measured 2026-12-16 on l1eydgxinngu: NONE, 0 policy units.
+    re-measured 2026-12-16 on a live guardrail: NONE, 0 policy units.
     """
     essay = "Essay by Jane Doe about dogs."
     client = FakeGuardrailsClient({"Jane Doe": "{NAME}"})
