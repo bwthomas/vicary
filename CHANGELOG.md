@@ -61,6 +61,10 @@ Behaviour change in all three ports, pinned by new `source_allowlist` conformanc
 - **Gap words.** A hyphen or an apostrophe joins a filler word ("my well-made pens", "teacher's pens"). The 70-character look-back drops a word its cut split ("awe" no longer reads as "we").
 - **Only capitalised mentions tie.** A source name's mention ties it to the writer only with its first letter upper case ("thor" does not). The mention is built letter by letter, which also fixes a cross-port split: Python and Ruby's case-insensitive match read the Kelvin sign as "K", TypeScript's did not; none do now. The sentence is sliced as written and lower-cased after, so "İ" (two characters lower-cased) no longer shifts a word window.
 
+### Word lists: one set's first build no longer stalls the others
+
+- **Python** builds each swapped list set under its own lock, as Ruby does. A first build of one set (a ~7 MB gazetteer copy) used to hold the module lock, so every other set's lookup in the process waited on it. The bundled-list path takes no lock either way.
+
 ### String lists, rounding and UTF-8 refusal: one contract in all three ports
 
 - Every list-of-strings option (`sources`, `source_associations`, word lists) reads one way in all three ports: any iterable but a string is accepted (Ruby: anything that responds to `each`), a string is refused, and a mapping (`dict`, `Hash`, `Map`, plain object) logs a warning that never prints the payload and uses its values, which must all be strings. `conformance/primitives.json` carries the rows in `string_lists`; TypeScript's and Ruby's helpers mirror Python's `_items.py`.
@@ -73,6 +77,7 @@ Behaviour change in all three ports, pinned by new `source_allowlist` conformanc
 - Ruby: the gazetteer's fold applies Unicode's Final_Sigma rule, so `ΟΔΟΣ` folds to `οδος` as in Python and JavaScript (Ruby gave `οδοσ`, which missed every Greek name ending in sigma). `conformance/primitives.json` pins it in `gazetteer_normalize`.
 - Python's `mask_candidates` takes `skip_kinds` and `candidate_source`, as TypeScript's and Ruby's already did.
 - README: the keep carry across the two passes is Python-only.
+- `render_adlib` (`renderAdlib`) takes `lists` in every port, read as the redactor's is; called on its own it used to ignore `VICARY_LISTS` and could invent a swapped stop word. Through a redactor, output is unchanged.
 
 ### A literary cue's distance is counted in the writer's words
 

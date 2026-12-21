@@ -72,6 +72,8 @@ _ACTIVE: ContextVar[ListSet | None] = ContextVar("vicary_lists", default=None)
 CACHE_LIMIT = 16
 _cache: OrderedDict[tuple, ListSet] = OrderedDict()
 _cache_lock = threading.RLock()
+#: The last ``VICARY_LISTS`` read: (absolute file + the list files it names, their stamps, set).
+_env_memo: tuple[tuple[str, ...], tuple, ListSet | None] | None = None
 
 
 def _fold(name: str, entry: str) -> str:
@@ -169,6 +171,9 @@ class ListSet:
 
     key: tuple
     _built: dict = field(default_factory=dict, compare=False, repr=False)
+    # This set's own, as in Ruby: a build under the module lock stalled every other set's resolve.
+    _build_lock: threading.RLock = field(default_factory=threading.RLock,
+                                         compare=False, repr=False)
 
     def _setting(self, name: str) -> tuple[str, tuple[str, ...]] | None:
         for listed, operation, entries in self.key:
@@ -185,7 +190,7 @@ class ListSet:
 
     def _memo(self, slot: str, build):
         if slot not in self._built:
-            with _cache_lock:
+            with self._build_lock:
                 if slot not in self._built:
                     self._built[slot] = build()
         return self._built[slot]
@@ -270,18 +275,58 @@ def _is_short(key: str) -> bool:
     return len(tokens) == 1 or (len(tokens) <= 3 and tokens[0] in PARTICLES)
 
 
-def resolve(lists: Mapping[str, Any] | None = None) -> ListSet | None:
-    """The list set for ``lists``, else ``VICARY_LISTS``, else ``None`` (the bundled lists)."""
+def resolve(lists: Mapping[str, Any] | ListSet | None = None) -> ListSet | None:
+    """The list set for ``lists``, else ``VICARY_LISTS``, else ``None`` (the bundled lists).
+
+    A resolved :class:`ListSet` passes straight through, as in the other ports.
+    """
+    if isinstance(lists, ListSet):
+        return lists
     if lists is not None:
         return _compiled(parse(lists))
+    global _env_memo
     path = os.environ.get(config.LISTS_ENV_VAR, "").strip()
     if not path:
         return None
+    file = os.path.abspath(path)
+    with _cache_lock:
+        memo = _env_memo
+    if memo is not None and memo[0][0] == file and _stamp_of(memo[0]) == memo[1]:
+        return memo[2]
+    # Stamp each file before reading it, so an edit that lands mid-read forces a re-read next call.
+    file_stamp = _stamp_of((file,))
+    base = Path(file).parent
     try:
         settings = json.loads(_decode(Path(path).read_bytes()))
-        return _compiled(parse(settings, base=Path(path).parent))
+        named = _list_files(settings, base)
+        stamp = file_stamp + _stamp_of(named)
+        found = _compiled(parse(settings, base=base))
     except (OSError, ValueError) as exc:
         raise ValueError(f"{config.LISTS_ENV_VAR}={path}: {exc}") from exc
+    with _cache_lock:
+        _env_memo = ((file, *named), stamp, found)
+    return found
+
+
+def _list_files(settings: Any, base: Path) -> tuple[str, ...]:
+    """The list files a parsed ``VICARY_LISTS`` mapping names, resolved beside it."""
+    if not isinstance(settings, Mapping):
+        return ()
+    inners = (next(iter(v.values()), None) if isinstance(v, Mapping) else v
+              for v in settings.values())
+    return tuple(os.path.join(base, inner) for inner in inners if isinstance(inner, str))
+
+
+def _stamp_of(files: Iterable[str]) -> tuple:
+    """Each file's mtime and size; a missing file stamps as such, so the next call re-reads."""
+    stamps: list[Any] = []
+    for file in files:
+        try:
+            stat = os.stat(file)
+            stamps.append((stat.st_mtime_ns, stat.st_size))
+        except OSError:
+            stamps.append("missing")
+    return tuple(stamps)
 
 
 def _compiled(key: tuple) -> ListSet | None:

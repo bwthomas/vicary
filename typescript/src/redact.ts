@@ -385,6 +385,7 @@ export function redactWithReport(
       seed: adlibSeed,
       peers: adlibPeers,
       identity: [identity.firstName, identity.lastName, identity.schoolName],
+      lists: listSet ?? {},
     });
   });
 }

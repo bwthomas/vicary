@@ -24,7 +24,8 @@ import { fileURLToPath } from "node:url";
 
 import { assetSearchPath } from "./asset.js";
 import { isCommonGivenName, isNotable } from "./gazetteer.js";
-import { active as activeLists } from "./listScope.js";
+import { active as activeLists, use as useLists } from "./listScope.js";
+import { resolve as resolveLists, type ListSet, type ListsOption } from "./lists.js";
 import { load as loadLexicon, STOP_WORD_LISTS } from "./lexicon.js";
 import { placeholderKind } from "./placeholders.js";
 import { WS_RANGES } from "./whitespace.js";
@@ -1255,6 +1256,8 @@ export interface RenderAdlibOptions {
   readonly identity?: readonly string[];
   /** Opt in to peer stand-ins for literary-tier names. Default false. */
   readonly peers?: boolean;
+  /** Read as `redact`'s `lists` is (unset or `null`, as Python's `None`: the set a caller's `use` put in scope, else `VICARY_LISTS`, else the bundled lists). */
+  readonly lists?: ListsOption | ListSet | null;
 }
 
 let stopWordCache: ReadonlySet<string> | null = null;
@@ -1281,7 +1284,7 @@ export function stopWords(): ReadonlySet<string> {
 export function renderAdlib(
   result: RedactionResult, original: string, options: RenderAdlibOptions = {},
 ): RedactionResult {
-  const { seed = 0, identity = [], peers = false } = options;
+  const { seed = 0, identity = [], peers = false, lists } = options;
   const spans = deriveSpans(result.text, result.restoreMap);
   if (spans.length === 0) {
     if (new RegExp(PLACEHOLDER.source, "u").test(result.text)) {
@@ -1305,11 +1308,12 @@ export function renderAdlib(
       kinded[i] = [kind, source + after[0]];
     }
   });
-  const invented = invent(kinded, {
+  const inScope = lists == null ? activeLists() : null;
+  const invented = useLists(inScope ?? resolveLists(lists), () => invent(kinded, {
     document: original, seed, stopWords: stopWords(),
     givenName: isCommonGivenName, notable: isNotable, identity: identity.filter((v) => v),
     peers,
-  });
+  }));
   const out: string[] = [];
   let length = 0;
   const rendered: AdlibSpan[] = [];

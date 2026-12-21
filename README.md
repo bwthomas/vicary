@@ -300,7 +300,10 @@ restore_adlib("Aven wrote it.", result.restore_map, result.adlib_tokens)  # "Mar
   puts originals back into a model reply, a lone token included.
 
 Adlib needs `guard-native` mode and applies to the inbound pass only. `render_adlib(result,
-original, seed=…, identity=…)` renders any numbered `guard-native` result after the fact.
+original, seed=…, identity=…, lists=…)` renders any numbered `guard-native` result after the
+fact. Its `lists` is read as the redactor's is (unset, `None` or TypeScript's `null`: the set in scope, else
+`VICARY_LISTS`, else the bundled lists), so pass the redactor's own `lists` to render with
+the same stop words and names.
 
 #### The algorithm, byte for byte
 
@@ -590,8 +593,10 @@ names, changes.
 
 Lists apply to `guard-native` only; a `stub` or `guard-bedrock` redactor with
 lists set refuses at construction. That includes `VICARY_LISTS` set process-wide
-(Python only: the other ports have neither mode): the variable counts as lists set, so those two modes fail at construction until it
-is unset, even when the call passes no `lists` of its own. A list file that is not
+(Python only: the other ports have neither mode): the variable counts as lists set,
+so those two modes fail at construction until it is unset, even when the call
+passes no `lists` of its own. Passing `lists={}` opts one redactor out: an empty
+mapping beats the variable in every port. A list file that is not
 UTF-8 is refused in every port with the same message, naming the variable (when it
 came from one), the list, the file and the byte offset of the first bad sequence:
 `VICARY_LISTS=/etc/lists.json: list works: cannot read word list /etc/works.txt: invalid UTF-8 at byte 19`.

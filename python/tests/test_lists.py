@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
+import os
 import re
 import threading
 from pathlib import Path
@@ -12,7 +14,7 @@ import pytest
 from vicary import config, gazetteer, lists, name_candidates
 from vicary.eval.conformance import PRIMITIVE_LIST_QUESTIONS, PRIMITIVE_LIST_REFUSALS
 from vicary.local_classifier import StudentIdentity
-from vicary.redaction import Redactor, build_redactor_if_enabled
+from vicary.redaction import Redactor, build_redactor_if_enabled, render_adlib
 
 JANE = StudentIdentity(first_name="Jane", last_name="Smith", school_name="Lincoln High")
 WORK = "I loved Crimson Zorblax so much."
@@ -57,6 +59,46 @@ def test_every_conformance_case_but_the_no_ops_moves_the_output() -> None:
     assert named == set(lists.NAMES)
 
 
+def test_every_conformance_case_matches_the_shared_list_byte_for_byte() -> None:
+    path = Path(__file__).resolve().parents[2] / "conformance" / "primitives.json"
+    spec = json.loads(path.read_text(encoding="utf-8"))["swappable_lists"]
+    assert spec["identity"] == {"first_name": JANE.first_name, "last_name": JANE.last_name,
+                                "school_name": JANE.school_name}
+    assert len(spec["cases"]) == len(PRIMITIVE_LIST_QUESTIONS)
+    for case in spec["cases"]:
+        result = _redactor(case["lists"]).redact_inbound(case["text"])
+        got = (result.text, dict(result.restore_map))
+        assert got == (case["masked"], case["restore_map"]), case
+
+
+def test_a_swapped_honorific_list_decides_what_trim_keeps() -> None:
+    from vicary.name_candidates import _trim
+
+    # "Mrs." is a stop word kept only as an honorific; "My" is a stop word that isn't one.
+    assert _trim(["Mrs.", "Okonkwo"]) == [["Mrs.", "Okonkwo"]]
+    assert _trim(["My", "Okonkwo"]) == [["Okonkwo"]]
+    with lists.use(lists.resolve({"honorifics": {"replace": []}})):
+        assert _trim(["Mrs.", "Okonkwo"]) == [["Okonkwo"]]
+    with lists.use(lists.resolve({"honorifics": ["My"]})):
+        assert _trim(["My", "Okonkwo"]) == [["My", "Okonkwo"]]
+
+
+def test_title_heads_and_prefixes_rederive_from_swapped_works() -> None:
+    title = "Zorblax Quentaro Odyssey"
+    assert "zorblax" not in gazetteer.load().title_heads
+    assert "harry" in gazetteer.load().title_heads
+    with lists.use(lists.resolve({"works": [title]})):
+        swapped = gazetteer.load()
+        assert "zorblax" in swapped.title_heads and "harry" in swapped.title_heads
+        assert swapped.is_title_prefix("zorblax quentaro")
+    with lists.use(lists.resolve({"works": {"replace": [title]}})):
+        swapped = gazetteer.load()
+        assert swapped.title_heads == {"zorblax"}
+        assert swapped.title_prefixes >= {"zorblax", "zorblax quentaro"}
+        assert not swapped.is_title_prefix("harry potter")
+    assert "zorblax" not in gazetteer.load().title_heads
+
+
 def test_extend_keeps_a_work_and_replace_drops_the_bundled_one() -> None:
     assert _inbound(WORK) == "I loved {NAME_1} so much."
     assert _inbound(WORK, {"works": ["Crimson Zorblax"]}) == WORK
@@ -67,11 +109,16 @@ def test_extend_keeps_a_work_and_replace_drops_the_bundled_one() -> None:
 
 
 def test_replacing_given_names_drops_the_corroboration_increment_too() -> None:
-    swapped = lists.resolve({"given_names": {"replace": ["zorblax"]}})
-    with lists.use(swapped):
+    # "aadam" is in the corroboration increment only, so only the swap can drop it.
+    bundled = gazetteer.load()
+    assert "aadam" in bundled.given_corroboration and "aadam" not in bundled.given
+    assert gazetteer.vouches_for_a_given_name_in_corroboration("aadam")
+    with lists.use(lists.resolve({"given_names": ["zorblax"]})):
+        assert gazetteer.vouches_for_a_given_name_in_corroboration("aadam")
+    with lists.use(lists.resolve({"given_names": {"replace": ["zorblax"]}})):
         assert gazetteer.is_common_given_name("zorblax")
         assert not gazetteer.is_common_given_name("terrence")
-        assert not gazetteer.vouches_for_a_given_name_in_corroboration("terrence")
+        assert not gazetteer.vouches_for_a_given_name_in_corroboration("aadam")
 
 
 @pytest.mark.parametrize("settings", PRIMITIVE_LIST_REFUSALS)
@@ -150,6 +197,96 @@ def test_adlib_never_invents_a_swapped_stop_word(monkeypatch: pytest.MonkeyPatch
     assert seen and "zorblax" in seen[0]
 
 
+def _stand_in(rendered: str) -> str:
+    match = re.fullmatch(r"My friend (.+) came over\.", rendered)
+    assert match is not None, rendered
+    return match.group(1)
+
+
+def test_render_adlib_on_its_own_reads_its_lists_option_then_the_variable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    text = "My friend Okafor came over."
+    placeholders = _redactor().redact_inbound(text)
+    bundled = render_adlib(placeholders, text).text
+    # Make the bundled stand-in a stop word: any reader of the swap must pick another.
+    swap = {"stop_words_never_capitalised": [_stand_in(bundled).lower()]}
+    assert render_adlib(placeholders, text, lists=swap).text != bundled
+    assert render_adlib(placeholders, text, lists=lists.resolve(swap)).text != bundled
+    settings = tmp_path / "lists.json"
+    settings.write_text(json.dumps(swap), encoding="utf-8")
+    monkeypatch.setenv(config.LISTS_ENV_VAR, str(settings))
+    assert render_adlib(placeholders, text).text != bundled
+    # lists={} beats the variable, called on its own or through a redactor.
+    assert render_adlib(placeholders, text, lists={}).text == bundled
+    opted_out = build_redactor_if_enabled("guard-native", identity=JANE, render="adlib", lists={})
+    assert opted_out is not None
+    assert opted_out.redact_inbound(text).text == bundled
+
+
+def test_a_redactor_built_without_the_variable_stays_bundled_when_it_is_set_later(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    text = "My friend Okafor came over."
+    built = build_redactor_if_enabled("guard-native", identity=JANE, render="adlib")
+    assert built is not None
+    bundled = built.redact_inbound(text).text
+    settings = tmp_path / "lists.json"
+    settings.write_text(json.dumps(
+        {"stop_words_never_capitalised": [_stand_in(bundled).lower()]}), encoding="utf-8")
+    monkeypatch.setenv(config.LISTS_ENV_VAR, str(settings))
+    # The variable is read at construction; its adlib render must not pick it up afterwards.
+    assert built.redact_inbound(text).text == bundled
+    late = build_redactor_if_enabled("guard-native", identity=JANE, render="adlib")
+    assert late is not None
+    assert late.redact_inbound(text).text != bundled
+
+
+def test_swapped_given_names_and_notable_people_decide_the_stand_in() -> None:
+    # A lone name the given-name tier lacks is a surname; listed, it draws a given name.
+    lone = "My friend Okafor came over."
+    placeholders = _redactor().redact_inbound(lone)
+    bundled = render_adlib(placeholders, lone).text
+    assert render_adlib(placeholders, lone, lists={"given_names": ["okafor"]}).text != bundled
+    # A stand-in pair the notable list names is re-drawn.
+    pair = "My friend Maria Okafor came over."
+    placeholders = _redactor().redact_inbound(pair)
+    bundled = render_adlib(placeholders, pair).text
+    notable = {"notable_people": [_stand_in(bundled)]}
+    assert render_adlib(placeholders, pair, lists=notable).text != bundled
+
+
+def test_render_adlib_with_lists_unset_reads_the_callers_use_scope() -> None:
+    pair = "My friend Maria Okafor came over."
+    placeholders = _redactor().redact_inbound(pair)
+    bundled = render_adlib(placeholders, pair).text
+    with lists.use(lists.resolve({"notable_people": [_stand_in(bundled)]})):
+        assert render_adlib(placeholders, pair).text != bundled
+        assert render_adlib(placeholders, pair, lists={}).text == bundled
+
+
+def test_render_adlib_restores_the_list_scope_when_invent_raises(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import vicary.redaction as redaction
+
+    text = "My friend Okafor came over."
+    placeholders = _redactor().redact_inbound(text)
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("invent failed")
+
+    monkeypatch.setattr(redaction, "invent", boom)
+    outer = lists.resolve({"given_names": ["okafor"]})
+    with lists.use(outer):
+        with pytest.raises(RuntimeError, match="invent failed"):
+            render_adlib(placeholders, text, lists={"stop_words_never_capitalised": ["zorblax"]})
+        assert lists.active() is outer
+    with pytest.raises(RuntimeError, match="invent failed"):
+        render_adlib(placeholders, text, lists={"given_names": ["okafor"]})
+    assert lists.active() is None
+
+
 def test_a_path_extends_and_replace_takes_a_path(tmp_path: Path) -> None:
     works = tmp_path / "works.txt"
     works.write_text("# a class's reading list\n\nCrimson Zorblax\n", encoding="utf-8")
@@ -159,6 +296,20 @@ def test_a_path_extends_and_replace_takes_a_path(tmp_path: Path) -> None:
     assert _inbound(potter, {"works": {"replace": works}}) == "{NAME_1} taught me about friendship."
     with pytest.raises(ValueError, match="cannot read"):
         lists.resolve({"works": tmp_path / "missing.txt"})
+
+
+def test_entries_sort_by_code_point_so_an_astral_letter_follows_a_fullwidth_one() -> None:
+    # The TS port once sorted by UTF-16 code unit; the canonical key must match across ports.
+    assert lists.parse({"stop_words_never_capitalised": ["\U0001D433", "\uFF5A"]}) == (
+        ("stop_words_never_capitalised", "extend", ("\uFF5A", "\U0001D433")),
+    )
+
+
+def test_comment_lines_are_skipped_not_read_as_entries(tmp_path: Path) -> None:
+    # Read as an entry, "# Harry Potter" would fold to "harry potter".
+    works = tmp_path / "works.txt"
+    works.write_text("# Harry Potter\n#\n\nCrimson Zorblax\n", encoding="utf-8")
+    assert lists.parse({"works": works}) == (("works", "extend", ("crimson zorblax",)),)
 
 
 def test_env_names_a_json_file_and_the_call_site_wins(tmp_path: Path,
@@ -175,10 +326,136 @@ def test_env_names_a_json_file_and_the_call_site_wins(tmp_path: Path,
         _redactor()
 
 
+def test_env_path_relative_follows_the_cwd_and_a_symlink_reads_beside_the_link(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    for name, work in (("a", "Crimson Zorblax"), ("b", "Azure Quuxlebox")):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "works.txt").write_text(f"{work}\n", encoding="utf-8")
+        settings = json.dumps({"works": "works.txt"})
+        (tmp_path / name / "lists.json").write_text(settings, encoding="utf-8")
+        # Same sizes and mtimes in both dirs, so only the path can tell them apart.
+        for file in (tmp_path / name).iterdir():
+            os.utime(file, (1_700_000_000, 1_700_000_000))
+    crimson = lists.resolve({"works": ["Crimson Zorblax"]}).key
+    azure = lists.resolve({"works": ["Azure Quuxlebox"]}).key
+    # A relative variable is read against the cwd at each call, never a memo of the first one.
+    monkeypatch.setenv(config.LISTS_ENV_VAR, "lists.json")
+    monkeypatch.chdir(tmp_path / "a")
+    assert lists.resolve().key == crimson
+    monkeypatch.chdir(tmp_path / "b")
+    assert lists.resolve().key == azure
+    # A symlinked JSON names its list files beside the link, as in Ruby and TypeScript.
+    (tmp_path / "link").mkdir()
+    (tmp_path / "link" / "works.txt").write_text("Azure Quuxlebox\n", encoding="utf-8")
+    (tmp_path / "link" / "lists.json").symlink_to(tmp_path / "a" / "lists.json")
+    monkeypatch.setenv(config.LISTS_ENV_VAR, str(tmp_path / "link" / "lists.json"))
+    assert lists.resolve().key == azure
+
+
+def test_the_env_memo_skips_an_unchanged_stamp_and_sees_an_edited_list_file_it_names(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    file = tmp_path / "lists.json"
+    (tmp_path / "works.txt").write_text("Crimson Zorblax\n", encoding="utf-8")
+    file.write_text(json.dumps({"works": "works.txt"}), encoding="utf-8")
+    os.utime(file, (1_700_000_000, 1_700_000_000))
+    monkeypatch.setenv(config.LISTS_ENV_VAR, str(file))
+    first = lists.resolve()
+    # Same size and mtime: the memo answers without reading, so the missing file is never opened.
+    file.write_text(json.dumps({"works": "works.zzz"}), encoding="utf-8")
+    os.utime(file, (1_700_000_000, 1_700_000_000))
+    assert lists.resolve() is first
+    file.write_text(json.dumps({"works": "works.txt"}), encoding="utf-8")
+    os.utime(file, (1_700_000_000, 1_700_000_000))
+    (tmp_path / "works.txt").write_text("Crimson Zorblax\nZorblax Prime Two\n", encoding="utf-8")
+    assert lists.resolve() is not first
+    assert _inbound("I loved Zorblax Prime Two.") == "I loved Zorblax Prime Two."
+
+
+def test_an_edit_that_lands_while_the_env_file_is_being_read_is_seen_on_the_next_call(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    file = tmp_path / "lists.json"
+    file.write_text(json.dumps({"works": ["Crimson Zorblax"]}), encoding="utf-8")
+    os.utime(file, (1_700_000_000, 1_700_000_000))
+    monkeypatch.setenv(config.LISTS_ENV_VAR, str(file))
+    decode = lists._decode
+    pending = [True]
+
+    def rewrite_after_reading(raw: bytes) -> str:
+        # The file is rewritten just after its old content is read, before resolve returns.
+        if pending[0]:
+            pending[0] = False
+            file.write_text(json.dumps({"works": ["Zorblax Prime Two"]}), encoding="utf-8")
+            os.utime(file, (1_700_000_100, 1_700_000_100))
+        return decode(raw)
+
+    monkeypatch.setattr(lists, "_decode", rewrite_after_reading)
+    first = lists.resolve()
+    assert not pending[0]
+    assert lists.resolve() is not first
+    assert lists.resolve().key == lists.resolve({"works": ["Zorblax Prime Two"]}).key
+
+
 def test_guard_bedrock_and_stub_refuse_swapped_lists() -> None:
     with pytest.raises(ValueError, match="guard-native"):
         Redactor(simulate=True, lists={"works": ["Crimson Zorblax"]})
     assert Redactor(simulate=True, lists={}).word_lists is None
+
+
+def _env_lists(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    settings = tmp_path / "lists.json"
+    settings.write_text(json.dumps({"works": ["Crimson Zorblax"]}), encoding="utf-8")
+    monkeypatch.setenv(config.LISTS_ENV_VAR, str(settings))
+
+
+def test_vicary_lists_set_process_wide_refuses_stub_and_guard_bedrock(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Ruling 12-18: the variable counts as lists set, as D2's categories do.
+    _env_lists(tmp_path, monkeypatch)
+    with pytest.raises(ValueError, match="stub does not read them"):
+        Redactor(simulate=True)
+    with pytest.raises(ValueError, match="guard-bedrock does not read them"):
+        Redactor()
+    # lists={} is the call site's way out.
+    assert Redactor(simulate=True, lists={}).word_lists is None
+
+
+def test_empty_lists_at_the_call_site_beat_the_variable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _env_lists(tmp_path, monkeypatch)
+    assert _inbound(WORK) == WORK
+    assert _inbound(WORK, {}) == "I loved {NAME_1} so much."
+
+
+def test_use_nests_and_restores_the_outer_set() -> None:
+    outer = lists.resolve({"works": ["Crimson Zorblax"]})
+    inner = lists.resolve({"works": ["Blue Quentaro"]})
+    with lists.use(outer):
+        with lists.use(inner):
+            assert lists.active() is inner
+            with lists.use(None):
+                assert lists.active() is None
+            assert lists.active() is inner
+        assert lists.active() is outer
+    assert lists.active() is None
+
+
+def test_asyncio_tasks_do_not_see_each_others_lists() -> None:
+    swapped = lists.resolve({"works": ["Crimson Zorblax"]})
+
+    async def read(list_set, entered: asyncio.Event, other: asyncio.Event) -> object:
+        with lists.use(list_set):
+            entered.set()
+            await other.wait()  # both tasks are inside use() at once
+            return lists.active()
+
+    async def main() -> tuple[object, object]:
+        a, b = asyncio.Event(), asyncio.Event()
+        return tuple(await asyncio.gather(read(swapped, a, b), read(None, b, a)))
+
+    assert asyncio.run(main()) == (swapped, None)
+    assert lists.active() is None
 
 
 def test_an_empty_honorific_list_still_finds_names() -> None:
@@ -301,3 +578,35 @@ def test_invalid_utf8_names_the_variable_the_file_and_the_byte(
     settings.write_bytes(b'{"works": ["\xff"]}')
     with pytest.raises(ValueError, match=rf"^{env}: invalid UTF-8 at byte 12$"):
         lists.resolve()
+
+
+def test_one_sets_build_does_not_stall_another_sets_resolve(monkeypatch) -> None:
+    """A slow first build of one list set leaves every other set's lookup free.
+
+    Each set builds under its own lock, as Ruby's do; under the module lock a ~7 MB
+    gazetteer copy held up every ``resolve`` and ``_compiled`` in the process.
+    """
+    slow = lists._compiled(lists.parse({"works": ["slow zorblax"]}))
+    assert slow is not None
+    started, release = threading.Event(), threading.Event()
+
+    def build(_self):
+        started.set()
+        release.wait(5)
+        return "built"
+
+    monkeypatch.setattr(lists.ListSet, "_build_gazetteer", build)
+    builder = threading.Thread(target=lambda: slow.gazetteer)
+    builder.start()
+    try:
+        assert started.wait(5)
+        done = threading.Event()
+        other = threading.Thread(target=lambda: (
+            lists._compiled(lists.parse({"works": ["fast zorblax"]})), done.set()))
+        other.start()
+        assert done.wait(2), "another set's _compiled waited on this set's build"
+        other.join(5)
+    finally:
+        release.set()
+        builder.join(5)
+    assert slow.gazetteer == "built"

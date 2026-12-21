@@ -10,14 +10,14 @@ import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
-import { stopWords } from "../src/adlib.js";
-import { CANDIDATE_RE, isNeverCapitalised } from "../src/candidates.js";
+import { renderAdlib, stopWords } from "../src/adlib.js";
+import { CANDIDATE_RE, isNeverCapitalised, trim } from "../src/candidates.js";
 import { conformanceDir } from "../src/conformance.js";
 import {
   isCommonGivenName, isTitle, isTitlePrefix, vouchesForAGivenNameInCorroboration,
 } from "../src/gazetteer.js";
 import {
-  LISTS_ENV_VAR, NAMES, OPERATIONS, active, invalidUtf8Offset, parse, resolve, use,
+  LISTS_ENV_VAR, NAMES, OPERATIONS, active, invalidUtf8Offset, parse, resolve, use, type ListSet,
 } from "../src/lists.js";
 import { redactBatchWithReport, redactWithReport } from "../src/redact.js";
 
@@ -118,10 +118,16 @@ test("title heads and prefixes rederive from the swapped works", () => {
 });
 
 test("replacing given names drops the corroboration increment too", () => {
+  // "aadam" is in the corroboration increment only, so only the swap can drop it.
+  assert.ok(!isCommonGivenName("aadam"));
+  assert.ok(vouchesForAGivenNameInCorroboration("aadam"));
+  use(resolve({ given_names: ["zorblax"] }), () => {
+    assert.ok(vouchesForAGivenNameInCorroboration("aadam"));
+  });
   use(resolve({ given_names: { replace: ["zorblax"] } }), () => {
     assert.ok(isCommonGivenName("zorblax"));
     assert.ok(!isCommonGivenName("terrence"));
-    assert.ok(!vouchesForAGivenNameInCorroboration("terrence"));
+    assert.ok(!vouchesForAGivenNameInCorroboration("aadam"));
   });
 });
 
@@ -161,6 +167,61 @@ test("adlib never invents a swapped stop word", () => {
   assert.equal(result.render, "adlib");
 });
 
+const render = (text: string, options: { lists?: Record<string, unknown> | ListSet } = {}) =>
+  renderAdlib(redactWithReport(text, JANE), text, options).text;
+const standIn = (rendered: string): string =>
+  (rendered.match(/^My friend (.+) came over\.$/) as RegExpMatchArray)[1] as string;
+
+test("renderAdlib on its own reads its lists option, then the variable", () => {
+  const text = "My friend Okafor came over.";
+  const bundled = render(text);
+  // Make the bundled stand-in a stop word: any reader of the swap must pick another.
+  const swap = { stop_words_never_capitalised: [standIn(bundled).toLowerCase()] };
+  assert.notEqual(render(text, { lists: swap }), bundled);
+  assert.notEqual(render(text, { lists: resolve(swap) as ListSet }), bundled);
+  const dir = mkdtempSync(join(tmpdir(), "vicary-lists-"));
+  process.env[LISTS_ENV_VAR] = join(dir, "lists.json");
+  writeFileSync(process.env[LISTS_ENV_VAR], JSON.stringify(swap), "utf8");
+  assert.notEqual(render(text), bundled);
+  // lists: {} beats the variable, called on its own or through redact.
+  assert.equal(render(text, { lists: {} }), bundled);
+  assert.equal(redactWithReport(text, JANE, { render: "adlib", lists: {} }).text, bundled);
+});
+
+test("swapped given names and notable people decide the stand-in", () => {
+  // A lone name the given-name tier lacks is a surname; listed, it draws a given name.
+  const lone = "My friend Okafor came over.";
+  assert.notEqual(render(lone, { lists: { given_names: ["okafor"] } }), render(lone));
+  // A stand-in pair the notable list names is re-drawn.
+  const pair = "My friend Maria Okafor came over.";
+  const bundled = render(pair);
+  assert.notEqual(render(pair, { lists: { notable_people: [standIn(bundled)] } }), bundled);
+});
+
+test("renderAdlib with lists unset reads the caller's use scope", () => {
+  const pair = "My friend Maria Okafor came over.";
+  const bundled = render(pair);
+  use(resolve({ notable_people: [standIn(bundled)] }), () => {
+    assert.notEqual(render(pair), bundled);
+    assert.equal(render(pair, { lists: {} }), bundled);
+    // null reads as unset, as Python's None does.
+    assert.equal(renderAdlib(redactWithReport(pair, JANE), pair, { lists: null }).text, render(pair));
+  });
+});
+
+test("renderAdlib restores the list scope when invent raises", () => {
+  // A set whose stop words throw fails inside renderAdlib's use(), where invent reads them.
+  const failing = resolve({ given_names: ["okafor"] }) as ListSet;
+  Object.defineProperty(failing, "stopWords", { get: () => { throw new Error("invent failed"); } });
+  const outer = resolve({ notable_people: ["zorblax"] }) as ListSet;
+  use(outer, () => {
+    assert.throws(() => render("My friend Okafor came over.", { lists: failing }), /invent failed/);
+    assert.equal(active(), outer);
+  });
+  assert.throws(() => render("My friend Okafor came over.", { lists: failing }), /invent failed/);
+  assert.equal(active(), null);
+});
+
 test("a path extends and replace takes a path", () => {
   const dir = mkdtempSync(join(tmpdir(), "vicary-lists-"));
   const works = join(dir, "works.txt");
@@ -180,7 +241,7 @@ test("the env names a JSON file and the call site wins", () => {
   assert.equal(inbound(WORK), WORK);
   assert.notEqual(inbound(WORK, { literary: ["Zorblax"] }), WORK);
   // An empty mapping is a setting that changes nothing, so it does not read the file.
-  assert.notEqual(inbound(WORK, {}), WORK);
+  assert.equal(inbound(WORK, {}), "I loved {NAME_1} so much.");
   process.env[LISTS_ENV_VAR] = join(dir, "absent.json");
   assert.throws(() => resolve(undefined), new RegExp(LISTS_ENV_VAR));
 });
@@ -209,10 +270,66 @@ test("an honorific keys capitalised whatever its case or stop", () => {
   }
 });
 
+test("a relative env path follows the cwd, and a symlinked JSON reads beside the link", () => {
+  const dir = mkdtempSync(join(tmpdir(), "vicary-lists-"));
+  for (const [name, work] of [["a", "Crimson Zorblax"], ["b", "Azure Quuxlebox"]] as const) {
+    fs.mkdirSync(join(dir, name));
+    writeFileSync(join(dir, name, "works.txt"), `${work}\n`, "utf8");
+    writeFileSync(join(dir, name, "lists.json"), JSON.stringify({ works: "works.txt" }), "utf8");
+    // Same sizes and mtimes in both dirs, so only the path can tell them apart.
+    for (const file of ["works.txt", "lists.json"]) utimesSync(join(dir, name, file), 1_700_000_000, 1_700_000_000);
+  }
+  const crimson = resolve({ works: ["Crimson Zorblax"] })!.key;
+  const azure = resolve({ works: ["Azure Quuxlebox"] })!.key;
+  const cwd = process.cwd();
+  try {
+    // A relative variable is read against the cwd at each call, never a memo of the first one.
+    process.env[LISTS_ENV_VAR] = "lists.json";
+    process.chdir(join(dir, "a"));
+    assert.deepEqual(resolve(undefined)!.key, crimson);
+    process.chdir(join(dir, "b"));
+    assert.deepEqual(resolve(undefined)!.key, azure);
+  } finally {
+    process.chdir(cwd);
+  }
+  // A symlinked JSON names its list files beside the link, as in Python and Ruby.
+  fs.mkdirSync(join(dir, "link"));
+  writeFileSync(join(dir, "link", "works.txt"), "Azure Quuxlebox\n", "utf8");
+  fs.symlinkSync(join(dir, "a", "lists.json"), join(dir, "link", "lists.json"));
+  process.env[LISTS_ENV_VAR] = join(dir, "link", "lists.json");
+  assert.deepEqual(resolve(undefined)!.key, azure);
+});
+
+test("entries sort by code point, so an astral letter follows a fullwidth one as in Python and Ruby", () => {
+  // UTF-16 order puts U+1D433 (surrogate D835) before U+FF5A; the canonical key must match the other ports'.
+  assert.deepEqual(parse({ stop_words_never_capitalised: ["\u{1D433}", "\uFF5A"] }), [
+    ["stop_words_never_capitalised", "extend", ["\uFF5A", "\u{1D433}"]],
+  ]);
+});
+
 test("a bare Set of entries extends like an array", () => {
   assert.deepEqual(parse({ works: new Set(["Crimson Zorblax"]) }), parse({ works: ["Crimson Zorblax"] }));
   // A Map is the operation form's mistake, not an operation: its values are the entries, and must be strings.
   assert.throws(() => parse({ works: new Map([["replace", ["Crimson Zorblax"]]]) }), /values must all be strings/);
+});
+
+test("a swapped honorific list decides what trim keeps", () => {
+  // "Mrs." is a stop word kept only as an honorific; "My" is a stop word that isn't one.
+  assert.deepEqual(trim(["Mrs.", "Okonkwo"]), [["Mrs.", "Okonkwo"]]);
+  assert.deepEqual(trim(["My", "Okonkwo"]), [["Okonkwo"]]);
+  use(resolve({ honorifics: { replace: [] } }), () => {
+    assert.deepEqual(trim(["Mrs.", "Okonkwo"]), [["Okonkwo"]]);
+  });
+  use(resolve({ honorifics: ["My"] }), () => {
+    assert.deepEqual(trim(["My", "Okonkwo"]), [["My", "Okonkwo"]]);
+  });
+});
+
+test("comment lines are skipped, not read as entries", () => {
+  // Read as an entry, "# Harry Potter" would fold to "harry potter".
+  const works = join(mkdtempSync(join(tmpdir(), "vicary-lists-")), "works.txt");
+  writeFileSync(works, "# Harry Potter\n#\n\nCrimson Zorblax\n");
+  assert.deepEqual(parse({ works }), [["works", "extend", ["crimson zorblax"]]]);
 });
 
 test("a list file saved with a BOM reads as without", () => {
@@ -271,6 +388,37 @@ test("the VICARY_LISTS memo skips an unchanged stamp and sees an edited list fil
   const edited = resolve();
   assert.notEqual(edited, first);
   assert.equal(inbound("I loved Zorblax Prime Two."), "I loved Zorblax Prime Two.");
+});
+
+test("a redact call that resolved bundled lists keeps them for its adlib render", () => {
+  const text = "My friend Okafor came over.";
+  const adlib = () => redactWithReport(text, JANE, { render: "adlib" }).text;
+  const bundled = adlib();
+  const swap = JSON.stringify({ stop_words_never_capitalised: [standIn(bundled).toLowerCase()] });
+  const file = join(mkdtempSync(join(tmpdir(), "vicary-lists-")), "lists.json");
+  writeFileSync(file, "{}");
+  process.env[LISTS_ENV_VAR] = file;
+  // The variable swaps the stand-in out only after the call has resolved it as bundled.
+  const read = fs.readFileSync;
+  let pending = true;
+  fs.readFileSync = ((path: fs.PathOrFileDescriptor, options?: unknown) => {
+    const content = read(path, options as BufferEncoding);
+    if (pending && path === file) {
+      pending = false;
+      writeFileSync(file, swap);
+      utimesSync(file, 1_700_000_100, 1_700_000_100);
+    }
+    return content;
+  }) as typeof fs.readFileSync;
+  syncBuiltinESMExports();
+  try {
+    assert.equal(adlib(), bundled);
+    assert.equal(pending, false);
+  } finally {
+    fs.readFileSync = read;
+    syncBuiltinESMExports();
+  }
+  assert.notEqual(adlib(), bundled);
 });
 
 test("an edit that lands while VICARY_LISTS is being read is seen on the next call", () => {

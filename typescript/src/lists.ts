@@ -83,7 +83,15 @@ const isMapping = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null &&
   [Object.prototype, null].includes(Object.getPrototypeOf(value));
 const stripBom = (text: string): string => (text.startsWith("\uFEFF") ? text.slice(1) : text);
-const byCodePoint = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+// `<` compares UTF-16 code units, which puts astral letters before U+E000..U+FFFF; Python and Ruby sort by code point.
+function byCodePoint(a: string, b: string): number {
+  const [x, y] = [[...a], [...b]];
+  for (let i = 0; i < Math.min(x.length, y.length); i++) {
+    const delta = x[i]!.codePointAt(0)! - y[i]!.codePointAt(0)!;
+    if (delta !== 0) return delta;
+  }
+  return x.length - y.length;
+}
 
 /** `entry` as list `name` keys it, or an Error naming why it never could match. */
 function fold(name: string, entry: unknown): string {
