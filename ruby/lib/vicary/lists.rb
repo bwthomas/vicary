@@ -211,7 +211,7 @@ module Vicary
 
       # The stop words for this call: the swapped set's, else the bundled union.
       def stop_words
-        active&.stop_words || Lexicon.stop_words
+        active&.stop_words || Candidates.stop_words
       end
 
       # Canonical, hashable form of `settings`: `[[name, operation, entries], ...]`, sorted by name.

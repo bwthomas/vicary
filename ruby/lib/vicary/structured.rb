@@ -188,7 +188,7 @@ module Vicary
     def self.lowercase_town?(run)
       words = run.split(/[ \t]+/).map { |t| t.gsub(/\A[.'-]+|[.'-]+\z/, "") }
       words = words.drop(1) if words.length > 1 && TOWN_PREFIXES_LC.include?(words[0])
-      stops = Lexicon.stop_words
+      stops = Candidates.stop_words
       return false if words.empty? || words.any? { |w| stops.include?(w) }
 
       !Candidates.a_common_lower_case_word?(words[0])
@@ -214,7 +214,7 @@ module Vicary
     # is tried, so a rejected run ("in it in boise") does not hide the next one.
     def self.sentence_towns(text, start, limit)
       window = text[0...limit].to_s
-      stops = Lexicon.stop_words
+      stops = Candidates.stop_words
       out = []
       pos = start
       while (m = ADDRESS_SENTENCE_TOWN_LC.match(window, pos))
@@ -238,7 +238,7 @@ module Vicary
     # for the name-like word: "we live at 010 petty drives in garciahaven, sc".
     def self.lowercase_address_ok?(words, suffix, confirmed = false)
       tokens = Whitespace.split(words)
-      stops = Lexicon.stop_words
+      stops = Candidates.stop_words
       trim = ->(t) { t.gsub(/\A[.'-]+|[.'-]+\z/, "") }
       return false if tokens.any? { |t| stops.include?(trim.call(t)) }
       # A common plural after the number counts things: "2 kids per court".

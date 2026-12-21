@@ -83,6 +83,7 @@ from __future__ import annotations
 
 import bisect
 import enum
+import functools
 import string
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
@@ -4010,7 +4011,7 @@ def _place_reads_as_a_city(text: str, place: Candidate) -> bool:
     m = _PLACE_THEN_DIVISION.match(rest)
     if not m or not rest.startswith(","):
         return False
-    divisions = lexicon.load(lexicon.PLACE_FIRST_LEVEL)
+    divisions = _first_level_divisions()
     words = m.group(1).split(" ")
     # The longest prefix that names a division ("Savannah, Georgia" counts though
     # Georgia is also a country); a country alone after it ("Ohio, USA") does not.
@@ -4072,11 +4073,20 @@ _TOWN_TAILS_LC = frozenset((
 ))
 
 
+@functools.cache
+def _first_level_divisions() -> frozenset[str]:
+    """The first-level divisions (states, provinces), read once.
+
+    A read per call cost 4 ms an essay, half of all redaction time.
+    """
+    return lexicon.load(lexicon.PLACE_FIRST_LEVEL)
+
+
 def _lowercase_city_divisions(text: str) -> list[Candidate]:
     """Every lowercase town written before its state or province, as LOCATION candidates."""
     if ", " not in text:
         return []
-    divisions = lexicon.load(lexicon.PLACE_FIRST_LEVEL)
+    divisions = _first_level_divisions()
     found = []
     for m in _CITY_DIVISION_LC.finditer(text):
         after = m.group(2).split(" ")

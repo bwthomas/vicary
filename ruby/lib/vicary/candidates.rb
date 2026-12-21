@@ -2481,7 +2481,7 @@ module Vicary
         m = PLACE_THEN_DIVISION.match(rest)
         return false if m.nil? || !rest.start_with?(",")
 
-        divisions = Lexicon.load(Lexicon::PLACE_FIRST_LEVEL)
+        divisions = first_level_divisions
         # The longest prefix that names a division ("Savannah, Georgia" counts though
         # Georgia is also a country); a country alone after it ("Ohio, USA") does not.
         words = m[1].split(" ")
@@ -2916,11 +2916,16 @@ module Vicary
         last > first ? [0, last] : nil
       end
 
+      # The first-level divisions (states, provinces), read once: a per-call read cost 4 ms an essay.
+      def first_level_divisions
+        @first_level_divisions ||= Lexicon.load(Lexicon::PLACE_FIRST_LEVEL)
+      end
+
       # Every lowercase town written before its state or province, as LOCATION candidates.
       def lowercase_city_divisions(text)
         return [] unless text.include?(", ")
 
-        divisions = Lexicon.load(Lexicon::PLACE_FIRST_LEVEL)
+        divisions = first_level_divisions
         stops = Lists.active&.stop_words || stop_words
         out = []
         each_match(text, CITY_DIVISION_LC) do |m|

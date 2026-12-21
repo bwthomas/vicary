@@ -1298,7 +1298,7 @@ def render_adlib(
                                      span.new_start, span.new_end + 1)
             kinded[i] = (kinded[i][0], kinded[i][1] + after[:1])
     from vicary import gazetteer
-    from vicary.lexicon import stop_words
+    from vicary.name_candidates import _STOP_WORDS
     identity_values: tuple[str, ...] = ()
     if identity is not None:
         identity_values = tuple(v for v in (identity.first_name, identity.last_name,
@@ -1309,7 +1309,7 @@ def render_adlib(
     with word_lists.use(swapped):
         invented = invent(
             kinded, document=original, seed=seed,
-            stop_words=stop_words() if swapped is None else swapped.stop_words,
+            stop_words=_STOP_WORDS if swapped is None else swapped.stop_words,
             given_name=gazetteer.is_common_given_name, notable=gazetteer.is_notable,
             identity=identity_values, peers=peers,
         )

@@ -4188,13 +4188,21 @@ const PLACE_THEN_TOWN = new RegExp(
   "u",
 );
 
+let firstLevel: ReadonlySet<string> | undefined;
+
+/** The first-level divisions (states, provinces), read once: a per-call read cost 4 ms an essay. */
+function firstLevelDivisions(): ReadonlySet<string> {
+  firstLevel ??= loadLexicon(PLACE_FIRST_LEVEL_LIST);
+  return firstLevel;
+}
+
 /** True when what follows `place` says it is a city, not the division it is named like. */
 function placeReadsAsACity(text: string, place: Candidate): boolean {
   const rest = text.slice(place.end, place.end + 80);
   if (PLACE_THEN_TOWN.test(rest)) return true;
   const m = PLACE_THEN_DIVISION.exec(rest);
   if (m === null || !rest.startsWith(",")) return false;
-  const divisions = loadLexicon(PLACE_FIRST_LEVEL_LIST);
+  const divisions = firstLevelDivisions();
   // The longest prefix that names a division ("Savannah, Georgia" counts though
   // Georgia is also a country); a country alone after it ("Ohio, USA") does not.
   const words = m[1]!.split(" ");
@@ -4258,7 +4266,7 @@ const TOWN_TAILS_LC: ReadonlySet<string> = new Set([
 /** Every lowercase town written before its state or province, as LOCATION candidates. */
 function lowercaseCityDivisions(text: string): Candidate[] {
   if (!text.includes(", ")) return [];
-  const divisions = loadLexicon(PLACE_FIRST_LEVEL_LIST);
+  const divisions = firstLevelDivisions();
   const found: Candidate[] = [];
   for (const m of text.matchAll(CITY_DIVISION_LC)) {
     const after = m[2]!.split(" ");

@@ -54,6 +54,7 @@ from vicary.name_candidates import (
     PlaceholderMinter,
     SettlementOracle,
     TitleOracle,
+    _STOP_WORDS,
     candidates_to_mask,
     check_literary_cue_window,
     check_place_of_birth_keep,
@@ -253,7 +254,7 @@ def _lowercase_town(run: str) -> bool:
     words = [w.strip(".'-") for w in run.split()]
     if len(words) > 1 and words[0] in _TOWN_PREFIXES_LC:
         words = words[1:]
-    stops = lexicon.stop_words()
+    stops = _STOP_WORDS
     if not words or any(w in stops for w in words):
         return False
     return not is_a_common_lower_case_word(words[0])
@@ -269,7 +270,7 @@ def _sentence_towns(text: str, start: int, limit: int):
     The town closes its clause or stops at a stop word ("in springfield before the 12th").
     Every "in" is tried, so a rejected run ("in it in boise") does not hide the next one.
     """
-    stops = lexicon.stop_words()
+    stops = _STOP_WORDS
     pos = start
     while (m := _ADDRESS_SENTENCE_TOWN_LC.search(text, pos, limit)) is not None:
         pos = m.start() + 2
@@ -293,7 +294,7 @@ def _lowercase_address_ok(words: str, suffix: str, confirmed: bool = False) -> b
     stands in for the name-like word: "we live at 010 petty drives in garciahaven, sc".
     """
     tokens = words.split()
-    stops = lexicon.stop_words()
+    stops = _STOP_WORDS
     if any(t.strip(".'-") in stops for t in tokens):
         return False
     # A common plural after the number counts things: "2 kids per court".
