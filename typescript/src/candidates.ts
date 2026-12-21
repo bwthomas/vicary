@@ -374,6 +374,20 @@ export const LETTER_NAMING_WORDS: ReadonlySet<string> = new Set([
 
 /** The word directly before a span, read back over whitespace and an opening quote. */
 const PRECEDING_WORD = rx(`([${LETTER}]+)[\\s'"‘“]*$`);
+const SPACE_OR_QUOTE_CHAR = rx(`^[\\s'"‘“]$`);
+const LETTER_ONE_CHAR = rx(`^[${LETTER}]$`);
+
+/**
+ * The letters {@link PRECEDING_WORD} finds at the end of `before`, read backwards: a search for
+ * that pattern tries every letter in it, this walk costs the word's length.
+ */
+function precedingWord(before: string): string | undefined {
+  let end = before.length;
+  while (end > 0 && SPACE_OR_QUOTE_CHAR.test(before[end - 1]!)) end -= 1;
+  let start = end;
+  while (start > 0 && LETTER_ONE_CHAR.test(before[start - 1]!)) start -= 1;
+  return start < end ? before.slice(start, end) : undefined;
+}
 
 /**
  * A lone capital that is a label or a letter, never an initial: glued to a digit
@@ -416,6 +430,19 @@ const SENTENCE_BREAK_NONEMPTY = rx(
  * claim on anything it can see.
  */
 export const LOWER_TOKEN = new RegExp(`${NOT_WORD_BEFORE}[${LOWER}][${LOWER}'’-]*`, "gu");
+
+type LowerToken = readonly [string, number, number];
+let lowerTokensMemo: { text: string; tokens: readonly LowerToken[] } | undefined;
+
+/** Each LOWER_TOKEN in `text` with its offsets; both lowercase routes read the same essay, so the last one's are kept. */
+function lowerTokens(text: string): readonly LowerToken[] {
+  if (lowerTokensMemo?.text === text) return lowerTokensMemo.tokens;
+  const tokens = [...text.matchAll(LOWER_TOKEN)].map(
+    (match) => [match[0], match.index, match.index + match[0].length] as const,
+  );
+  lowerTokensMemo = { text, tokens };
+  return tokens;
+}
 
 /**
  * Tokens a lowercase span must reach before it is emitted at all. Set to 2
@@ -646,6 +673,7 @@ function isUpper(token: string): boolean {
  * — "Terrence's" is a name plus a possessive, not a name plus two.
  */
 export function withoutClitic(word: string): string {
+  if (!word.includes("'") && !word.includes("’")) return word; // every clitic carries an apostrophe
   for (const clitic of CLITICS) {
     if (word.endsWith(clitic) && word.length > clitic.length) {
       return word.slice(0, -clitic.length);
@@ -1875,10 +1903,7 @@ export function isACommonLowerCaseWord(word: string): boolean {
  */
 function writtenLowerCaseElsewhere(text: string, word: string): boolean {
   const lowered = withoutPossessive(word.toLowerCase());
-  for (const m of text.matchAll(LOWER_TOKEN)) {
-    if (withoutPossessive(m[0]) === lowered) return true;
-  }
-  return false;
+  return lowerTokens(text).some(([w]) => withoutPossessive(w) === lowered);
 }
 
 /**
@@ -2780,9 +2805,7 @@ export function findLowercaseCandidates(
   settlement?: SettlementOracle,
   phonetic: ReadonlySet<string> = new Set(),
 ): Candidate[] {
-  const tokens = [...text.matchAll(LOWER_TOKEN)].map(
-    (match) => [match[0], match.index, match.index + match[0].length] as const,
-  );
+  const tokens = lowerTokens(text);
   const out: Candidate[] = [];
   let index = 0;
   while (index < tokens.length) {
@@ -3160,12 +3183,16 @@ export function findFramedLowercaseCandidates(
 ): Candidate[] {
   // U+0092 is a cp1252 apostrophe decoded as Latin-1; swapped one-for-one, so offsets
   // still index `text`.
-  const tokens = [...text.replaceAll("\x92", "'").matchAll(LOWER_TOKEN)].map(
-    (match) => [match[0], match.index, match.index + match[0].length] as const,
-  );
+  const source = text.replaceAll("\x92", "'");
+  // A span is kept only with a word of `corroborate` in it, so a text holding none has none.
+  if (corroborate !== undefined && ![...corroborate].some((w) => source.includes(w))) return [];
+  const tokens = lowerTokens(source);
+  const seen = new Map<string, boolean>(); // an essay repeats most of its words
   const plain = (word: string): boolean => {
+    const cached = seen.get(word);
+    if (cached !== undefined) return cached;
     const folded = fold(word);
-    return (
+    const result =
       folded.length >= 2 &&
       !word.endsWith("n't") &&
       !word.endsWith("n\u2019t") &&
@@ -3173,22 +3200,38 @@ export function findFramedLowercaseCandidates(
       !COMMON_LOWER_CASE.has(folded) &&
       !PARTICLE_SET.has(folded) &&
       !FRAME_WORDS.has(folded) &&
-      !NOT_A_PERSON.has(folded)
-    );
+      !NOT_A_PERSON.has(folded);
+    seen.set(word, result);
+    return result;
   };
   const known = (word: string): boolean => Boolean(isGiven && isGiven(fold(word)));
+  // Only a word of `corroborate`, or the word before one, opens a span that can be kept.
+  let openers: number[] | undefined;
+  if (corroborate !== undefined) {
+    const at = new Set<number>();
+    tokens.forEach(([w], i) => {
+      if (!corroborate.has(strip(w, "'\u2019"))) return;
+      if (i > 0) at.add(i - 1);
+      at.add(i);
+    });
+    openers = [...at].sort((a, b) => a - b);
+  }
   const out: Candidate[] = [];
   let index = 0;
   while (index < tokens.length) {
+    if (openers !== undefined) {
+      const at = openers.findIndex((o) => o >= index);
+      if (at === -1) break;
+      index = openers[at]!;
+    }
     const [word, start, end] = tokens[index]!;
+    if (!plain(word)) {
+      index += 1;
+      continue;
+    }
     // The word right before, capitalised or not: LOWER_TOKEN skips "The".
-    const before = PRECEDING_WORD.exec(text.slice(Math.max(0, start - 40), start));
-    const previous = before ? before[1]!.toLowerCase() : "";
-    if (
-      !plain(word) ||
-      DETERMINERS.has(previous) ||
-      (word.endsWith("ly") && !known(word))
-    ) {
+    const previous = (precedingWord(text.slice(Math.max(0, start - 40), start)) ?? "").toLowerCase();
+    if (DETERMINERS.has(previous) || (word.endsWith("ly") && !known(word))) {
       index += 1;
       continue;
     }
@@ -3926,8 +3969,34 @@ const BORN_A_SURNAME = new RegExp(
   `(?<![${LETTER}])(?:was|were) +born +an? +(${SURNAME_ANY})(?![${LETTER}])`,
   "gdu",
 );
+/** Words, lowercased, one of which every SURNAME_CUE alternative holds. */
+const SURNAME_CUE_WORDS = ["name", "grew", "born", "married", "mom", "mum", "mother", " miss", " ms", " mrs"];
 const MOTHER_OR_MARRIAGE =
   /(?<![a-z])(?:mom|mother|mum|mama|grandma|grandmother|married|marriage|wedding|maiden)(?![a-z])/iu;
+
+/** The only non-ASCII characters a caseless pattern matches to an ASCII letter. */
+const FOLD_ONTO_ASCII = /[\u0130\u0131\u017f\u212a]/gu;
+const FOLD_TARGET: Readonly<Record<string, string>> = { "\u0130": "i", "\u0131": "i", "\u017f": "s", "\u212a": "k" };
+/** `text` lowered after those characters, so a word a caseless match spells is in the copy as written. */
+function foldedForGates(text: string): string {
+  return text.replace(FOLD_ONTO_ASCII, (c) => FOLD_TARGET[c]!).toLowerCase();
+}
+const hasAny = (text: string, words: readonly string[]): boolean => words.some((w) => text.includes(w));
+
+/** What every SURNAME_CUE alternative spells, on the lowered text, beyond the words {@link surnameCuePossible} checks alone. */
+const SURNAME_CUE_LITERALS = [
+  /used +to +be/, /grew +up +as/, /name +(?:was|is|before)/,
+  /with +(?:the|a|her|his|their|my|our) +(?:last|family|maiden) +name/,
+  /ke(?:pt|eps?) +(?:her|his|their|my|our)/, /m(?:iss|rs|s)[. ]/,
+];
+/** False only when no SURNAME_CUE alternative can match: each needs one of these. */
+function surnameCuePossible(lowered: string): boolean {
+  return hasAny(lowered, ["maiden", "born", "married"]) ||
+    (lowered.includes("first") && hasAny(lowered, ["mom", "mother", "mum"])) ||
+    SURNAME_CUE_LITERALS.some((r) => r.test(lowered));
+}
+const SURNAME_STRONG_MOTHERS = /(?:mom|mother|mum)['’]s +(?:(?:old|original|first) +)?(?:family|maiden|last) +name/;
+const NAME_LABEL_WORDS = ["Name", "Guardian", "Parent", "Mother", "Father", "Contact", "Member", "Partner"];
 
 /** The sentence holding `text[start:end]`: from the last terminator before to the next. */
 function sentenceText(text: string, start: number, end: number): string {
@@ -3969,6 +4038,7 @@ const NAME_LABEL = new RegExp(
  */
 export function labelledNames(text: string): Candidate[] {
   const found: Candidate[] = [];
+  if (!text.includes(":") || !hasAny(text, NAME_LABEL_WORDS)) return found;
   for (const m of text.matchAll(NAME_LABEL)) {
     if (m[1]!.split(" ").some((w) => isStop(w))) continue;
     const [start, end] = m.indices![1]!;
@@ -3980,10 +4050,23 @@ export function labelledNames(text: string): Candidate[] {
 /** Every surname a maiden-name or last-name cue declares, as NAME candidates. */
 export function cuedSurnames(text: string): Candidate[] {
   const found: Candidate[] = [];
-  const contextual = [SURNAME_CUE_IN_CONTEXT, BORN_A_SURNAME].flatMap((r) => [...text.matchAll(r)]).filter((m) =>
-    MOTHER_OR_MARRIAGE.test(sentenceText(text, m.index, m.index + m[0].length)));
-  const strong = [...text.matchAll(SURNAME_STRONG)];
-  for (const m of [...strong, ...text.matchAll(SURNAME_CUE), ...contextual]) {
+  const lowered = text.toLowerCase();
+  const folded = foldedForGates(text);
+  // Each scan's cue words must be somewhere in the text before the scan can match.
+  const contextual = hasAny(folded, ["mom", "mother", "mum", "mama", "grandma", "marri", "wedding", "maiden"]) &&
+      MOTHER_OR_MARRIAGE.test(text)
+    ? [SURNAME_CUE_IN_CONTEXT, BORN_A_SURNAME].flatMap((r) => [...text.matchAll(r)]).filter((m) =>
+      MOTHER_OR_MARRIAGE.test(sentenceText(text, m.index, m.index + m[0].length)))
+    : [];
+  // Each alternative's own words: "maiden" before a colon, "family", or a mother's name.
+  const strong = (text.includes("aiden") && text.includes(":")) || text.includes("family") ||
+      SURNAME_STRONG_MOTHERS.test(lowered)
+    ? [...text.matchAll(SURNAME_STRONG)]
+    : [];
+  const cued = SURNAME_CUE_WORDS.some((w) => lowered.includes(w)) && surnameCuePossible(lowered)
+    ? [...text.matchAll(SURNAME_CUE)]
+    : [];
+  for (const m of [...strong, ...cued, ...contextual]) {
     // The first group that matched; `indices` carries where, whatever follows it.
     let group = 1;
     while (m[group] === undefined) group++;
@@ -4071,6 +4154,19 @@ const PLACE_WORD_LC = `[${LOWER}][${LOWER}'’-]*`;
 const PLACE_CUE_LC = new RegExp(
   `${caseless(PLACE_CUE_HEAD)} +(${PLACE_WORD_LC}(?: ${PLACE_WORD_LC}){0,2})`,
   "gu",
+);
+/** Any cue head in either case. Every cue match opens with one, so a text without one skips both cue scans. */
+const PLACE_CUE_HEAD_ANY = new RegExp(caseless(PLACE_CUE_HEAD), "u");
+/**
+ * What every trailing frame below holds, in either case, so a text without it skips both trailing
+ * scans: "is my home…", "where i was born", "where my life started", "where it all began".
+ */
+const PLACE_TRAIL_FRAME = new RegExp(
+  caseless(
+    "(?:is|was) +(?:my|our) +(?:home|birth)|(?:where|that) +(?:i|we) +(?:was|were) +born" +
+      "|where +(?:my|our) +(?:life|lives) +(?:start|began|begin)|where +it +all +(?:started|began)",
+  ),
+  "u",
 );
 const PLACE_TRAIL_LC = new RegExp(
   `(?<![${LETTER}])(${PLACE_WORD_LC}(?: ${PLACE_WORD_LC}){0,2})` +
@@ -4187,6 +4283,11 @@ const PLACE_THEN_TOWN = new RegExp(
     `(?:town|city|village|hometown)(?![${LETTER}])`,
   "u",
 );
+/** {@link PLACE_IS_A_TOWN}'s frame anywhere in a text, so a text without it skips that scan. */
+const PLACE_TOWN_FRAME = new RegExp(
+  ` +(?:is|was) +(?:the|a|my|our) +(?:[${LOWER}]+ +){0,3}?(?:town|city|village|hometown)(?![${LETTER}])`,
+  "u",
+);
 
 let firstLevel: ReadonlySet<string> | undefined;
 
@@ -4256,27 +4357,57 @@ const CITY_DIVISION_LC = new RegExp(
     `(${PLACE_WORD_LC}(?: ${PLACE_WORD_LC}){0,2})(?![${LETTER}])`,
   "gu",
 );
+/**
+ * What follows each comma, read the way CITY_DIVISION_LC's second group reads it. Its literal
+ * comma lets the engine jump between commas, so a text whose commas precede no division skips
+ * the scan, which tries every word.
+ */
+const AFTER_COMMA_LC = new RegExp(`, +(${PLACE_WORD_LC}(?: ${PLACE_WORD_LC}){0,2})(?![${LETTER}])`, "gu");
 const FIRST_PERSON_LC = /(?<![a-z'’])(?:i|my|me|we|our|us)(?![a-z'’])/u;
+
+const firstWordsOf = new WeakMap<ReadonlySet<string>, ReadonlySet<string>>();
+/** The key of each division's first word: a run whose first word is none of them names none. */
+function divisionFirstWords(divisions: ReadonlySet<string>): ReadonlySet<string> {
+  let firsts = firstWordsOf.get(divisions);
+  if (firsts === undefined) {
+    firsts = new Set([...divisions].map((d) => d.split("_")[0]!));
+    firstWordsOf.set(divisions, firsts);
+  }
+  return firsts;
+}
+
+/** The longest leading words of `run` that name a first-level division, if any. */
+function divisionOpening(run: string, divisions: ReadonlySet<string>): string | null {
+  const after = run.split(" ");
+  if (!divisionFirstWords(divisions).has(placeKeepKey(after[0]!))) return null;
+  for (let n = after.length; n > 0; n -= 1) {
+    const d = after.slice(0, n).join(" ");
+    if (divisions.has(placeKeepKey(d))) return d;
+  }
+  return null;
+}
 /** Ordinary words that end a town's name ("sioux falls", "palm springs"). */
 const TOWN_TAILS_LC: ReadonlySet<string> = new Set([
   "falls", "springs", "city", "beach", "heights", "park", "rapids", "creek", "rock",
   "bluffs", "harbor", "valley", "hills", "island", "point", "junction", "grove", "ridge", "bay",
 ]);
 
+/** The division `run` opens with, unless a postal code or a common word ("al", "me"). */
+function divisionNamed(run: string, divisions: ReadonlySet<string>): string | null {
+  const named = divisionOpening(run, divisions);
+  if (named === null || named.length < 3 || isStop(named) ||
+    (!named.includes(" ") && isACommonLowerCaseWord(named))) return null;
+  return named;
+}
+
 /** Every lowercase town written before its state or province, as LOCATION candidates. */
 function lowercaseCityDivisions(text: string): Candidate[] {
   if (!text.includes(", ")) return [];
   const divisions = firstLevelDivisions();
   const found: Candidate[] = [];
+  if (![...text.matchAll(AFTER_COMMA_LC)].some((m) => divisionNamed(m[1]!, divisions) !== null)) return found;
   for (const m of text.matchAll(CITY_DIVISION_LC)) {
-    const after = m[2]!.split(" ");
-    let named: string | null = null;
-    for (let n = after.length; n > 0 && named === null; n -= 1) {
-      const d = after.slice(0, n).join(" ");
-      if (divisions.has(placeKeepKey(d))) named = d;
-    }
-    if (named === null || named.length < 3 || isStop(named) ||
-      (!named.includes(" ") && isACommonLowerCaseWord(named)) ||
+    if (divisionNamed(m[2]!, divisions) === null ||
       !FIRST_PERSON_LC.test(sentenceText(text, m.index!, m.index! + m[0].length))) continue;
     const words = m[1]!.split(" ");
     const tail = words.length > 1 && TOWN_TAILS_LC.has(fold(words[words.length - 1]!));
@@ -4314,6 +4445,11 @@ const PLACE_IS_A_TOWN = new RegExp(
 function sentenceScopedPlaces(text: string): Candidate[] {
   const found: Candidate[] = [];
   for (const [r, needsLater] of [[PLACE_GONE_TO, true], [PLACE_IS_A_TOWN, false]] as const) {
+    // Each frame's own words must be somewhere in the text before its scan can match.
+    const frame = needsLater ? WHERE_BORN_LATER : PLACE_TOWN_FRAME;
+    frame.lastIndex = 0;
+    const framed = needsLater ? text.toLowerCase().includes("born") : hasAny(text, ["town", "city", "village"]);
+    if (!framed || !frame.test(text)) continue;
     for (const m of text.matchAll(r)) {
       const sentence = sentenceText(text, m.index!, m.index! + m[0].length);
       const groupEnd = r === PLACE_GONE_TO ? m.index! + m[0].length : m.index! + m[1]!.length;
@@ -4342,6 +4478,37 @@ function sentenceScopedPlaces(text: string): Candidate[] {
   return found;
 }
 
+const MY_HOME_OR_BIRTH = /(?:my|our) +(?:home|birth)/;
+const IT_ALL_BEGAN = /all +(?:started|began)/;
+/** False only when PLACE_TRAIL_FRAME cannot match: each alternative's words. */
+function placeTrailPossible(folded: string): boolean {
+  return folded.includes("born") || MY_HOME_OR_BIRTH.test(folded) ||
+    (folded.includes("where") && (hasAny(folded, ["life", "lives"]) || IT_ALL_BEGAN.test(folded)));
+}
+/** What every PLACE_CUE_HEAD alternative spells, on the folded text, beyond the words {@link placeCuePossible} checks alone. */
+const PLACE_CUE_LITERALS = [
+  /raised +in/, /grew +up +in/, /liv(?:e|ed|ing) +in/, /(?:home|birth) *(?:town|place)/,
+  /place +of +birth/, /(?:home|house|apartment|town) +(?:is|was)/, /had +(?:me|us) +in/,
+  /(?:baby|babies|little|tiny) +in/,
+];
+/** The words a "from" alternative puts before "from" (and an optional "originally"). */
+const BEFORE_FROM = ["'m", "’m", "am", "was", "'re", "’re", "are", "were", "is", "came", "comes", "come"];
+/** False only when no PLACE_CUE_HEAD alternative can match. */
+function placeCuePossible(folded: string): boolean {
+  if (hasAny(folded, ["born", "eyes"]) || PLACE_CUE_LITERALS.some((r) => r.test(folded))) return true;
+  const trimmed = (end: number): number => {
+    while (end > 0 && folded[end - 1] === " ") end -= 1;
+    return end;
+  };
+  const endsWith = (end: number, w: string): boolean => end >= w.length && folded.startsWith(w, end - w.length);
+  for (let at = folded.indexOf("from"); at !== -1; at = folded.indexOf("from", at + 4)) {
+    let end = trimmed(at);
+    if (endsWith(end, "originally")) end = trimmed(end - "originally".length);
+    if (BEFORE_FROM.some((w) => endsWith(end, w))) return true;
+  }
+  return false;
+}
+
 /**
  * Every place a first-person birth or origin cue names, as LOCATION candidates. A
  * place written in lowercase is read too, a word at a time (see
@@ -4354,7 +4521,11 @@ export function cuedPlaces(text: string): Candidate[] {
     return [...lowercaseCityDivisions(text), ...sentenceScopedPlaces(text)];
   }
   const found: Candidate[] = [...lowercaseCityDivisions(text), ...sentenceScopedPlaces(text)];
-  for (const m of text.matchAll(PLACE_CUE)) {
+  const folded = foldedForGates(text);
+  const trails = placeTrailPossible(folded) && PLACE_TRAIL_FRAME.test(text);
+  const cues = placeCuePossible(folded) && PLACE_CUE_HEAD_ANY.test(text);
+  const born = text.includes("orn");
+  for (const m of cues ? text.matchAll(PLACE_CUE) : []) {
     const place = m[1]!;
     if (MONTHS.has(place.toLowerCase())) continue;
     // The place ends the match.
@@ -4362,19 +4533,20 @@ export function cuedPlaces(text: string): Candidate[] {
     found.push({ text: place, start, end: start + place.length, kind: "LOCATION" });
   }
   // The trailing cue's place starts the match.
-  for (const m of text.matchAll(PLACE_TRAIL)) {
+  for (const m of trails ? text.matchAll(PLACE_TRAIL) : []) {
     const place = m[1]!;
     if (MONTHS.has(place.toLowerCase()) || isNoTrailPlace(place)) continue;
     found.push({ text: place, start: m.index!, end: m.index! + place.length, kind: "LOCATION" });
   }
   // "Born in Boise, I ...": the place ends the match, as a leading cue's does.
-  for (const m of text.matchAll(PLACE_BORN_LEAD)) {
+  for (const m of born ? text.matchAll(PLACE_BORN_LEAD) : []) {
     const place = m[1]!;
     if (MONTHS.has(place.toLowerCase())) continue;
     const start = m.index! + m[0].length - place.length;
     found.push({ text: place, start, end: start + place.length, kind: "LOCATION" });
   }
   for (const [rx, trailing] of [[PLACE_CUE_LC, false], [PLACE_TRAIL_LC, true], [PLACE_BORN_LEAD_LC, false]] as const) {
+    if ((trailing && !trails) || (rx === PLACE_CUE_LC && !cues) || (rx === PLACE_BORN_LEAD_LC && !born)) continue;
     for (const m of text.matchAll(rx)) {
       const words = m[1]!.split(" ");
       const span = lowercasePlaceSpan(words, trailing);

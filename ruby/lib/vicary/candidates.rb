@@ -348,6 +348,8 @@ module Vicary
 
     # The word directly before a span, read back over whitespace and an opening quote.
     PRECEDING_WORD = /([#{LETTER}]+)[\p{White_Space}'"‘“]*\z/
+    SPACE_OR_QUOTE_CHAR = /\A[\p{White_Space}'"‘“]\z/
+    LETTER_ONE_CHAR = /\A[#{LETTER}]\z/
 
     # {SENTENCE_BREAK} with the `\A` arm removed, so it cannot match empty.
     #
@@ -959,6 +961,15 @@ module Vicary
     # words are read in code: see {.lowercase_place_span}.
     PLACE_WORD_LC = "[#{LOWER}][#{LOWER}'’-]*"
     PLACE_CUE_LC = Regexp.new("(?i:#{PLACE_CUE_HEAD}) +(#{PLACE_WORD_LC}(?: #{PLACE_WORD_LC}){0,2})")
+    # Any cue head in either case. Every cue match opens with one, so a text without one skips
+    # both cue scans.
+    PLACE_CUE_HEAD_ANY = Regexp.new("(?i:(?=[iwmobph])#{PLACE_CUE_HEAD})")
+    # What every trailing frame below holds, in either case, so a text without it skips both
+    # trailing scans: "is my home…", "where i was born", "where my life started", "where it all began".
+    PLACE_TRAIL_FRAME = Regexp.new(
+      "(?i:(?:is|was) +(?:my|our) +(?:home|birth)|(?:where|that) +(?:i|we) +(?:was|were) +born" \
+      "|where +(?:my|our) +(?:life|lives) +(?:start|began|begin)|where +it +all +(?:started|began))",
+    )
     PLACE_TRAIL_LC = Regexp.new(
       "(?<![#{LETTER}])(#{PLACE_WORD_LC}(?: #{PLACE_WORD_LC}){0,2})" \
       "(?=(?:, +#{PLACE_WORD_LC}(?: #{PLACE_WORD_LC})?)?,? +(?:" \
@@ -1031,6 +1042,10 @@ module Vicary
       "(?<![#{LETTER}])(#{PLACE_WORD_LC}(?: #{PLACE_WORD_LC}){0,2}), +" \
       "(#{PLACE_WORD_LC}(?: #{PLACE_WORD_LC}){0,2})(?![#{LETTER}])",
     )
+    # What follows each comma, read the way CITY_DIVISION_LC's second group reads it. Its literal
+    # comma lets the engine jump between commas, so a text whose commas precede no division skips
+    # the scan, which tries every word.
+    AFTER_COMMA_LC = Regexp.new(", +(#{PLACE_WORD_LC}(?: #{PLACE_WORD_LC}){0,2})(?![#{LETTER}])")
     FIRST_PERSON_LC = /(?<![a-z'’])(?:i|my|me|we|our|us)(?![a-z'’])/
     # Ordinary words that end a town's name ("sioux falls", "palm springs").
     TOWN_TAILS_LC = Set.new(%w[
@@ -1059,6 +1074,11 @@ module Vicary
     # ", <state or postal code>" ("New York, NY"), or a trailing cue that calls it a
     # town. Mirrors Python's `_place_reads_as_a_city`.
     PLACE_THEN_DIVISION = Regexp.new("\\A,? +(#{PLACE_WORD}(?: #{PLACE_WORD}){0,2})(?![#{LETTER}])")
+    # PLACE_IS_A_TOWN's frame anywhere in a text, so a text without it skips that scan.
+    PLACE_TOWN_FRAME = Regexp.new(
+      " +(?:is|was) +(?:the|a|my|our) +(?:[#{LOWER}]+ +){0,3}?" \
+      "(?:town|city|village|hometown)(?![#{LETTER}])",
+    )
     PLACE_THEN_TOWN = Regexp.new(
       "\\A,? +(?:is|was) +(?:the|a|my|our) +(?:[#{LOWER}]+ +){0,3}?" \
       "(?:town|city|village|hometown)(?![#{LETTER}])",
@@ -1135,7 +1155,29 @@ module Vicary
     BORN_A_SURNAME = Regexp.new(
       "(?<![#{LETTER}])(?:was|were) +born +an? +(#{SURNAME_ANY})(?![#{LETTER}])",
     )
+    # Words, lowercased, one of which every SURNAME_CUE alternative holds.
+    SURNAME_CUE_WORDS = ["name", "grew", "born", "married", "mom", "mum", "mother", " miss", " ms", " mrs"].freeze
     MOTHER_OR_MARRIAGE = /(?<![a-z])(?:mom|mother|mum|mama|grandma|grandmother|married|marriage|wedding|maiden)(?![a-z])/i
+    # What every SURNAME_CUE alternative spells, read on the lowered text, beyond the words
+    # surname_cue_possible? checks alone.
+    SURNAME_CUE_LITERALS = [
+      /used +to +be/, /grew +up +as/, /name +(?:was|is|before)/,
+      /with +(?:the|a|her|his|their|my|our) +(?:last|family|maiden) +name/,
+      /ke(?:pt|eps?) +(?:her|his|their|my|our)/, /m(?:iss|rs|s)[. ]/,
+    ].freeze
+    SURNAME_STRONG_MOTHERS = /(?:mom|mother|mum)['’]s +(?:(?:old|original|first) +)?(?:family|maiden|last) +name/
+    # What every PLACE_TRAIL_FRAME alternative spells beyond "born", on the folded text.
+    MY_HOME_OR_BIRTH = /(?:my|our) +(?:home|birth)/
+    IT_ALL_BEGAN = /all +(?:started|began)/
+    # What every PLACE_CUE_HEAD alternative spells, on the folded text, beyond the words
+    # place_cue_possible? checks alone. "from" is checked by what precedes it.
+    PLACE_CUE_LITERALS = [
+      /raised +in/, /grew +up +in/, /liv(?:e|ed|ing) +in/, /(?:home|birth) *(?:town|place)/,
+      /place +of +birth/, /(?:home|house|apartment|town) +(?:is|was)/, /had +(?:me|us) +in/,
+      /(?:baby|babies|little|tiny) +in/,
+    ].freeze
+    # The words a "from" alternative puts before "from" (and an optional "originally").
+    BEFORE_FROM = ["'m", "’m", "am", "was", "'re", "’re", "are", "were", "is", "came", "comes", "come"].freeze
 
     # Lower-case words after a surname cue that describe the name rather than give
     # it, and that neither lexicon lists: "my last name is hyphenated".
@@ -1388,6 +1430,17 @@ module Vicary
         end
       end
 
+      # Each LOWER_TOKEN in `text` with its offsets; both lowercase routes read the same essay,
+      # so the last one's are kept.
+      def lower_tokens(text)
+        memo = @lower_tokens
+        return memo[1] if memo && memo[0] == text
+
+        tokens = each_match(text, LOWER_TOKEN).map { |m| [m[0], m.begin(0), m.begin(0) + m[0].length].freeze }.freeze
+        @lower_tokens = [text.dup.freeze, tokens].freeze
+        tokens
+      end
+
       # Python's `str.strip(chars)`: drop any of `chars` from both ends.
       def strip(text, chars)
         first = 0
@@ -1424,6 +1477,7 @@ module Vicary
       # comes off — "Terrence's" is a name plus a possessive, not a name plus
       # two.
       def without_clitic(word)
+        return word unless word.include?("'") || word.include?("’") # every clitic carries an apostrophe
         CLITICS.each do |clitic|
           return word[0...-clitic.length] if word.end_with?(clitic) && word.length > clitic.length
         end
@@ -2081,7 +2135,7 @@ module Vicary
       # since it only ever leaves a capital as dropped as it was before.
       def written_lower_case_elsewhere?(text, word)
         lowered = Sources.without_possessive(word.downcase)
-        each_match(text, LOWER_TOKEN).any? { |m| Sources.without_possessive(m[0]) == lowered }
+        lower_tokens(text).any? { |w, _, _| Sources.without_possessive(w) == lowered }
       end
 
       # Whether the span ending at `finish` is followed by a verb a person does:
@@ -2778,9 +2832,7 @@ module Vicary
       #   alone.
       def find_lowercase_candidates(text, is_given, protected_span, corroborate = nil,
                                     settlement = nil, phonetic = Set.new)
-        tokens = each_match(text, LOWER_TOKEN).map do |m|
-          [m[0], m.begin(0), m.begin(0) + m[0].length]
-        end
+        tokens = lower_tokens(text)
         # Resolved once: this loop asks it of every lowercase word in the essay.
         stop_set = Lists.active&.stop_words || stop_words
         out = []
@@ -2921,19 +2973,75 @@ module Vicary
         @first_level_divisions ||= Lexicon.load(Lexicon::PLACE_FIRST_LEVEL)
       end
 
+      # The key of each division's first word: a run whose first word is none of them names none.
+      def division_first_words(divisions)
+        @division_first_words ||= {}.compare_by_identity
+        @division_first_words[divisions] ||= divisions.to_set { |d| d.split("_").first.to_s }
+      end
+
+      # The longest leading words of +run+ that name a first-level division, if any.
+      def division_opening(run, divisions)
+        after = run.split(" ")
+        return nil if after.empty? || !division_first_words(divisions).include?(place_keep_key(after.first))
+
+        after.length.downto(1).map { |n| after.first(n).join(" ") }.find { |d| divisions.include?(place_keep_key(d)) }
+      end
+
+      # The division +run+ opens with, unless a postal code or a common word ("al", "me").
+      def division_named(run, divisions)
+        named = division_opening(run, divisions)
+        return nil if named.nil? || named.length < 3 || (Lists.active&.stop_words || stop_words).include?(named) ||
+                      (!named.include?(" ") && Candidates.a_common_lower_case_word?(named))
+
+        named
+      end
+
+      # +text+ lowered the way an ignore-case match folds it (ß, ſ, K, ligatures), so a word
+      # an ignore-case match spells is in the copy as written.
+      def folded_for_gates(text)
+        text.ascii_only? ? text.downcase : text.downcase(:fold)
+      end
+
+      # False only when PLACE_TRAIL_FRAME cannot match: each alternative's words.
+      def place_trail_possible?(folded)
+        folded.include?("born") || folded.match?(MY_HOME_OR_BIRTH) ||
+          (folded.include?("where") && (folded.include?("life") || folded.include?("lives") ||
+                                        folded.match?(IT_ALL_BEGAN)))
+      end
+
+      # False only when no PLACE_CUE_HEAD alternative can match.
+      def place_cue_possible?(folded)
+        return true if folded.include?("born") || folded.include?("eyes") ||
+                       PLACE_CUE_LITERALS.any? { |rx| folded.match?(rx) }
+
+        at = folded.index("from")
+        while at
+          before = folded[0, at].sub(/ +\z/, "")
+          before = before[0...-"originally".length].sub(/ +\z/, "") if before.end_with?("originally")
+          return true if before.end_with?(*BEFORE_FROM)
+
+          at = folded.index("from", at + 4)
+        end
+        false
+      end
+
+      # False only when no SURNAME_CUE alternative can match: each needs one of these.
+      def surname_cue_possible?(lowered)
+        %w[maiden born married].any? { |w| lowered.include?(w) } ||
+          (lowered.include?("first") && %w[mom mother mum].any? { |w| lowered.include?(w) }) ||
+          SURNAME_CUE_LITERALS.any? { |rx| lowered.match?(rx) }
+      end
+
       # Every lowercase town written before its state or province, as LOCATION candidates.
       def lowercase_city_divisions(text)
         return [] unless text.include?(", ")
 
         divisions = first_level_divisions
-        stops = Lists.active&.stop_words || stop_words
+        return [] unless each_match(text, AFTER_COMMA_LC).any? { |m| division_named(m[1], divisions) }
+
         out = []
         each_match(text, CITY_DIVISION_LC) do |m|
-          after = m[2].split(" ")
-          named = after.length.downto(1).map { |n| after.first(n).join(" ") }
-                       .find { |d| divisions.include?(place_keep_key(d)) }
-          next if named.nil? || named.length < 3 || stops.include?(named) ||
-                  (!named.include?(" ") && Candidates.a_common_lower_case_word?(named)) ||
+          next if division_named(m[2], divisions).nil? ||
                   !sentence_text(text, m.begin(0), m.end(0)).match?(FIRST_PERSON_LC)
 
           words = m[1].split(/ /, -1)
@@ -2958,7 +3066,14 @@ module Vicary
         return lowercase_city_divisions(text) + sentence_scoped_places(text) unless lowered.match?(PLACE_CUE_PREFILTER_LC)
 
         out = lowercase_city_divisions(text) + sentence_scoped_places(text)
+        folded = folded_for_gates(text)
+        trails = place_trail_possible?(folded) && PLACE_TRAIL_FRAME.match?(text)
+        cues = place_cue_possible?(folded) && PLACE_CUE_HEAD_ANY.match?(text)
+        born = text.include?("orn")
         [PLACE_CUE, PLACE_TRAIL, PLACE_BORN_LEAD].each do |rx|
+          next if (rx.equal?(PLACE_TRAIL) && !trails) || (rx.equal?(PLACE_CUE) && !cues) ||
+                  (rx.equal?(PLACE_BORN_LEAD) && !born)
+
           each_match(text, rx) do |m|
             next if MONTHS.include?(m[1].downcase)
             next if rx.equal?(PLACE_TRAIL) && no_trail_place?(m[1])
@@ -2967,6 +3082,9 @@ module Vicary
           end
         end
         [[PLACE_CUE_LC, false], [PLACE_TRAIL_LC, true], [PLACE_BORN_LEAD_LC, false]].each do |rx, trailing|
+          next if (trailing && !trails) || (rx.equal?(PLACE_CUE_LC) && !cues) ||
+                  (rx.equal?(PLACE_BORN_LEAD_LC) && !born)
+
           each_match(text, rx) do |m|
             words = m[1].split(/ /, -1)
             span = lowercase_place_span(words, trailing)
@@ -2984,7 +3102,15 @@ module Vicary
       # Places a sentence ties to the writer from further off than a cue's own frame.
       def sentence_scoped_places(text)
         out = []
-        [[PLACE_GONE_TO, WHERE_BORN_LATER], [PLACE_IS_A_TOWN, FIRST_PERSON_LC]].each do |rx, needs|
+        [[PLACE_GONE_TO, WHERE_BORN_LATER, WHERE_BORN_LATER],
+         [PLACE_IS_A_TOWN, FIRST_PERSON_LC, PLACE_TOWN_FRAME]].each do |rx, needs, frame|
+          # Each frame's own words must be somewhere in the text before its scan can match.
+          next unless (if frame.equal?(PLACE_TOWN_FRAME)
+                         text.include?("town") || text.include?("city") || text.include?("village")
+                       else
+                         text.downcase.include?("born")
+                       end) && frame.match?(text)
+
           each_match(text, rx) do |m|
             sentence = sentence_text(text, m.begin(0), m.end(0))
             next unless needs.match?(needs.equal?(FIRST_PERSON_LC) ? sentence.downcase : sentence)
@@ -3025,10 +3151,30 @@ module Vicary
       # Every surname a maiden-name or last-name cue declares, as NAME candidates.
       def cued_surnames(text)
         out = []
-        contextual = [SURNAME_CUE_IN_CONTEXT, BORN_A_SURNAME].flat_map { |rx| each_match(text, rx).to_a }.select do |m|
-          MOTHER_OR_MARRIAGE.match?(sentence_text(text, m.begin(0), m.end(0)))
-        end
-        [*each_match(text, SURNAME_STRONG).to_a, *each_match(text, SURNAME_CUE).to_a, *contextual].each do |m|
+        lowered = text.downcase
+        folded = folded_for_gates(text)
+        # Each scan's cue words must be somewhere in the text before the scan can match.
+        contextual = if %w[mom mother mum mama grandma marri wedding maiden].any? { |w| folded.include?(w) } &&
+                        MOTHER_OR_MARRIAGE.match?(text)
+                       [SURNAME_CUE_IN_CONTEXT, BORN_A_SURNAME].flat_map { |rx| each_match(text, rx).to_a }.select do |m|
+                         MOTHER_OR_MARRIAGE.match?(sentence_text(text, m.begin(0), m.end(0)))
+                       end
+                     else
+                       []
+                     end
+        # Each alternative's own words: "maiden" before a colon, "family", or a mother's name.
+        strong = if (text.include?("aiden") && text.include?(":")) || text.include?("family") ||
+                    lowered.match?(SURNAME_STRONG_MOTHERS)
+                   each_match(text, SURNAME_STRONG).to_a
+                 else
+                   []
+                 end
+        cued = if SURNAME_CUE_WORDS.any? { |w| lowered.include?(w) } && surname_cue_possible?(lowered)
+                 each_match(text, SURNAME_CUE).to_a
+               else
+                 []
+               end
+        [*strong, *cued, *contextual].each do |m|
           group = m.captures.index { |c| !c.nil? } + 1
           start = m.begin(group)
           finish = m.end(group)
@@ -3057,6 +3203,9 @@ module Vicary
       # Every capitalised name a form's person label holds, as NAME candidates. A title is no
       # name: a run holding a stop word ("Name: The Giver") is skipped.
       def labelled_names(text)
+        return [] unless text.include?(":") &&
+                         %w[Name Guardian Parent Mother Father Contact Member Partner].any? { |w| text.include?(w) }
+
         each_match(text, NAME_LABEL).filter_map do |m|
           next if m[1].split(" ", -1).any? { |w| stop?(w) }
 
@@ -3143,6 +3292,16 @@ module Vicary
         !AFTER_A_VERB.include?(following[0])
       end
 
+      # The letters PRECEDING_WORD finds at the end of `before`, read backwards: a search for
+      # that pattern tries every letter in it, this walk costs the word's length.
+      def preceding_word(before)
+        finish = before.length
+        finish -= 1 while finish.positive? && before[finish - 1].match?(SPACE_OR_QUOTE_CHAR)
+        start = finish
+        start -= 1 while start.positive? && before[start - 1].match?(LETTER_ONE_CHAR)
+        start < finish ? before[start...finish] : nil
+      end
+
       # A name written in lowercase where a first-person contact frame points at it:
       # "my buddy libni", "grandma yochana kalita". The frame is the evidence, so the
       # span needs no given-name seed. One or two adjacent words, the two-word reading
@@ -3153,26 +3312,42 @@ module Vicary
                                            given_name = nil)
         # U+0092 is a cp1252 apostrophe decoded as Latin-1; swapped one-for-one, so
         # offsets still index `text`.
-        tokens = each_match(text.gsub("\u0092", "'"), LOWER_TOKEN).map do |m|
-          [m[0], m.begin(0), m.begin(0) + m[0].length]
-        end
+        source = text.gsub("\u0092", "'")
+        # A span is kept only with a word of `corroborate` in it, so a text holding none has none.
+        return [] if !corroborate.nil? && corroborate.none? { |w| source.include?(w) }
+
+        tokens = lower_tokens(source)
         stop_set = Lists.active&.stop_words || stop_words
+        seen = {} # an essay repeats most of its words
         plain = lambda do |word|
-          folded = fold(word)
-          folded.length >= 2 && !word.end_with?("n't", "n’t") && !stop_set.include?(folded) &&
-            !common_lower_case.include?(folded) && !PARTICLE_SET.include?(folded) &&
-            !FRAME_WORDS.include?(folded) && !NOT_A_PERSON.include?(folded)
+          seen.fetch(word) do
+            folded = fold(word)
+            seen[word] = folded.length >= 2 && !word.end_with?("n't", "n’t") && !stop_set.include?(folded) &&
+                         !common_lower_case.include?(folded) && !PARTICLE_SET.include?(folded) &&
+                         !FRAME_WORDS.include?(folded) && !NOT_A_PERSON.include?(folded)
+          end
         end
         known = ->(word) { !!(given_name && given_name.call(fold(word))) }
+        # Only a word of `corroborate`, or the word before one, opens a span that can be kept.
+        openers = corroborate&.then do |vouch|
+          tokens.each_index.select { |i| vouch.include?(strip(tokens[i][0], "'’")) }
+                .flat_map { |i| [i - 1, i] }.select { |j| j >= 0 }.uniq.sort
+        end
         out = []
         index = 0
         while index < tokens.length
+          if openers
+            index = openers.bsearch { |o| o >= index }
+            break if index.nil?
+          end
           word, start, finish = tokens[index]
+          unless plain.call(word)
+            index += 1
+            next
+          end
           # The word right before, capitalised or not: LOWER_TOKEN skips "The".
-          previous = PRECEDING_WORD.match(text[[0, start - 40].max...start])
-          previous = previous ? previous[1].downcase : ""
-          if !plain.call(word) || DETERMINERS.include?(previous) ||
-             (word.end_with?("ly") && !known.call(word))
+          previous = (preceding_word(text[[0, start - 40].max...start]) || "").downcase
+          if DETERMINERS.include?(previous) || (word.end_with?("ly") && !known.call(word))
             index += 1
             next
           end

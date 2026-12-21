@@ -33,12 +33,18 @@ MONTH_NUMBER.set("sept", 9);
 const asciiCaseless = (word: string): string => [...word].map((c) => `[${c}${c.toUpperCase()}]`).join("");
 const MONTH = `(${[...MONTH_NUMBER.keys()].sort((a, b) => b.length - a.length).map(asciiCaseless).join("|")})\\.?`;
 const DAY = `(${D}{1,2})(?:${["st", "nd", "rd", "th"].map(asciiCaseless).join("|")})?`;
+const NUMERIC_DATE = `(?<![0-9/-])(${D}{1,2})([/-])(${D}{1,2})\\2(${D}{4}|${D}{2})(?![0-9/-])`;
 const FULL_DATE = rx(
-  `(?<![0-9/-])(${D}{1,2})([/-])(${D}{1,2})\\2(${D}{4}|${D}{2})(?![0-9/-])` +
+  NUMERIC_DATE +
     `|${NOT_WORD_BEFORE}${MONTH}\\s+${DAY},?\\s+(${D}{4})${NOT_WORD_AFTER}` +
     `|${NOT_WORD_BEFORE}${DAY}\\s+(?:${asciiCaseless("of")}\\s+)?${MONTH},?\\s+(${D}{4})${NOT_WORD_AFTER}`,
   "gu",
 );
+// A year is two or four ASCII digits, and only the numeric form takes two: a text with
+// no two-digit run holds no date, one with no four-digit run only numeric ones.
+const NUMERIC_ONLY = rx(NUMERIC_DATE, "gu");
+const TWO_DIGITS = /[0-9]{2}/;
+const FOUR_DIGITS = /[0-9]{4}/;
 
 /** Python's `datetime.date(year, month, day)` accepts it. */
 function validDate(year: number, month: number, day: number): boolean {
@@ -53,9 +59,10 @@ function validDate(year: number, month: number, day: number): boolean {
  * dates read month first, as US schools write them.
  */
 export function fullDates(text: string): Array<[number, number, FullDate]> {
-  const thisYear = new Date().getFullYear();
   const out: Array<[number, number, FullDate]> = [];
-  for (const m of text.matchAll(FULL_DATE)) {
+  if (!TWO_DIGITS.test(text)) return out;
+  const thisYear = new Date().getFullYear();
+  for (const m of text.matchAll(FOUR_DIGITS.test(text) ? FULL_DATE : NUMERIC_ONLY)) {
     let month: number;
     let day: number;
     let year: number;

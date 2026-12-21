@@ -396,6 +396,12 @@ module Vicary
       '\b' "#{DOB_LEAD}" '\p{White_Space}*[:,]?\p{White_Space}*' "#{DOB_DATE}" '\b|\b(?=\d|[jfmasond])' "#{DOB_DATE}" '\b' "#{DOB_TRAIL}",
       Regexp::IGNORECASE,
     )
+    # DOB's leading-cue alternative alone, and what every DOB_TRAIL cue spells: a text
+    # holding none of those words matches DOB only where this matches.
+    DOB_LED = Regexp.new(
+      '\b' "#{DOB_LEAD}" '\p{White_Space}*[:,]?\p{White_Space}*' "#{DOB_DATE}" '\b', Regexp::IGNORECASE,
+    )
+    DOB_TRAIL_WORDS = /born|had\p{White_Space}+me|birth|b-?day/i
 
     # The two structured patterns that run BEFORE identity interpolation, because
     # their match text can legitimately *contain* the writer's own name:
@@ -644,7 +650,9 @@ module Vicary
         # partially claimed by a looser pattern (an address line can swallow a
         # surname). Email and URL precede it — see STRUCTURED_BEFORE_IDENTITY.
         patterns = STRUCTURED_BEFORE_IDENTITY + identity_patterns(identity) + STRUCTURED
+        dob_led_only = !text.match?(DOB_TRAIL_WORDS)
         patterns.each do |kind, pattern|
+          pattern = DOB_LED if dob_led_only && pattern.equal?(DOB)
           scan_spans(text, pattern) { |m| claim.call(m.begin(0), m.end(0), kind) }
         end
 

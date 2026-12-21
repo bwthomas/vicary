@@ -343,6 +343,13 @@ _SENTENCE_BREAK = re.compile(
 #: exclusive claim on anything it can see.
 _LOWER_TOKEN = re.compile(rf"\b[{_LOWER}][{_LOWER}'’-]*")
 
+
+@functools.lru_cache(maxsize=1)
+def _lower_tokens(text: str) -> tuple[tuple[str, int, int], ...]:
+    """Each :data:`_LOWER_TOKEN` in ``text`` with its offsets; both lowercase routes read the same essay."""
+    return tuple([(m[0], m.start(), m.end()) for m in _LOWER_TOKEN.finditer(text)])
+
+
 #: Word-initial particles that legitimately carry an interior capital, so an
 #: interior capital on one of them is a name shape rather than orthographic
 #: noise. Closed and small, which is the whole of this signal's safety argument:
@@ -560,6 +567,8 @@ def _without_clitic(word: str) -> str:
     compare the two and tell whether the fold did anything. Only one tail comes
     off — "Terrence's" is a name plus a possessive, not a name plus two.
     """
+    if "'" not in word and "’" not in word:  # every clitic carries an apostrophe
+        return word
     for clitic in _CLITICS:
         if word.endswith(clitic) and len(word) > len(clitic):
             return word[: -len(clitic)]
@@ -1064,6 +1073,23 @@ LETTER_NAMING_WORDS: frozenset[str] = frozenset({
 
 #: The word directly before a span, read back over whitespace and an opening quote.
 _PRECEDING_WORD = re.compile(rf"([{_LETTER}]+)[\s'\"‘“]*\Z")
+_LETTER_SET = frozenset(c for c in map(chr, range(0x100)) if _LETTER_CHAR.match(c))
+_QUOTES_BEFORE = frozenset("'\"‘“")
+
+
+def _preceding_word(text: str, start: int, floor: int = 0) -> str | None:
+    """The letters :data:`_PRECEDING_WORD` finds in ``text[floor:start]``, read backwards.
+
+    A search for that pattern tries every letter in the slice; this walks back over the
+    spaces and quotes, then the word, so it costs the word's length.
+    """
+    end = start
+    while end > floor and (text[end - 1].isspace() or text[end - 1] in _QUOTES_BEFORE):
+        end -= 1
+    begin = end
+    while begin > floor and text[begin - 1] in _LETTER_SET:
+        begin -= 1
+    return text[begin:end] if begin < end else None
 
 
 def is_a_letter_not_a_name(text: str, start: int, end: int) -> bool:
@@ -1779,8 +1805,7 @@ def _written_lower_case_elsewhere(text: str, word: str) -> bool:
     a big role" in an essay about laughter. Read whatever the writer's habit, since
     it only ever leaves a capital as dropped as it was before."""
     lowered = without_possessive(word.lower())
-    return any(without_possessive(m.group(0)) == lowered
-               for m in _LOWER_TOKEN.finditer(text))
+    return any(without_possessive(w) == lowered for w, _, _ in _lower_tokens(text))
 
 
 def leads_a_clause(text: str, end: int) -> bool:
@@ -1931,7 +1956,7 @@ def _find_lowercase_candidates(
     children's names. Breaking there as well bought 0.05 placeholders per essay
     and leaked those names, so the seed is the whole of the change.
     """
-    tokens = [(m.group(0), m.start(), m.end()) for m in _LOWER_TOKEN.finditer(text)]
+    tokens = _lower_tokens(text)
     particles = frozenset(_PARTICLES)
     # Resolved once: this loop asks it of every lowercase word in the essay.
     stop_words = _stop_words()
@@ -1939,10 +1964,13 @@ def _find_lowercase_candidates(
     index = 0
     while index < len(tokens):
         word, start, _ = tokens[index]
+        if _fold(word) in stop_words or word in phonetic:
+            index += 1
+            continue
         # A possessive seed ("sherry's little brother") is its own whole span.
         base = without_possessive(word)
         possessive = base != word
-        if _fold(word) in stop_words or word in phonetic or not is_given(base):
+        if not is_given(base):
             index += 1
             continue
         if index and tokens[index - 1][0] in _DETERMINERS:
@@ -2273,28 +2301,47 @@ def _find_framed_lowercase_candidates(
     """
     # U+0092 is a cp1252 apostrophe decoded as Latin-1: "wasn\x92t" is "wasn't".
     # Swapped one-for-one, so offsets still index ``text``.
-    tokens = [(m.group(0), m.start(), m.end())
-              for m in _LOWER_TOKEN.finditer(text.replace("\x92", "'"))]
+    source = text.replace("\x92", "'")
+    # A span is kept only with a word of ``corroborate`` in it, so a text holding none has none.
+    if corroborate is not None and not any(w in source for w in corroborate):
+        return []
+    tokens = _lower_tokens(source)
     stop_words = _stop_words()
 
+    seen: dict[str, bool] = {}  # an essay repeats most of its words
+
     def plain(word: str) -> bool:
-        folded = _fold(word)
-        return (len(folded) >= 2 and not word.endswith(("n't", "n’t")) and folded not in stop_words
+        answer = seen.get(word)
+        if answer is None:
+            folded = _fold(word)
+            answer = seen[word] = (
+                len(folded) >= 2 and not word.endswith(("n't", "n’t")) and folded not in stop_words
                 and folded not in _COMMON_LOWER_CASE and folded not in _PARTICLES
                 and folded not in _FRAME_WORDS and folded not in _NOT_A_PERSON)
+        return answer
 
     def known(word: str) -> bool:
         return bool(given_name and given_name(_fold(word)))
 
+    # Only a word of ``corroborate``, or the word before one, opens a span that can be kept.
+    openers = None if corroborate is None else sorted({
+        j for i, (w, _, _) in enumerate(tokens) if w.strip("'’") in corroborate
+        for j in (i - 1, i) if j >= 0})
     out: list[Candidate] = []
     index = 0
     while index < len(tokens):
+        if openers is not None:
+            at = bisect.bisect_left(openers, index)
+            if at == len(openers):
+                break
+            index = openers[at]
         word, start, end = tokens[index]
+        if not plain(word):
+            index += 1
+            continue
         # The word right before, capitalised or not: _LOWER_TOKEN skips "The".
-        previous = _PRECEDING_WORD.search(text[max(0, start - 40):start])
-        previous = previous.group(1).lower() if previous else ""
-        if not plain(word) or previous in _DETERMINERS or (
-                word.endswith("ly") and not known(word)):
+        previous = (_preceding_word(text, start, max(0, start - 40)) or "").lower()
+        if previous in _DETERMINERS or (word.endswith("ly") and not known(word)):
             index += 1
             continue
         spans = [(end, 1)]
@@ -3777,6 +3824,11 @@ _SURNAME_CUE = re.compile(
     + _SURNAME_ANY + r")"
 )
 
+#: Words, lowercased, one of which every :data:`_SURNAME_CUE` alternative holds.
+_SURNAME_CUE_WORDS = (
+    "name", "grew", "born", "married", "mom", "mum", "mother", " miss", " ms", " mrs",
+)
+
 #: Lower-case words after a surname cue that describe the name rather than give
 #: it, and that neither lexicon lists: "my last name is hyphenated".
 _SURNAME_NOT_WORDS = frozenset(("hyphenated", "spelled", "spelt", "pronounced"))
@@ -3855,17 +3907,63 @@ def labelled_names(text: str) -> list[Candidate]:
     """
     return [
         Candidate(m.group(1), m.start(1), m.end(1))
-        for m in _NAME_LABEL.finditer(text)
+        for m in (_NAME_LABEL.finditer(text) if ":" in text and _has(
+            text, "Name", "Guardian", "Parent", "Mother", "Father", "Contact", "Member", "Partner",
+        ) else ())
         if not any(_fold(w) in _stop_words() for w in m.group(1).split(" "))
     ]
+
+
+#: The only non-ASCII characters an ignore-case pattern matches to an ASCII letter. Mapped
+#: before ``lower()``, a word an ignore-case match spells is in the copy as written.
+_FOLD_ONTO_ASCII = str.maketrans({"\u0130": "i", "\u0131": "i", "\u017f": "s", "\u212a": "k"})
+
+
+def _folded(text: str) -> str:
+    """``text`` lowered, after the characters an ignore-case ASCII letter also matches."""
+    return (text if text.isascii() else text.translate(_FOLD_ONTO_ASCII)).lower()
+
+
+def _has(text: str, *words: str) -> bool:
+    return any(w in text for w in words)
+
+
+#: What every :data:`_SURNAME_CUE` alternative spells, read on the lowered text, beyond
+#: the words :func:`_surname_cue_possible` checks alone.
+_SURNAME_CUE_LITERALS = tuple(re.compile(p) for p in (
+    r"used +to +be", r"grew +up +as", r"name +(?:was|is|before)",
+    r"with +(?:the|a|her|his|their|my|our) +(?:last|family|maiden) +name",
+    r"ke(?:pt|eps?) +(?:her|his|their|my|our)", r"m(?:iss|rs|s)[. ]",
+))
+
+
+def _surname_cue_possible(lowered: str) -> bool:
+    """False only when no :data:`_SURNAME_CUE` alternative can match: each needs one of these."""
+    return (_has(lowered, "maiden", "born", "married")
+            or ("first" in lowered and _has(lowered, "mom", "mother", "mum"))
+            or any(rx.search(lowered) for rx in _SURNAME_CUE_LITERALS))
+
+
+_SURNAME_STRONG_MOTHERS = re.compile(
+    r"(?:mom|mother|mum)['’]s +(?:(?:old|original|first) +)?(?:family|maiden|last) +name")
 
 
 def cued_surnames(text: str) -> list[Candidate]:
     """Every surname a maiden-name or last-name cue declares, as NAME candidates."""
     found: list[Candidate] = []
+    lowered = text.lower()
+    # Each scan's cue words must be somewhere in the text before the scan can match.
+    folded = _folded(text)
     contextual = [m for rx in (_SURNAME_CUE_IN_CONTEXT, _BORN_A_SURNAME) for m in rx.finditer(text)
-                  if _MOTHER_OR_MARRIAGE.search(_sentence_text(text, m.start(), m.end()))]
-    for m in [*_SURNAME_STRONG.finditer(text), *_SURNAME_CUE.finditer(text), *contextual]:
+                  if _MOTHER_OR_MARRIAGE.search(_sentence_text(text, m.start(), m.end()))
+                  ] if _has(folded, "mom", "mother", "mum", "mama", "grandma", "marri", "wedding",
+                            "maiden") and _MOTHER_OR_MARRIAGE.search(text) else []
+    # Each alternative's own words: "maiden" before a colon, "family", or a mother's name.
+    strong = _SURNAME_STRONG.finditer(text) if ("aiden" in text and ":" in text) \
+        or "family" in text or _SURNAME_STRONG_MOTHERS.search(lowered) else ()
+    cued = _SURNAME_CUE.finditer(text) if any(w in lowered for w in _SURNAME_CUE_WORDS) \
+        and _surname_cue_possible(lowered) else ()
+    for m in [*strong, *cued, *contextual]:
         group = next(g for g in range(1, m.re.groups + 1) if m.group(g) is not None)
         start, end = m.start(group), m.end(group)
         if m.re is _SURNAME_STRONG:
@@ -3918,6 +4016,10 @@ _PLACE_CUE_HEAD = (
 _PLACE_CUE = re.compile(
     _PLACE_CUE_HEAD + r" +(" + _PLACE_WORD + r"(?: " + _PLACE_WORD + r"){0,2})"
 )
+#: Any cue head in either case. Every cue match opens with one, so a text without one skips
+#: both cue scans. Each head opens with one of these letters; the lookahead lets the engine
+#: skip to them rather than try the lookbehind at every character.
+_PLACE_CUE_HEAD_ANY = re.compile(r"(?i:(?=[iwmobph])" + _PLACE_CUE_HEAD + r")")
 
 #: The same cues before a place written in lowercase ("i was born in boise"). The
 #: words are read in code: see :func:`_lowercase_place_span`.
@@ -3935,6 +4037,12 @@ _PLACE_TRAIL_LC = re.compile(
     r"|(?:is|was) +where +(?:(?:my|our) +(?:life|lives) +(?:started|began|begins|starts)"
     r"|(?:i|we) +(?:was|were) +born|it +all +(?:started|began))"
     r"))"
+)
+#: What every trailing frame above holds, in either case, so a text without it skips both
+#: trailing scans: "is my home…", "where i was born", "where my life started", "where it all began".
+_PLACE_TRAIL_FRAME = re.compile(
+    r"(?i:(?:is|was) +(?:my|our) +(?:home|birth)|(?:where|that) +(?:i|we) +(?:was|were) +born"
+    r"|where +(?:my|our) +(?:life|lives) +(?:start|began|begin)|where +it +all +(?:started|began))"
 )
 #: A parallel participle after "Born in X," shares its subject: "born in boise, raised in texas".
 _BORN_LEAD_GOES_ON = r"(?:and +)?(?:[Rr]aised|[Gg]rew +up|[Mm]oved|[Ll]ived)"
@@ -3988,6 +4096,7 @@ _PLACE_CUE_WORDS = (
     "birth", "Birth", "Home", "lace of",
     "had me", "had us", "baby", "babies", "little", "tiny", "started", "began", "begins", "starts",
 )
+_PLACE_CUE_WORDS_LOWER = tuple(dict.fromkeys(w.lower() for w in _PLACE_CUE_WORDS))
 
 #: What follows a kept-level place and makes it a city of the same name instead:
 #: ", <state or postal code>" ("Toledo, Ohio", "Yuma, AZ"), or a trailing cue that
@@ -4065,6 +4174,12 @@ _CITY_DIVISION_LC = re.compile(
     r"(?<![" + _LETTER + r"])(" + _PLACE_WORD_LC + r"(?: " + _PLACE_WORD_LC + r"){0,2})"
     r", +(" + _PLACE_WORD_LC + r"(?: " + _PLACE_WORD_LC + r"){0,2})(?![" + _LETTER + r"])"
 )
+#: What follows each comma, read the way ``_CITY_DIVISION_LC``'s second group reads it. Its
+#: literal comma lets the engine jump between commas, so a text whose commas precede no
+#: division skips the scan, which tries every word.
+_AFTER_COMMA_LC = re.compile(
+    r", +(" + _PLACE_WORD_LC + r"(?: " + _PLACE_WORD_LC + r"){0,2})(?![" + _LETTER + r"])"
+)
 #: Ordinary words that end a town's name ("sioux falls", "palm springs").
 _FIRST_PERSON_LC = re.compile(r"(?<![a-z'’])(?:i|my|me|we|our|us)(?![a-z'’])")
 _TOWN_TAILS_LC = frozenset((
@@ -4082,18 +4197,40 @@ def _first_level_divisions() -> frozenset[str]:
     return lexicon.load(lexicon.PLACE_FIRST_LEVEL)
 
 
+@functools.cache
+def _division_first_words(divisions: frozenset[str]) -> frozenset[str]:
+    """The key of each division's first word: a run whose first word is none of them names none."""
+    return frozenset(d.split("_")[0] for d in divisions)
+
+
+def _division_opening(run: str, divisions: frozenset[str]) -> str | None:
+    """The longest leading words of ``run`` that name a first-level division, if any."""
+    after = run.split(" ")
+    if place_keep_key(after[0]) not in _division_first_words(divisions):
+        return None
+    return next((" ".join(after[:n]) for n in range(len(after), 0, -1)
+                 if place_keep_key(" ".join(after[:n])) in divisions), None)
+
+
+def _division_named(run: str, divisions: frozenset[str]) -> str | None:
+    """The division ``run`` opens with, unless a postal code or a common word ("al", "me")."""
+    named = _division_opening(run, divisions)
+    if named is None or len(named) < 3 or named in _stop_words() \
+            or (" " not in named and is_a_common_lower_case_word(named)):
+        return None
+    return named
+
+
 def _lowercase_city_divisions(text: str) -> list[Candidate]:
     """Every lowercase town written before its state or province, as LOCATION candidates."""
     if ", " not in text:
         return []
     divisions = _first_level_divisions()
+    if not any(_division_named(m.group(1), divisions) for m in _AFTER_COMMA_LC.finditer(text)):
+        return []
     found = []
     for m in _CITY_DIVISION_LC.finditer(text):
-        after = m.group(2).split(" ")
-        named = next((" ".join(after[:n]) for n in range(len(after), 0, -1)
-                      if place_keep_key(" ".join(after[:n])) in divisions), None)
-        if named is None or len(named) < 3 or named in _stop_words() \
-                or (" " not in named and is_a_common_lower_case_word(named)) \
+        if _division_named(m.group(2), divisions) is None \
                 or not _FIRST_PERSON_LC.search(_sentence_text(text, m.start(), m.end())):
             continue
         words = m.group(1).split(" ")
@@ -4127,7 +4264,12 @@ _PLACE_IS_A_TOWN = re.compile(
 def _sentence_scoped_places(text: str) -> list[Candidate]:
     """Places a sentence ties to the writer from further off than a cue's own frame."""
     found = []
-    for rx, needs in ((_PLACE_GONE_TO, _WHERE_BORN_LATER), (_PLACE_IS_A_TOWN, _FIRST_PERSON_LC)):
+    for rx, needs, frame in ((_PLACE_GONE_TO, _WHERE_BORN_LATER, _WHERE_BORN_LATER),
+                             (_PLACE_IS_A_TOWN, _FIRST_PERSON_LC, _PLACE_THEN_TOWN)):
+        # Each frame's own words must be somewhere in the text before its scan can match.
+        if not (_has(text, "town", "city", "village") if frame is _PLACE_THEN_TOWN
+                else "born" in text.lower()) or not frame.search(text):
+            continue
         for m in rx.finditer(text):
             sentence = _sentence_text(text, m.start(), m.end())
             if not needs.search(sentence.lower() if needs is _FIRST_PERSON_LC else sentence):
@@ -4151,6 +4293,43 @@ def _sentence_scoped_places(text: str) -> list[Candidate]:
     return found
 
 
+_MY_HOME_OR_BIRTH = re.compile(r"(?:my|our) +(?:home|birth)")
+_IT_ALL_BEGAN = re.compile(r"all +(?:started|began)")
+
+
+def _place_trail_possible(folded: str) -> bool:
+    """False only when :data:`_PLACE_TRAIL_FRAME` cannot match: each alternative's words."""
+    return ("born" in folded or bool(_MY_HOME_OR_BIRTH.search(folded))
+            or ("where" in folded and (_has(folded, "life", "lives")
+                                       or bool(_IT_ALL_BEGAN.search(folded)))))
+
+
+#: What every :data:`_PLACE_CUE_HEAD` alternative spells, on the folded text, beyond the
+#: words :func:`_place_cue_possible` checks alone. "from" is checked by what precedes it.
+_PLACE_CUE_LITERALS = tuple(re.compile(p) for p in (
+    r"raised +in", r"grew +up +in", r"liv(?:e|ed|ing) +in", r"(?:home|birth) *(?:town|place)",
+    r"place +of +birth", r"(?:home|house|apartment|town) +(?:is|was)", r"had +(?:me|us) +in",
+    r"(?:baby|babies|little|tiny) +in",
+))
+#: The words a "from" alternative puts before "from" (and an optional "originally").
+_BEFORE_FROM = ("'m", "’m", "am", "was", "'re", "’re", "are", "were", "is", "came", "comes", "come")
+
+
+def _place_cue_possible(folded: str) -> bool:
+    """False only when no :data:`_PLACE_CUE_HEAD` alternative can match."""
+    if _has(folded, "born", "eyes") or any(rx.search(folded) for rx in _PLACE_CUE_LITERALS):
+        return True
+    at = folded.find("from")
+    while at != -1:
+        before = folded[:at].rstrip(" ")
+        if before.endswith("originally"):
+            before = before[:-len("originally")].rstrip(" ")
+        if before.endswith(_BEFORE_FROM):
+            return True
+        at = folded.find("from", at + 4)
+    return False
+
+
 def cued_places(text: str) -> list[Candidate]:
     """Every place a first-person birth or origin cue names, as LOCATION candidates.
 
@@ -4159,17 +4338,26 @@ def cued_places(text: str) -> list[Candidate]:
     A lowercase town before its state needs no cue (:func:`_lowercase_city_divisions`).
     """
     lowered = text.lower()
-    if not any(word.lower() in lowered for word in _PLACE_CUE_WORDS):
+    if not any(word in lowered for word in _PLACE_CUE_WORDS_LOWER):
         return _lowercase_city_divisions(text) + _sentence_scoped_places(text)
+    folded = _folded(text)
+    trails = _place_trail_possible(folded) and _PLACE_TRAIL_FRAME.search(text) is not None
+    cues = _place_cue_possible(folded) and _PLACE_CUE_HEAD_ANY.search(text) is not None
+    born = "orn" in text
     found = _lowercase_city_divisions(text) + _sentence_scoped_places(text) + [
         Candidate(m.group(1), m.start(1), m.end(1), "LOCATION")
         for rx in (_PLACE_CUE, _PLACE_TRAIL, _PLACE_BORN_LEAD)
+        if (trails or rx is not _PLACE_TRAIL) and (cues or rx is not _PLACE_CUE)
+        and (born or rx is not _PLACE_BORN_LEAD)
         for m in rx.finditer(text)
         if m.group(1).lower() not in _MONTHS
         and not (rx is _PLACE_TRAIL and _is_no_trail_place(m.group(1)))
     ]
     for rx, trailing in ((_PLACE_CUE_LC, False), (_PLACE_TRAIL_LC, True),
                          (_PLACE_BORN_LEAD_LC, False)):
+        if (trailing and not trails) or (rx is _PLACE_CUE_LC and not cues) \
+                or (rx is _PLACE_BORN_LEAD_LC and not born):
+            continue
         for m in rx.finditer(text):
             words = m.group(1).split(" ")
             span = _lowercase_place_span(words, trailing)

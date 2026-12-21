@@ -31,18 +31,35 @@ _BY_LENGTH = sorted(_MONTH_NUMBER, key=len, reverse=True)
 _MONTH = r"(" + "|".join(_ascii_caseless(name) for name in _BY_LENGTH) + r")\.?"
 _DAY = r"([0-9]{1,2})(?:" + "|".join(_ascii_caseless(s) for s in ("st", "nd", "rd", "th")) + r")?"
 #: ASCII digits and letters only: a Unicode ``\d`` or case fold differs between the ports' engines.
+_NUMERIC_DATE = r"(?<![0-9/-])([0-9]{1,2})([/-])([0-9]{1,2})\2([0-9]{4}|[0-9]{2})(?![0-9/-])"
 _FULL_DATE = re.compile(
-    r"(?<![0-9/-])([0-9]{1,2})([/-])([0-9]{1,2})\2([0-9]{4}|[0-9]{2})(?![0-9/-])"
-    rf"|\b{_MONTH}\s+{_DAY},?\s+([0-9]{{4}})\b"
+    _NUMERIC_DATE
+    + rf"|\b{_MONTH}\s+{_DAY},?\s+([0-9]{{4}})\b"
     rf"|\b{_DAY}\s+(?:{_ascii_caseless('of')}\s+)?{_MONTH},?\s+([0-9]{{4}})\b",
 )
+#: A year is two or four ASCII digits, and only the numeric form takes two: a text with
+#: no two-digit run holds no date, one with no four-digit run only numeric ones.
+_NUMERIC_ONLY = re.compile(_NUMERIC_DATE)
+_DIGIT_RUN = re.compile(r"[0-9]+")
+_DIGITS = "0123456789"
+
+
+def longest_digit_run(text: str) -> int:
+    """Length of the longest run of ASCII digits in ``text``; one pass answers both gates."""
+    if not any(d in text for d in _DIGITS):
+        return 0
+    return max(map(len, _DIGIT_RUN.findall(text)))
 
 
 def full_dates(text: str) -> Iterator[tuple[int, int, tuple[int, int, int]]]:
     """``(start, end, (year, month, day))`` for each valid full date in ``text``.
     Numeric dates read month first, as US schools write them."""
+    run = longest_digit_run(text)
+    if run < 2:
+        return
+    scan = _FULL_DATE if run >= 4 else _NUMERIC_ONLY
     this_year = datetime.date.today().year
-    for m in _FULL_DATE.finditer(text):
+    for m in scan.finditer(text):
         g = m.groups()
         if g[0] is not None:
             month, day, year = int(g[0]), int(g[2]), int(g[3])

@@ -55,6 +55,7 @@ from vicary.name_candidates import (
     SettlementOracle,
     TitleOracle,
     _STOP_WORDS,
+    _folded,
     candidates_to_mask,
     check_literary_cue_window,
     check_place_of_birth_keep,
@@ -469,6 +470,16 @@ _DOB = re.compile(
     rf"\b{_DOB_LEAD}\s*[:,]?\s*{_DOB_DATE}\b|\b(?=\d|[jfmasond]){_DOB_DATE}\b{_DOB_TRAIL}",
     re.IGNORECASE,
 )
+#: :data:`_DOB` by its leading cue alone, for a text without a word the trailing cue needs.
+_DOB_LED = re.compile(rf"\b{_DOB_LEAD}\s*[:,]?\s*{_DOB_DATE}\b", re.IGNORECASE)
+_HAD_ME = re.compile(r"had\s+me")
+
+
+def _dob_trail_possible(folded: str) -> bool:
+    """False only when :data:`_DOB_TRAIL` cannot match: read on :func:`_folded` text."""
+    return ("born" in folded or "birth" in folded or "bday" in folded or "b-day" in folded
+            or _HAD_ME.search(folded) is not None)
+
 
 #: A date the clause before it names as the writer's birth: "The day I was born was
 #: June 3, 2011", "the morning we were born is 6/3/2011". Only the date (group 1) is
@@ -857,7 +868,10 @@ class LocalNameClassifier:
         # Identity patterns run early: a name is the span most likely to be
         # partially claimed by a looser pattern (an address line can swallow a
         # surname). Email and URL precede it — see _STRUCTURED_BEFORE_IDENTITY.
+        dob_led_only = not _dob_trail_possible(_folded(text))
         for placeholder, pattern in self._patterns:
+            if dob_led_only and pattern is _DOB:
+                pattern = _DOB_LED
             for m in pattern.finditer(text):
                 _claim(m.start(), m.end(), self._kind(placeholder))
 

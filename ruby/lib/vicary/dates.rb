@@ -30,22 +30,31 @@ module Vicary
     NOT_WORD_BEFORE = '(?<![\p{L}\p{N}_])'
     NOT_WORD_AFTER = '(?![\p{L}\p{N}_])'
     # ASCII digits and letters only: a Unicode `\d` or case fold differs between the ports' engines.
+    NUMERIC_DATE = '(?<![0-9/-])([0-9]{1,2})([/-])([0-9]{1,2})\2([0-9]{4}|[0-9]{2})(?![0-9/-])'
     FULL_DATE = Regexp.new(
-      '(?<![0-9/-])([0-9]{1,2})([/-])([0-9]{1,2})\2([0-9]{4}|[0-9]{2})(?![0-9/-])' \
+      "#{NUMERIC_DATE}" \
       "|#{NOT_WORD_BEFORE}#{MONTH}\\p{White_Space}+#{DAY},?\\p{White_Space}+([0-9]{4})#{NOT_WORD_AFTER}" \
       "|#{NOT_WORD_BEFORE}#{DAY}\\p{White_Space}+(?:#{ASCII_CASELESS.call("of")}\\p{White_Space}+)?#{MONTH},?" \
       "\\p{White_Space}+([0-9]{4})#{NOT_WORD_AFTER}",
     )
+    # A year is two or four ASCII digits, and only the numeric form takes two: a text with
+    # no two-digit run holds no date, one with no four-digit run only numeric ones.
+    NUMERIC_ONLY = Regexp.new(NUMERIC_DATE)
+    TWO_DIGITS = /[0-9]{2}/
+    FOUR_DIGITS = /[0-9]{4}/
 
     module_function
 
     # `[start, end, [year, month, day]]` for each valid full date in `text`. Numeric
     # dates read month first, as US schools write them.
     def full_dates(text)
+      return [] unless TWO_DIGITS.match?(text)
+
+      scan = FOUR_DIGITS.match?(text) ? FULL_DATE : NUMERIC_ONLY
       this_year = Date.today.year
       out = []
       pos = 0
-      while (m = FULL_DATE.match(text, pos))
+      while (m = scan.match(text, pos))
         g = m.captures
         if !g[0].nil?
           month = g[0].to_i
