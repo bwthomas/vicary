@@ -51,6 +51,8 @@ test("the default is every type on and matches no setting", () => {
   const text = "Jane at jane@example.com, 555-123-4567, Lincoln High, age 14 years old.";
   const bare = maskLocal(text, JANE, { candidates: false });
   assert.deepEqual(bare, mask(text, {}));
+  // Pinned, not just equal: both sides share one path, so equality alone proves little.
+  assert.equal(bare.text, "{NAME_1} at {EMAIL_1}, {PHONE_1}, {SCHOOL_1}, age {AGE_1} years old.");
 });
 
 test("a type overrides its category", () => {
@@ -152,6 +154,19 @@ test("a mapping with SKIP is accepted: values ignore case", () => {
 
 test("a repeated key is refused", () => {
   assert.throws(() => resolve("contact=skip,contact=keep"), /contact/);
+});
+
+test("a parse error names where the string came from", () => {
+  for (const bad of ["contact=skip,contact=keep", "contact"]) {
+    assert.throws(() => resolve(bad), /^Error: categories /);
+    withEnv(bad, () => assert.throws(() => resolve(), new RegExp(`^Error: ${CATEGORIES_ENV_VAR} `)));
+  }
+});
+
+test("maskLocal refuses a bad resolved mode", () => {
+  for (const modes of [{ EMIAL: "skip" }, { EMAIL: "of" }]) {
+    assert.throws(() => maskLocal("jane@example.com", JANE, { candidates: false, detectorModes: modes }), Error);
+  }
 });
 
 test("a non-mapping is refused", () => {

@@ -61,7 +61,7 @@ export const CATEGORY_OF: Readonly<Record<string, string>> = Object.fromEntries(
 const has = (table: object, key: string): boolean => Object.prototype.hasOwnProperty.call(table, key);
 
 /** `"contact=skip, EMAIL=keep"` -> `{contact: "skip", EMAIL: "keep"}`. */
-export function parse(raw: string): Record<string, string> {
+export function parse(raw: string, source = "categories"): Record<string, string> {
   // No prototype, so "__proto__=keep" is a key that resolve() refuses rather than a silent no-op.
   const settings: Record<string, string> = Object.create(null);
   for (const part of raw.split(",")) {
@@ -69,10 +69,10 @@ export function parse(raw: string): Record<string, string> {
     if (!item) continue;
     const at = item.indexOf("=");
     if (at < 0) {
-      throw new Error(`${CATEGORIES_ENV_VAR} entry ${JSON.stringify(item)} is not name=mode`);
+      throw new Error(`${source} entry ${JSON.stringify(item)} is not name=mode`);
     }
     const key = stripWs(item.slice(0, at));
-    if (key in settings) throw new Error(`${CATEGORIES_ENV_VAR} names ${JSON.stringify(key)} twice`);
+    if (key in settings) throw new Error(`${source} names ${JSON.stringify(key)} twice`);
     settings[key] = stripWs(item.slice(at + 1)).toLowerCase();
   }
   // Copied as own keys onto a plain object, "__proto__" included.
@@ -91,7 +91,7 @@ export function resolve(
 ): Record<string, string> {
   let given: Readonly<Record<string, string>> | string =
     settings ?? process.env[CATEGORIES_ENV_VAR] ?? "";
-  if (typeof given === "string") given = parse(given);
+  if (typeof given === "string") given = parse(given, settings == null ? CATEGORIES_ENV_VAR : "categories");
   else if (typeof given !== "object" || Array.isArray(given)) {
     throw new Error(`categories must be an object or a ${CATEGORIES_ENV_VAR} string, not ${JSON.stringify(given)}`);
   }

@@ -50,17 +50,17 @@ module Vicary
 
     class << self
       # `"contact=skip, EMAIL=keep"` -> `{"contact" => "skip", "EMAIL" => "keep"}`.
-      def parse(raw)
+      def parse(raw, source = "categories")
         settings = {}
         raw.split(",").each do |item|
           item = Whitespace.strip(item)
           next if item.empty?
 
           key, sep, mode = item.partition("=")
-          raise ArgumentError, "#{CATEGORIES_ENV_VAR} entry #{item.inspect} is not name=mode" if sep.empty?
+          raise ArgumentError, "#{source} entry #{item.inspect} is not name=mode" if sep.empty?
 
           key = Whitespace.strip(key)
-          raise ArgumentError, "#{CATEGORIES_ENV_VAR} names #{key.inspect} twice" if settings.key?(key)
+          raise ArgumentError, "#{source} names #{key.inspect} twice" if settings.key?(key)
 
           settings[key] = Whitespace.strip(mode).downcase
         end
@@ -72,9 +72,10 @@ module Vicary
       # `settings` maps a category (lower case) or an entity type (upper case) to a
       # mode; a string is parsed as `VICARY_CATEGORIES` is. `nil` reads the environment.
       def resolve(settings = nil)
-        settings = ENV.fetch(CATEGORIES_ENV_VAR, "") if settings.nil?
+        source = "categories"
+        settings, source = ENV.fetch(CATEGORIES_ENV_VAR, ""), CATEGORIES_ENV_VAR if settings.nil?
         if settings.is_a?(String)
-          settings = parse(settings)
+          settings = parse(settings, source)
         elsif !settings.is_a?(Hash)
           raise ArgumentError, "categories must be a Hash or a #{CATEGORIES_ENV_VAR} string, " \
                                "not #{settings.class}"

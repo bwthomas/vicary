@@ -56,8 +56,10 @@ def test_default_is_every_type_on_and_matches_no_setting() -> None:
     modes = categories.resolve({})
     assert categories.all_on(modes)
     text = "Jane at jane@example.com, 555-123-4567, Lincoln High, age 14 years old."
-    assert (LocalNameClassifier(JANE).mask(text).text
-            == _mask(text, {}))
+    # Pinned, not just equal: both sides share one path, so equality alone proves little.
+    golden = "{NAME_1} at {EMAIL_1}, {PHONE_1}, {SCHOOL_1}, age {AGE_1} years old."
+    assert LocalNameClassifier(JANE).mask(text).text == golden
+    assert _mask(text, {}) == golden
 
 
 def test_type_overrides_its_category() -> None:
@@ -171,6 +173,22 @@ def test_a_repeated_key_is_refused() -> None:
         Redactor(local=True, categories="contact=skip,contact=keep")
 
 
+def test_a_parse_error_names_where_the_string_came_from(monkeypatch: pytest.MonkeyPatch) -> None:
+    for bad in ("contact=skip,contact=keep", "contact"):
+        with pytest.raises(ValueError, match=r"^categories ") as e:
+            Redactor(local=True, categories=bad)
+        assert config.CATEGORIES_ENV_VAR not in str(e.value)
+        monkeypatch.setenv(config.CATEGORIES_ENV_VAR, bad)
+        with pytest.raises(ValueError, match=rf"^{config.CATEGORIES_ENV_VAR} "):
+            Redactor(local=True)
+
+
+@pytest.mark.parametrize("modes", [{"EMIAL": "skip"}, {"EMAIL": "of"}])
+def test_the_classifier_refuses_a_bad_resolved_mode(modes: dict[str, str]) -> None:
+    with pytest.raises(ValueError):
+        LocalNameClassifier(JANE, detector_modes=modes)
+
+
 @pytest.mark.parametrize("settings", [["contact=skip"], 7])
 def test_a_non_mapping_is_refused(settings: object) -> None:
     with pytest.raises(ValueError):
@@ -199,6 +217,15 @@ def test_iban_and_vin_follow_their_type_and_category() -> None:
     assert _mask(text, {"finance": "skip"}) == f"Pay {iban}, car {v}."
     assert _mask(text, {"vehicle": "keep"}) == f"Pay {i}, car {vin}."
     assert _mask(text, {"vehicle": "skip", "INTERNATIONAL_BANK_ACCOUNT_NUMBER": "keep"}) == text
+
+
+def test_the_guardrail_masks_the_checksum_types_guard_native_does() -> None:
+    from vicary.bedrock.guardrail import PII_ENTITIES, sensitive_information_policy
+    sent = {e["type"] for e in sensitive_information_policy()["piiEntitiesConfig"]}
+    assert sent == set(PII_ENTITIES)
+    checksum = {"INTERNATIONAL_BANK_ACCOUNT_NUMBER", "VEHICLE_IDENTIFICATION_NUMBER"}
+    assert checksum <= set(PII_ENTITIES)
+    assert set(PII_ENTITIES) <= set(PLACEHOLDER_KINDS)
 
 
 def test_a_failed_checksum_is_not_masked() -> None:

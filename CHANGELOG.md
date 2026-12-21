@@ -51,6 +51,8 @@ A masked literary name (Thor, Krishna, Rama) can now draw a stand-in of its own 
 - **New detectors, all three ports.** IBANs (ISO 13616 country length plus mod-97, plain or in groups of four, upper case) mask as `INTERNATIONAL_BANK_ACCOUNT_NUMBER` under `finance`; VINs (17 characters, no I, O or Q, check digit at position 9, at least one letter and one digit) mask as `VEHICLE_IDENTIFICATION_NUMBER` under a new `vehicle` category. A code that fails its checksum is left alone. Both are skippable and keepable like any type. On the 12,976 ASAP-AES training essays (723 in set 8) neither fires.
 - **Category settings are stricter.** A mode is read case-insensitively (`contact=SKIP`); a key given twice and a setting that is not a mapping or string are refused; an unknown name lists the valid categories and types.
 - **Refusal messages name the mode asked for.** A `stub` redactor refused for categories, lists or a candidate source says `stub`, not `guard-bedrock`.
+- **The Guardrail masks them too.** `PII_ENTITIES` adds INTERNATIONAL_BANK_ACCOUNT_NUMBER and VEHICLE_IDENTIFICATION_NUMBER, so `guard-bedrock` no longer lets through what `guard-native` masks. An existing Guardrail picks them up only when `python -m vicary.bedrock.guardrail` is re-run with `--apply` (and `--publish` for a new version).
+- **Parse errors name where the string came from.** A malformed or repeated entry in a call-site `categories` string says `categories`; only one read from the environment says `VICARY_CATEGORIES`.
 
 ### Source associations: sentence ends, gap words and capitalised mentions
 

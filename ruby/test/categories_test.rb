@@ -60,7 +60,10 @@ class CategoriesTest < Minitest::Test
   def test_default_is_every_type_on_and_matches_no_setting
     assert C.all_on?(C.resolve({}))
     text = "Jane at jane@example.com, 555-123-4567, Lincoln High, age 14 years old."
-    assert_equal run_classifier(text, nil)[0], mask(text, {})
+    # Pinned, not just equal: both sides share one path, so equality alone proves little.
+    golden = "{NAME_1} at {EMAIL_1}, {PHONE_1}, {SCHOOL_1}, age {AGE_1} years old."
+    assert_equal golden, run_classifier(text, nil)[0]
+    assert_equal golden, mask(text, {})
   end
 
   def test_type_overrides_its_category
@@ -164,6 +167,17 @@ class CategoriesTest < Minitest::Test
   def test_a_repeated_key_is_refused
     err = assert_raises(ArgumentError) { C.resolve("contact=skip,contact=keep") }
     assert_match(/contact/, err.message)
+  end
+
+  def test_a_parse_error_names_where_the_string_came_from
+    ["contact=skip,contact=keep", "contact"].each do |bad|
+      err = assert_raises(ArgumentError) { C.resolve(bad) }
+      assert_match(/\Acategories /, err.message)
+      with_env(bad) do
+        err = assert_raises(ArgumentError) { C.resolve(nil) }
+        assert_match(/\A#{Vicary::CATEGORIES_ENV_VAR} /, err.message)
+      end
+    end
   end
 
   def test_a_non_mapping_is_refused

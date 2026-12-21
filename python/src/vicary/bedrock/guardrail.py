@@ -74,6 +74,9 @@ PII_ENTITIES: tuple[str, ...] = (
     "MAC_ADDRESS",
     "AWS_ACCESS_KEY",
     "AWS_SECRET_KEY",
+    # guard-native detects these too, so guard-bedrock must not let them through.
+    "INTERNATIONAL_BANK_ACCOUNT_NUMBER",
+    "VEHICLE_IDENTIFICATION_NUMBER",
 )
 
 #: Never reached — every entity is ANONYMIZE, so the Guardrail cannot block. The

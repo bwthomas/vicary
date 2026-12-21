@@ -437,12 +437,12 @@ const NAME_PASS_KINDS: readonly string[] = ["NAME", "LOCATION", "ORGANIZATION"];
 export interface LocalMaskOptions {
   /** Whether the name pass runs at all. */
   readonly candidates: boolean;
-  /** Entity type -> `on`/`skip`/`keep`. Absent, every type is on: this never reads
-   * the environment, {@link redactWithReport} resolves it. */
+  /** Entity type -> `on`/`skip`/`keep`; an unknown type or mode is refused. Absent,
+   * every type is on: this never reads the environment, {@link redactWithReport} does. */
   readonly detectorModes?: Readonly<Record<string, string>>;
   readonly numberPlaceholders?: boolean;
-  /** Oracles and arms for the name pass; `minter` and `skipKinds` are this
-   * function's to set. */
+  /** Oracles and arms for the name pass. `skipKinds` is this function's to set, and
+   * it mints the names itself, so `minter` is not taken. */
   readonly candidateOptions?: Omit<MaskOptions, "minter" | "skipKinds">;
 }
 
@@ -461,7 +461,9 @@ export function maskLocal(
   identity: Identity,
   options: LocalMaskOptions,
 ): RedactionResult {
-  const { candidates, detectorModes, numberPlaceholders = true, candidateOptions = {} } = options;
+  const { candidates, numberPlaceholders = true, candidateOptions = {} } = options;
+  // Re-resolved so a misspelt type or mode refuses here as it would in redact.
+  const detectorModes = options.detectorModes && resolveCategories(options.detectorModes);
   const modeOf = (kind: string): string => detectorModes?.[kind] ?? ON;
   const minter = new PlaceholderMinter({ number: numberPlaceholders });
   if (!text) return { text, nMasked: 0, restoreMap: minter.assigned };

@@ -782,10 +782,10 @@ class LocalNameClassifier:
         self.full_name_min_sitelinks = check_full_name_min_sitelinks(full_name_min_sitelinks)
         #: Entity type -> ``on``/``skip``/``keep`` (:mod:`vicary.categories`).
         #: Absent, every type is on: the classifier never reads the environment;
-        #: :class:`~vicary.redaction.Redactor` resolves it.
-        self.detector_modes: dict[str, str] = (
-            dict(detector_modes) if detector_modes is not None
-            else categories.resolve({})
+        #: :class:`~vicary.redaction.Redactor` resolves it. Re-resolved so a
+        #: misspelt type or mode refuses here as it would in the Redactor.
+        self.detector_modes: dict[str, str] = categories.resolve(
+            detector_modes if detector_modes is not None else {}
         )
         #: Turns on the lowercase route through candidate generation, which is
         #: the only one that reaches a student who writes without capitals.

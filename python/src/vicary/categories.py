@@ -55,8 +55,11 @@ CATEGORY_OF: dict[str, str] = {
 }
 
 
-def parse(raw: str) -> dict[str, str]:
-    """``"contact=skip, EMAIL=keep"`` -> ``{"contact": "skip", "EMAIL": "keep"}``."""
+def parse(raw: str, source: str = "categories") -> dict[str, str]:
+    """``"contact=skip, EMAIL=keep"`` -> ``{"contact": "skip", "EMAIL": "keep"}``.
+
+    An error names ``source``: the call site's ``categories`` or the environment variable.
+    """
     settings: dict[str, str] = {}
     for item in raw.split(","):
         item = _ws.strip(item)
@@ -65,11 +68,11 @@ def parse(raw: str) -> dict[str, str]:
         key, sep, mode = item.partition("=")
         if not sep:
             raise ValueError(
-                f"{config.CATEGORIES_ENV_VAR} entry {item!r} is not name=mode"
+                f"{source} entry {item!r} is not name=mode"
             )
         key = _ws.strip(key)
         if key in settings:
-            raise ValueError(f"{config.CATEGORIES_ENV_VAR} names {key!r} twice")
+            raise ValueError(f"{source} names {key!r} twice")
         settings[key] = _ws.strip(mode).lower()
     return settings
 
@@ -81,10 +84,11 @@ def resolve(settings: Mapping[str, str] | str | None = None) -> dict[str, str]:
     mode; a string is parsed as ``VICARY_CATEGORIES`` is. ``None`` reads the
     environment.
     """
+    source = "categories"
     if settings is None:
-        settings = config.get(config.CATEGORIES_ENV_VAR)
+        settings, source = config.get(config.CATEGORIES_ENV_VAR), config.CATEGORIES_ENV_VAR
     if isinstance(settings, str):
-        settings = parse(settings)
+        settings = parse(settings, source)
     elif not isinstance(settings, Mapping):
         raise ValueError(f"categories must be a mapping or a {config.CATEGORIES_ENV_VAR} "
                          f"string, not {type(settings).__name__}")
