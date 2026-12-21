@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vicary-gliner"
+version = "0.1.0"
+description = "GLiNER-PII as an opt-in vicary candidate source: onnxruntime + tokenizers, no torch"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+# Out of core on purpose: vicary itself has no runtime dependencies.
+dependencies = ["vicary>=0.5.1", "onnxruntime>=1.17", "tokenizers>=0.15", "numpy>=1.26"]
+
+[project.optional-dependencies]
+# The parity test runs the reference `gliner` package beside this port.
+parity = ["gliner>=0.2.30", "pytest>=8"]
+dev = ["pytest>=8"]
