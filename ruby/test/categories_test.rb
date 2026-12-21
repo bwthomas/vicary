@@ -164,6 +164,14 @@ class CategoriesTest < Minitest::Test
     assert_equal "bob@example.com", mask("bob@example.com", { "contact" => "SKIP" })
   end
 
+  def test_a_kept_span_round_trips
+    # The kept email shifts no offset, so the restore must still reach past it.
+    text = "Write to jane.smith@example.com now; Maria Lopez came with Jane."
+    masked, _, map = Vicary.redact_with_report(text, JANE, names: "gazetteer", categories: "contact=keep")
+    assert_equal "Write to jane.smith@example.com now; {NAME_2} came with {NAME_1}.", masked
+    assert_equal text, Vicary.restore(masked, map)
+  end
+
   def test_a_repeated_key_is_refused
     err = assert_raises(ArgumentError) { C.resolve("contact=skip,contact=keep") }
     assert_match(/contact/, err.message)

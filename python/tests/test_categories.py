@@ -86,6 +86,26 @@ def test_keep_leaves_the_span_whole_and_unminted() -> None:
     assert "jane.smith@example.com" not in result.restore_map.values()
 
 
+def test_a_kept_span_round_trips_inbound_and_outbound() -> None:
+    # The kept email shifts no offset, so every span and the restore must still
+    # point at the original text past it.
+    r = build_redactor_if_enabled(
+        "guard-native", identity=JANE, names="gazetteer", names_outbound="gazetteer",
+        categories="contact=keep",
+    )
+    assert r is not None
+    text = "Write to jane.smith@example.com now; Maria Lopez came with Jane."
+    for result in (r.redact_inbound(text), r.redact_outbound(text)):
+        assert result.text == "Write to jane.smith@example.com now; {NAME_2} came with {NAME_1}."
+        restored = result.text
+        for placeholder in sorted(result.restore_map, key=len, reverse=True):
+            restored = restored.replace(placeholder, result.restore_map[placeholder])
+        assert restored == text
+        assert [text[s.orig_start:s.orig_end] for s in result.spans()] == ["Maria Lopez", "Jane"]
+        new = [result.text[s.new_start:s.new_end] for s in result.spans()]
+        assert new == ["{NAME_2}", "{NAME_1}"]
+
+
 def test_keep_exempts_the_span_from_the_name_pass() -> None:
     # Without the exemption the name pass reads "Google" inside a kept URL.
     text = "See www.Google.com for it. Maria Lopez helped."

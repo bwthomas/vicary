@@ -20,6 +20,7 @@ import {
 import type { Candidate } from "../src/candidates.js";
 import { conformanceDir } from "../src/conformance.js";
 import { PLACEHOLDER_KINDS } from "../src/placeholders.js";
+import { restore } from "../src/minter.js";
 import { maskLocal, redactWithReport } from "../src/redact.js";
 
 const JANE = { firstName: "Jane", lastName: "Smith", schoolName: "Lincoln High" };
@@ -150,6 +151,14 @@ test("parse lower-cases the mode and not the key, and ignores empty entries", ()
 
 test("a mapping with SKIP is accepted: values ignore case", () => {
   assert.equal(mask("bob@example.com", { contact: "SKIP" }).text, "bob@example.com");
+});
+
+test("a kept span round-trips", () => {
+  // The kept email shifts no offset, so the restore must still reach past it.
+  const text = "Write to jane.smith@example.com now; Maria Lopez came with Jane.";
+  const result = redactWithReport(text, JANE, { names: "gazetteer", categories: "contact=keep" });
+  assert.equal(result.text, "Write to jane.smith@example.com now; {NAME_2} came with {NAME_1}.");
+  assert.equal(restore(result.text, result.restoreMap), text);
 });
 
 test("a repeated key is refused", () => {
