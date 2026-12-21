@@ -51,12 +51,13 @@ def test_threshold_resolves_argument_then_env_then_default(monkeypatch):
 
 
 def test_common_word_filter_reads_on_or_off(monkeypatch):
-    monkeypatch.setenv(vg.COMMON_WORD_FILTER_ENV_VAR, "OFF")
-    assert vg._common_word_filter(None) is False
-    monkeypatch.setenv(vg.COMMON_WORD_FILTER_ENV_VAR, "maybe")
+    var = vg.COMMON_WORD_FILTER_ENV_VAR
+    monkeypatch.setenv(var, "OFF")
+    assert vg._on_off(None, var) is False
+    monkeypatch.setenv(var, "maybe")
     with pytest.raises(ValueError):
-        vg._common_word_filter(None)
-    assert vg._common_word_filter(True) is True
+        vg._on_off(None, var)
+    assert vg._on_off(True, var) is True
 
 
 def test_no_model_dir_is_refused(monkeypatch):
@@ -112,3 +113,272 @@ def test_masks_an_earlier_pass_wrote_are_never_candidates():
     found = list(vg.GlinerSource(MODEL_DIR, threshold=0.3)(text))
     assert any(c.text == "jim sidhu" for c in found)
     assert not [c for c in found if any(c.start < e and s < c.end for s, e in held)]
+
+
+VOCABULARY = vg._load_vocabulary()
+
+
+def _filtering_source(vocabulary: bool, common_words: bool = True) -> vg.GlinerSource:
+    source = object.__new__(vg.GlinerSource)
+    source.common_word_filter, source.vocabulary_filter = common_words, vocabulary
+    source._common = frozenset({"my", "the", "and", "we", "met"}) if common_words else frozenset()
+    source._words, source._surnames = VOCABULARY
+    return source
+
+
+def _keeps(source: vg.GlinerSource, text: str, span: str | None = None) -> bool:
+    # whether the source keeps ``span`` where it first occurs in ``text`` (default: all of it)
+    at = text.index(span) if span else 0
+    return source._keep(text, at, at + len(span or text))
+
+
+def test_kinship_words_alone_are_not_names():
+    # GLiNER tags "great-grandpa" and "my dad" as names; a name beside them still is one
+    source = _filtering_source(False)
+    for span in ("great-grandpa", "my dad", "mom and dad", "Grandmother", "my step-mom"):
+        assert not _keeps(source, span), span
+    for span in ("great-grandpa martin", "Aunt Okafor", "sidhu"):
+        assert _keeps(source, span), span
+
+
+def test_kinship_dropping_belongs_to_the_common_word_filter():
+    assert _keeps(_filtering_source(False, common_words=False), "great-grandpa")
+
+
+def test_vocabulary_filter_drops_dictionary_words_and_their_plurals():
+    on, off = _filtering_source(True), _filtering_source(False)
+    for span in ("simple library", "the library", "Simple", "tables", "dishes"):
+        assert not _keeps(on, span), span
+        assert _keeps(off, span), span
+    # a dictionary word that 2,000+ Americans carry as a surname is a name first
+    for span in ("baker", "Mrs. Rice", "sidhu", "Hill", "urban areas"):
+        assert _keeps(on, span), span
+
+
+def test_a_word_capitalised_mid_sentence_is_a_name():
+    on = _filtering_source(True)
+    text = "Yesterday we met Iris and Dawn. Dawn came too.\nAmber"
+    assert _keeps(on, text, "Iris") and _keeps(on, text, "Dawn")
+    # at the start of a sentence or a line the capital says nothing
+    assert not _keeps(on, text, "Dawn came too")
+    assert not _keeps(on, text, "Amber")
+    assert not _keeps(on, '("Lily')
+    # an abbreviation's period does not start a sentence, and shouting is not a name
+    assert _keeps(on, "we met Ms. Lily", "Lily")
+    assert not _keeps(on, "we met THE LIBRARY", "THE LIBRARY")
+    assert not _keeps(on, "yesterday we met dawn", "dawn")
+
+
+def test_kinship_surnames_are_names_only_when_capitalised_mid_sentence():
+    on = _filtering_source(True)
+    assert "son" in VOCABULARY[1] and "parent" in VOCABULARY[1]
+    for text, span in (("we met Mr. Son", "Son"), ("we met Ana Cousin", "Cousin")):
+        assert _keeps(on, text, span), span
+    for text, span in (("we met my son", "son"), ("we met my parents", "parents"),
+                       ("Son came", "Son")):
+        assert not _keeps(on, text, span), span
+
+
+def test_plurals_of_common_surnames_and_possessives():
+    on = _filtering_source(True)
+    assert "bakers" not in VOCABULARY[1]
+    assert _keeps(on, "bakers")
+    # "my mom's" is kin once the 's goes; "Dawn’s" mid-sentence is a name like "Dawn"
+    assert not _keeps(on, "we met my mom's", "my mom's")
+    assert not _keeps(on, "we met my Mom’s", "my Mom’s")
+    assert _keeps(on, "we met Dawn’s", "Dawn’s") and not _keeps(on, "Dawn’s")
+    assert not _keeps(on, "tables'")
+
+
+def test_vocabulary_lists_ship_with_the_package():
+    words, surnames = VOCABULARY
+    assert len(words) > 200_000 and "doctor" in words
+    assert "baker" in surnames and "library" not in surnames
+
+
+def test_the_built_wheel_carries_the_vocabulary(tmp_path):
+    import shutil
+    import subprocess
+    import sys
+    import zipfile
+    from pathlib import Path
+
+    # build from a clean copy: a stale build/ or egg-info would carry the data in anyway
+    plugin = tmp_path / "plugin"
+    shutil.copytree(Path(__file__).resolve().parents[1], plugin,
+                    ignore=shutil.ignore_patterns("build", "*.egg-info", "__pycache__"))
+    subprocess.run([sys.executable, "-m", "pip", "wheel", "--no-deps", "--no-build-isolation",
+                    "-q", "-w", str(tmp_path), str(plugin)], check=True)
+    names = zipfile.ZipFile(next(tmp_path.glob("vicary_gliner-*.whl"))).namelist()
+    for data in ("common_surnames.txt", "dictionary_words.txt.gz"):
+        assert f"vicary_gliner/data/{data}" in names, names
+
+
+@pytest.mark.skipif(not os.path.exists("/usr/share/dict/words"), reason="no web2 here")
+def test_the_vocabulary_rebuilds_byte_for_byte(tmp_path):
+    import hashlib
+    import runpy
+    from pathlib import Path
+
+    plugin = Path(__file__).resolve().parents[1]
+    words = Path("/usr/share/dict/words")
+    build = runpy.run_path(str(plugin / "scripts" / "build_vocabulary.py"))
+    if hashlib.sha256(words.read_bytes()).hexdigest() != build["WORDS_SHA256"]:
+        pytest.skip("this host's words file is not the pinned web2")
+    build["build"](words, build["REPO"] / "conformance/census/surnames.txt.gz", tmp_path)
+    data = plugin / "src" / "vicary_gliner" / "data"
+    for name in ("common_surnames.txt", "dictionary_words.txt.gz"):
+        assert (tmp_path / name).read_bytes() == (data / name).read_bytes(), name
+
+
+def test_new_knobs_read_on_or_off(monkeypatch):
+    for var in (vg.VOCABULARY_FILTER_ENV_VAR, vg.CUE_PASS_ENV_VAR):
+        monkeypatch.setenv(var, "off")
+        assert vg._on_off(None, var) is False
+        monkeypatch.setenv(var, "")
+        assert vg._on_off(None, var) is True
+        monkeypatch.setenv(var, "sometimes")
+        with pytest.raises(ValueError, match=var):
+            vg._on_off(None, var)
+
+
+def test_cue_pass_reruns_only_cued_sentences_and_never_overlaps():
+    # the window call misses "sidhu"; only the cued sentence's own call finds it
+    text = "We read a book. My mom's maiden name is sidhu. Then lunch."
+    calls = []
+
+    def entities(chunk):
+        calls.append(chunk)
+        at = chunk.find("sidhu")
+        return [(at, at + 5, "name", 0.9)] if at >= 0 and len(chunk) < 40 else []
+
+    source = _cue_source(entities)
+    source.cue_pass = False
+    assert list(source(text)) == []
+    source.cue_pass = True
+    found = list(source(text))
+    assert [(c.text, text[c.start:c.end]) for c in found] == [("sidhu", "sidhu")]
+    assert calls[-1] == " My mom's maiden name is sidhu."
+
+
+def test_cue_sentence_ending_in_a_colon_takes_the_next_line():
+    text = "Mother's maiden name:\nOkafor\nGrade: 7"
+    seen = []
+    _cue_source(lambda chunk: seen.append(chunk) or [])(text)
+    assert seen[-1] == "Mother's maiden name:\nOkafor\n"
+
+
+def _cue_source(entities, vocabulary: bool = False) -> vg.GlinerSource:
+    source = _filtering_source(vocabulary)
+    source.labels, source.window_sentences, source.cue_pass = dict(vg.DEFAULT_LABELS), 6, True
+    source.entities = entities
+    return source
+
+
+def _spans_of(text: str, *spans: str, cue_only: bool = False):
+    # an ``entities`` stub that finds ``spans``; with cue_only, only in calls shorter than text
+    def entities(chunk):
+        if cue_only and len(chunk) >= len(text):
+            return []
+        return [(chunk.find(w), chunk.find(w) + len(w), "name", 0.9) for w in spans if w in chunk]
+    return entities
+
+
+def test_cue_words_and_their_boundaries():
+    for line in ("my stepmom kept it", "Step-mother", "our mommy's name", "both mothers came",
+                 "my moms", "his surname", "née", "nee", "old name", "last names", "family name",
+                 "they married", "the wedding", "grandmas"):
+        assert vg._CUE.search(line), line
+    for line in ("momentum", "summary", "nameless", "a renee"):
+        assert not vg._CUE.search(line), line
+
+
+def test_cue_line_ending_in_a_question_mark_or_bare_newline_takes_the_next_line():
+    for text, want in (("What was your mom's maiden name? Okafor. Grade 7.",
+                        "What was your mom's maiden name? Okafor."),
+                       ("Mother's maiden name\nOkafor\nGrade 7",
+                        "Mother's maiden name\nOkafor\n")):
+        seen = []
+        _cue_source(lambda chunk, seen=seen: seen.append(chunk) or [])(text)
+        assert seen[-1] == want, text
+
+
+def test_cue_line_that_ends_a_sentence_or_the_text_stands_alone():
+    for text, want in (("My mom is kind.\nOkafor came.", "My mom is kind.\n"),
+                       ("Grade 7. Mother's maiden name:", " Mother's maiden name:")):
+        seen = []
+        _cue_source(lambda chunk, seen=seen: seen.append(chunk) or [])(text)
+        assert seen[-1] == want, text
+
+
+def test_cued_span_never_covers_a_placeholder():
+    text = "Hi. My mom's name is {NAME_1} Okafor."
+    found = _cue_source(_spans_of(text, "{NAME_1} Okafor", cue_only=True))(text)
+    assert list(found) == []
+
+
+def test_cued_span_still_faces_the_keep_filter():
+    text = "Hi. My mom's maiden name was the library."
+    cue = _spans_of(text, "the library", cue_only=True)
+    assert list(_cue_source(cue, vocabulary=True)(text)) == []
+    assert [c.text for c in _cue_source(cue)(text)] == ["the library"]
+
+
+def test_cued_span_replaces_a_window_span_it_contains():
+    text = "Hi. My mom's maiden name is Mary Okafor."
+    window, cue = _spans_of(text, "Mary"), _spans_of(text, "Mary Okafor", cue_only=True)
+    found = list(_cue_source(lambda chunk: window(chunk) + cue(chunk))(text))
+    assert [c.text for c in found] == ["Mary Okafor"]
+
+
+def test_cued_span_that_only_partly_overlaps_a_window_span_is_dropped():
+    text = "Hi. My mom's maiden name is Mary Okafor Lee."
+    window, cue = _spans_of(text, "Okafor Lee"), _spans_of(text, "Mary Okafor", cue_only=True)
+    found = list(_cue_source(lambda chunk: window(chunk) + cue(chunk))(text))
+    assert [c.text for c in found] == ["Okafor Lee"]
+
+
+class _FakeTokenizer:
+    @staticmethod
+    def from_file(path):
+        return _FakeTokenizer()
+
+
+@pytest.fixture
+def fake_model(tmp_path, monkeypatch):
+    # a model directory the constructor accepts without onnxruntime or a real export
+    import json
+
+    (tmp_path / "gliner_config.json").write_text(json.dumps(
+        {"span_mode": "token_level", "ent_token": "<<ENT>>", "sep_token": "<<SEP>>"}))
+    monkeypatch.setattr(vg, "Tokenizer", _FakeTokenizer)
+    monkeypatch.setattr(vg.ort, "InferenceSession", lambda *a, **k: None)
+    for var in (vg.VOCABULARY_FILTER_ENV_VAR, vg.CUE_PASS_ENV_VAR, vg.COMMON_WORD_FILTER_ENV_VAR):
+        monkeypatch.delenv(var, raising=False)
+    return tmp_path
+
+
+def test_knobs_default_on_when_unset(fake_model):
+    source = vg.GlinerSource(fake_model)
+    assert source.cue_pass and source.vocabulary_filter and source.common_word_filter
+
+
+def test_the_constructor_argument_beats_the_env_var(fake_model, monkeypatch):
+    monkeypatch.setenv(vg.CUE_PASS_ENV_VAR, "on")
+    monkeypatch.setenv(vg.VOCABULARY_FILTER_ENV_VAR, "on")
+    source = vg.GlinerSource(fake_model, cue_pass=False, vocabulary_filter=False)
+    assert source.cue_pass is False and source.vocabulary_filter is False
+    monkeypatch.setenv(vg.CUE_PASS_ENV_VAR, "off")
+    monkeypatch.setenv(vg.VOCABULARY_FILTER_ENV_VAR, "off")
+    source = vg.GlinerSource(fake_model)
+    assert source.cue_pass is False and source.vocabulary_filter is False
+    assert vg.GlinerSource(fake_model, cue_pass=True).cue_pass is True
+
+
+def test_cue_pass_off_makes_no_cued_calls(fake_model, monkeypatch):
+    monkeypatch.setenv(vg.CUE_PASS_ENV_VAR, "off")
+    source = vg.GlinerSource(fake_model)
+    calls = []
+    source.entities = lambda chunk: calls.append(chunk) or []
+    source("We read. My mom's maiden name is Okafor.")
+    assert len(calls) == 1

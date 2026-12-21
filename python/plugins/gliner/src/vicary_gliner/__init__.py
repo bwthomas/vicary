@@ -11,9 +11,16 @@ quint8, 46 MB) on onnxruntime and ``tokenizers`` alone: no torch, no ``gliner``
 package, no network. The host supplies the model directory.
 
 Native's filters do not drop a common word a source contributes ("she", "mother",
-"library"), so the plugin brings its own precision step: a confidence threshold and a
+"library"), so the plugin brings its own precision step: a confidence threshold, a
 common-word filter that drops a span when every word in it is on vicary's
-``common_lower_case_words`` list.
+``common_lower_case_words`` list or a kinship word, and a vocabulary filter that also
+drops a span made only of dictionary words that are not common surnames. A word
+capitalised mid-sentence ("met Hope", "Mr. Son") is taken as a name and skips the
+dictionary and kinship-surname checks; a possessive ``'s`` is stripped first.
+
+A six-sentence window misses a name the sentence alone would show, most often a
+mother's maiden name. The cue pass re-runs the model on each sentence that mentions
+a mother, a marriage or a family name, and adds what it finds.
 
 Configuration, most specific first: the constructor argument, then the
 ``VICARY_GLINER_*`` environment variable, then the default. An empty variable counts
@@ -22,6 +29,7 @@ as unset, as it does in :mod:`vicary.config`.
 
 from __future__ import annotations
 
+import gzip
 import json
 import math
 import os
@@ -39,7 +47,8 @@ from vicary.name_candidates import Candidate
 __all__ = [
     "DEFAULT_LABELS", "DEFAULT_ONNX_FILE", "DEFAULT_THRESHOLD", "DEFAULT_WINDOW_SENTENCES",
     "MODEL_DIR_ENV_VAR", "THRESHOLD_ENV_VAR", "COMMON_WORD_FILTER_ENV_VAR",
-    "GlinerSource", "decode_token_level", "split_words",
+    "VOCABULARY_FILTER_ENV_VAR", "CUE_PASS_ENV_VAR",
+    "GlinerSource", "decode_token_level", "singulars", "split_words",
 ]
 
 #: Directory holding ``gliner_config.json``, ``tokenizer.json`` and the ONNX file.
@@ -48,6 +57,11 @@ MODEL_DIR_ENV_VAR = "VICARY_GLINER_MODEL_DIR"
 THRESHOLD_ENV_VAR = "VICARY_GLINER_THRESHOLD"
 #: ``on`` (default) or ``off``: drop spans made only of common lower-case words.
 COMMON_WORD_FILTER_ENV_VAR = "VICARY_GLINER_COMMON_WORD_FILTER"
+#: ``on`` (default) or ``off``: also drop spans made only of dictionary words that are
+#: not common surnames ("libraries", "simple"; "baker" and "Hope" mid-sentence stay names).
+VOCABULARY_FILTER_ENV_VAR = "VICARY_GLINER_VOCABULARY_FILTER"
+#: ``on`` (default) or ``off``: re-run the model on each sentence with a maiden-name cue.
+CUE_PASS_ENV_VAR = "VICARY_GLINER_CUE_PASS"
 
 #: Chosen on the tenth FERPA held-out draw and a 300-essay ASAP slice
 #: on 2026-12-20: with the common-word filter it caught about 90% of the leaks
@@ -68,11 +82,57 @@ _WORD = re.compile(r"\w+(?:[-_]\w+)*|\S")
 _SENTENCE = re.compile(r"[^.!?\n]+[.!?\n]*")
 _LETTERS = re.compile(r"[^\W\d_]+(?:['’-][^\W\d_]+)*")
 _PLACEHOLDER = re.compile(r"\{[A-Za-z_]+(?:_\d+)?\}")  # vicary's mask shape, either case
+# relation words GLiNER tags as names on their own ("great-grandpa", "my dad")
+_KIN = frozenset("""
+    mom mommy mum mama mother dad daddy papa father parent parents grandma grandpa granny
+    nana grandmother grandfather aunt auntie uncle cousin brother sister son daughter
+    niece nephew step great
+""".split())
+# a sentence that may carry a mother's maiden name
+_CUE = re.compile(r"(?<![a-z])(?:(?:step-?)?(?:mom|mommy|mother|mum|mama|grandma|grandmother)s?"
+                  r"|married|marriage|wedding|maiden|surnames?|n[ée]e|(?:family|last|old) +names?)"
+                  r"(?![a-z])", re.I)
+_POSSESSIVE = re.compile(r"['’]s$", re.I)
+# a period after these ends an abbreviation, not a sentence
+_TITLES = frozenset("mr mrs ms dr st jr sr prof".split())
+_DATA = Path(__file__).resolve().parent / "data"
 
 
 def split_words(text: str) -> list[tuple[str, int, int]]:
     """``(word, start, end)`` for each word GLiNER's whitespace splitter yields."""
     return [(m.group(), m.start(), m.end()) for m in _WORD.finditer(text)]
+
+
+def singulars(word: str) -> tuple[str, ...]:
+    """``word`` and what it is with a plural ``s`` or ``es`` stripped."""
+    out = [word]
+    if word.endswith("s"):
+        out.append(word[:-1])
+    if word.endswith("es"):
+        out.append(word[:-2])
+    return tuple(out)
+
+
+def _sentence_initial(text: str, at: int) -> bool:
+    """Whether the word at ``at`` opens a sentence or a line (quotes and brackets skipped)."""
+    j = at - 1
+    while j >= 0 and (text[j].isspace() or text[j] in "\"'“‘(["):
+        if text[j] == "\n":
+            return True
+        j -= 1
+    if j < 0:
+        return True
+    if text[j] in "!?":
+        return True
+    if text[j] != ".":
+        return False
+    before = re.search(r"([A-Za-z]+)$", text[:j])
+    return not (before and before.group(1).lower() in _TITLES)
+
+
+def _capitalised(word: str) -> bool:
+    # an all-caps word is shouting, not a name: "THE LIBRARY" still meets the dictionary
+    return word[:1].isupper() and not (len(word) > 1 and word.isupper())
 
 
 def _sigmoid(x: np.ndarray) -> np.ndarray:
@@ -122,13 +182,19 @@ def _threshold(value: float | None) -> float:
     return float(value)
 
 
-def _common_word_filter(value: bool | None) -> bool:
+def _on_off(value: bool | None, var: str) -> bool:
     if value is not None:
         return value
-    raw = (_env(COMMON_WORD_FILTER_ENV_VAR) or "on").lower()
+    raw = (_env(var) or "on").lower()
     if raw not in ("on", "off"):
-        raise ValueError(f"{COMMON_WORD_FILTER_ENV_VAR} must be on or off, not {raw!r}")
+        raise ValueError(f"{var} must be on or off, not {raw!r}")
     return raw == "on"
+
+
+def _load_vocabulary() -> tuple[frozenset[str], frozenset[str]]:
+    with gzip.open(_DATA / "dictionary_words.txt.gz", "rt") as f:
+        words = frozenset(f.read().split())
+    return words, frozenset((_DATA / "common_surnames.txt").read_text().split())
 
 
 class GlinerSource:
@@ -140,6 +206,8 @@ class GlinerSource:
     def __init__(self, model_dir: str | os.PathLike[str] | None = None, *,
                  threshold: float | None = None,
                  common_word_filter: bool | None = None,
+                 vocabulary_filter: bool | None = None,
+                 cue_pass: bool | None = None,
                  labels: Mapping[str, str] | None = None,
                  onnx_file: str = DEFAULT_ONNX_FILE,
                  window_sentences: int = DEFAULT_WINDOW_SENTENCES) -> None:
@@ -155,7 +223,7 @@ class GlinerSource:
         if window_sentences < 1:
             raise ValueError(f"window_sentences must be at least 1, not {window_sentences}")
         self.threshold = _threshold(threshold)
-        self.common_word_filter = _common_word_filter(common_word_filter)
+        self.common_word_filter = _on_off(common_word_filter, COMMON_WORD_FILTER_ENV_VAR)
         self.labels = dict(labels if labels is not None else DEFAULT_LABELS)
         self.window_sentences = window_sentences
         self._temperature = float(config.get("logit_temperature") or 1.0)
@@ -167,6 +235,9 @@ class GlinerSource:
                                              providers=["CPUExecutionProvider"])
         self._common = (lexicon.load(lexicon.COMMON_LOWER_CASE) if self.common_word_filter
                         else frozenset())
+        self.vocabulary_filter = _on_off(vocabulary_filter, VOCABULARY_FILTER_ENV_VAR)
+        self.cue_pass = _on_off(cue_pass, CUE_PASS_ENV_VAR)
+        self._words, self._surnames = _load_vocabulary()
 
     def entities(self, text: str) -> list[tuple[int, int, str, float]]:
         """``(start, end, label, score)`` character spans in one model call over ``text``."""
@@ -191,22 +262,61 @@ class GlinerSource:
         return [(words[st][1], words[ed][2], names[c], score)
                 for st, ed, c, score in decode_token_level(probs[:, :len(names)], self.threshold)]
 
-    def _keep(self, span: str) -> bool:
-        tokens = [t.lower() for t in _LETTERS.findall(span)]
-        only_common = self.common_word_filter and all(t in self._common for t in tokens)
-        return bool(tokens) and not only_common
+    def _dull_part(self, part: str, initial: bool) -> bool:
+        low = part.lower()
+        named = _capitalised(part) and not initial
+        surname = self.vocabulary_filter and any(w in self._surnames for w in singulars(low))
+        if self.common_word_filter and low in _KIN:
+            # "son" and "cousin" are surnames too, but only "Mr. Son" is one
+            return not (surname and named)
+        if not self.vocabulary_filter or surname or named:
+            return False
+        return any(w in self._words for w in singulars(low))
+
+    def _dull(self, token: str, initial: bool) -> bool:
+        token = _POSSESSIVE.sub("", token)
+        if token.lower() in self._common:
+            return True
+        return all(self._dull_part(p, initial and i == 0) for i, p in enumerate(token.split("-")))
+
+    def _keep(self, text: str, start: int, end: int) -> bool:
+        """Whether ``text[start:end]`` holds a word that is not common, kin or plain dictionary."""
+        tokens = list(_LETTERS.finditer(text, start, end))
+        return bool(tokens) and not all(
+            self._dull(t.group(), _sentence_initial(text, t.start())) for t in tokens)
 
     def __call__(self, text: str) -> Iterable[Candidate]:
         sentences = list(_SENTENCE.finditer(text))
         # masks an earlier classifier pass already wrote
         held = [(m.start(), m.end()) for m in _PLACEHOLDER.finditer(text)]
         out: list[Candidate] = []
+
+        def add(off: int, found: list[tuple[int, int, str, float]], *, cued: bool) -> None:
+            for s, e, label, _ in found:
+                s, e = off + s, off + e
+                if any(s < he and hs < e for hs, he in held):
+                    continue
+                hit = [c for c in out if c.start < e and s < c.end] if cued else []
+                # a cued span replaces the window spans it contains ("Mary" → "Mary Okafor")
+                if any(not (s <= c.start and c.end <= e) or (s, e) == (c.start, c.end)
+                       for c in hit):
+                    continue
+                if self._keep(text, s, e):
+                    out[:] = [c for c in out if c not in hit]
+                    out.append(Candidate(text=text[s:e], start=s, end=e, kind=self.labels[label]))
+
         for i in range(0, len(sentences), self.window_sentences):
             off = sentences[i].start()
             end = sentences[min(i + self.window_sentences, len(sentences)) - 1].end()
-            for s, e, label, _ in self.entities(text[off:end]):
-                s, e = off + s, off + e
-                inside_mask = any(s < he and hs < e for hs, he in held)
-                if not inside_mask and self._keep(text[s:e]):
-                    out.append(Candidate(text=text[s:e], start=s, end=e, kind=self.labels[label]))
+            add(off, self.entities(text[off:end]), cued=False)
+        if self.cue_pass:
+            for i, m in enumerate(sentences):
+                if not _CUE.search(m.group()):
+                    continue
+                # "My mother's maiden name:" or a bare line puts the name in the next one
+                body = m.group().rstrip()
+                follows = i + 1 < len(sentences) and bool(body) and (
+                    body[-1] in "?:" or (m.group().endswith("\n") and body[-1] not in ".!"))
+                last = sentences[i + 1] if follows else m
+                add(m.start(), self.entities(text[m.start():last.end()]), cued=True)
         return out

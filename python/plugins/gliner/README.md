@@ -23,10 +23,16 @@ Precedence: the constructor argument, then the environment variable, then the de
 | `model_dir` | `VICARY_GLINER_MODEL_DIR` | required |
 | `threshold` | `VICARY_GLINER_THRESHOLD` | `0.4` |
 | `common_word_filter` | `VICARY_GLINER_COMMON_WORD_FILTER` (`on`/`off`) | `on` |
+| `vocabulary_filter` | `VICARY_GLINER_VOCABULARY_FILTER` (`on`/`off`) | `on` |
+| `cue_pass` | `VICARY_GLINER_CUE_PASS` (`on`/`off`) | `on` |
 
 **Threshold.** A span needs this confidence on its first word, its last word and every word between. Lower catches more names and masks more ordinary words.
 
-**Common-word filter.** vicary's own filters keep a common word a source contributes, so the model would otherwise mask "she", "mother" or "library". With the filter on, a span is dropped when every word in it is on vicary's `common_lower_case_words` list.
+**Common-word filter.** vicary's own filters keep a common word a source contributes, so the model would otherwise mask "she", "mother" or "library". With the filter on, a span is dropped when every word in it is on vicary's `common_lower_case_words` list or is a kinship word ("my dad", "great-grandpa").
+
+**Vocabulary filter.** This also drops a span when every word in it is a dictionary word, such as "simple library", unless the word, or its singular, is a surname at least 2,000 Americans carry ("baker", "Bakers", "hill"). A word capitalised mid-sentence ("we met Dawn") counts as a name and skips the dictionary check. A word at the start of a sentence or line, or in all caps, does not. A kinship word that is also a common surname ("son", "cousin", "parent") is kept only when it is capitalised mid-sentence ("Mr. Son"). A trailing possessive `'s` is stripped before any of these checks. The two lists ship in `src/vicary_gliner/data`, and `scripts/build_vocabulary.py` rebuilds them byte for byte from macOS's copy of Webster's Second International (public domain, pinned by SHA-256) and vicary's Census 2010 surname counts (public domain).
+
+**Cue pass.** The model reads six sentences per call, which is enough context to miss a name that the sentence alone shows. A mother's maiden name is the usual case. The cue pass re-runs the model on each sentence that mentions a mother (stepmom and mommy included, singular or plural), a marriage, a maiden or family name, or "née". When that sentence ends in a colon, a question mark, or a bare line break, the next one is included. A span is added if it overlaps nothing the window found, or if it contains the window's spans, which it then replaces ("Mary" becomes "Mary Okafor"). Expect about one extra model call per cued sentence.
 
 ## Tests
 

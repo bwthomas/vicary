@@ -46,6 +46,7 @@ BINARY_BY_DESIGN = frozenset({
     "asset/data/notability.txt.gz",
     "asset/data/fame.txt.gz",
     "conformance/census/surnames.txt.gz",
+    "python/plugins/gliner/src/vicary_gliner/data/dictionary_words.txt.gz",
 })
 
 #: Control characters that have no business in source. Tab is absent on purpose:

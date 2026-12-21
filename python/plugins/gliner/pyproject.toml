@@ -16,3 +16,7 @@ dependencies = ["vicary>=0.5.1", "onnxruntime>=1.17", "tokenizers>=0.15", "numpy
 # The parity test runs the reference `gliner` package beside this port.
 parity = ["gliner>=0.2.30", "pytest>=8"]
 dev = ["pytest>=8"]
+
+[tool.setuptools.package-data]
+# the vocabulary filter's lists, rebuilt by scripts/build_vocabulary.py
+vicary_gliner = ["data/*.txt", "data/*.txt.gz"]
