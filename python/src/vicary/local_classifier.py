@@ -629,8 +629,11 @@ def _word_pattern(literal: str) -> re.Pattern[str]:
     of the match and gets masked with the name.
     """
     lead, trail = _literal_boundaries(literal)
+    escaped = re.escape(literal)
+    # The lead is asserted after the literal, so the engine skips ahead to the literal.
+    behind = rf"(?<!\w{escaped})" if lead else ""
     return re.compile(
-        rf"{lead}{re.escape(literal)}{_POSSESSIVE_TAIL}{trail}", re.IGNORECASE
+        rf"{escaped}{behind}{_POSSESSIVE_TAIL}{trail}", re.IGNORECASE
     )
 
 

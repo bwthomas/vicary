@@ -3793,7 +3793,7 @@ def candidates_to_mask(
 _SURNAME_WORD = r"[" + _UPPER + r"][" + _LETTER + r"'’-]*"
 _SURNAME_ANY = r"[" + _LETTER + r"][" + _LETTER + r"'’-]*"
 _SURNAME_CUE = re.compile(
-    r"(?<![" + _LETTER + r"])(?:"
+    r"(?<![" + _LETTER + r"])(?:(?:"
     r"[Mm]aiden +[Nn]ame(?: +(?:was|is)| *[:,\-–—])(?: *(?:which|that|and +it) +(?:is|was))?"
     r"|(?:(?:[Ll]ast|[Ff]amily|[Mm]aiden|[Oo]ld|[Hh]er|[Mm]y +[Mm]om(?:'s|’s)) +[Nn]ame|[Ss]urname)"
     r" +used +to +be"
@@ -3803,9 +3803,9 @@ _SURNAME_CUE = re.compile(
     r"|(?:[Mm]y|[Oo]ur) +(?:[" + _LOWER + r"][" + _LOWER + r"'’]* +){0,2}"
     r"(?:[Ll]ast +[Nn]ame|[Ss]urname) +(?:was|is)"
     r") +(" + _SURNAME_ANY + r"(?: " + _SURNAME_WORD + r")?)"
-    r"|(?<![" + _LETTER + r"])(?:[Ll]ast +[Nn]ame|[Ss]urname) +was +("
+    r"|(?:[Ll]ast +[Nn]ame|[Ss]urname) +was +("
     + _SURNAME_ANY + r"(?: " + _SURNAME_WORD + r")?) +before(?![" + _LETTER + r"])"
-    r"|(?<![" + _LETTER + r"])(?:"
+    r"|(?:"
     r"(?:[Kk]ept|[Kk]eeps|[Kk]eep) +(?:her|his|their|my|our) +(?:(?:old|original) +)?"
     r"(?:family|maiden|last|old)"
     r" +name *[:,\-–—]?"
@@ -3813,15 +3813,16 @@ _SURNAME_CUE = re.compile(
     r" +(?:was|is) *[:,\-–—]?"
     r"|(?:still|was|is|called|named) +(?:[Mm]iss|[Mm]s\.?|[Mm]rs\.?)"
     r") +(" + _SURNAME_ANY + r"(?: " + _SURNAME_WORD + r")?)"
-    r"|(?<![" + _LETTER + r"])(?:was|were) +born +(" + _SURNAME_ANY + r")"
+    r"|(?:was|were) +born +(" + _SURNAME_ANY + r")"
     r"(?=,? +(?:and|but) +(?:took|changed|kept|became|then))"
-    r"|(?<![" + _LETTER + r"])(?:was|were) +an? +(" + _SURNAME_ANY + r")"
+    r"|(?:was|were) +an? +(" + _SURNAME_ANY + r")"
     r" +before +(?:she|he|they) +(?:got +)?married"
-    r"|(?<![" + _LETTER + r"])(?:was|were) +an? +(" + _SURNAME_ANY + r") +first"
+    r"|(?:was|were) +an? +(" + _SURNAME_ANY + r") +first"
     r"(?![" + _LETTER + r"])"
     r"(?=[^.!?\n]{0,40}?(?<![" + _LETTER + r"])(?:[Mm]om|[Mm]other|[Mm]um)(?![" + _LETTER + r"]))"
-    r"|(?<![" + _LETTER + r"])married,? +(?:my +(?:mom|mother|mum)|she) +was +an? +("
+    r"|married,? +(?:my +(?:mom|mother|mum)|she) +was +an? +("
     + _SURNAME_ANY + r")"
+    r")"
 )
 
 #: Words, lowercased, one of which every :data:`_SURNAME_CUE` alternative holds.
@@ -3848,11 +3849,12 @@ def _is_cued_surname(word: str) -> bool:
 #: mom married my dad, her last name was king", "everybody knew her as the youngest
 #: khurana girl". Without that sentence, "his last name is Capulet" is a book report.
 _SURNAME_CUE_IN_CONTEXT = re.compile(
-    r"(?<![" + _LETTER + r"])(?:[Hh]er|[Hh]is|[Tt]heir) +(?:(?:old|original|real) +)?"
+    r"(?<![" + _LETTER + r"])(?:(?:[Hh]er|[Hh]is|[Tt]heir) +(?:(?:old|original|real) +)?"
     r"(?:last|family|maiden) +name +(?:was|is) *[:,\-–—]? *(" + _SURNAME_ANY + r")"
-    r"|(?<![" + _LETTER + r"])(?:as|was|were|is|of) +(?:the +|one +of +the +)?"
+    r"|(?:as|was|were|is|of) +(?:the +|one +of +the +)?"
     r"(?:(?:youngest|oldest|eldest|middle|only|little|baby|last|first) +)?(" + _SURNAME_ANY + r")"
     r" +(?:girls?|sisters?|kids?|children|family|clan|household)(?![" + _LETTER + r"])"
+    r")"
 )
 #: Frames that name the mother's surname outright, so a lowercase one is masked even when it is
 #: an English word ("brown", "mall"): a maiden-name label with words before its colon ("maiden
@@ -3860,17 +3862,18 @@ _SURNAME_CUE_IN_CONTEXT = re.compile(
 #: dorham family", and a word the sentence then calls her old name ("the answer is mall, because
 #: that is my mom's old family name").
 _SURNAME_STRONG = re.compile(
-    r"(?<![" + _LETTER + r"])[Mm]aiden +[Nn]ame[^:\n.!?]{1,30}?: *("
+    r"(?<![" + _LETTER + r"])(?:[Mm]aiden +[Nn]ame[^:\n.!?]{1,30}?: *("
     + _SURNAME_ANY
     + r")(?![" + _LETTER + r"])"
-    r"|(?<![" + _LETTER + r"])(?:side|family),? +the +("
+    r"|(?:side|family),? +the +("
     + _SURNAME_ANY
     + r") +family(?![" + _LETTER + r"])"
-    r"|(?<![" + _LETTER + r"])("
+    r"|("
     + _SURNAME_ANY
     + r"),? +(?:because +|since +|as +)?(?:that|which|it)"
     r"(?:'s|’s| +is| +was) +(?:my +|her +)?(?:mom|mother|mum)(?:'s|’s) +(?:(?:old|original|first)"
     r" +)?(?:family|maiden|last) +name(?![" + _LETTER + r"])"
+    r")"
 )
 #: "my mom was born a valdivia": a surname at birth, in a sentence about a mother or a marriage.
 _BORN_A_SURNAME = re.compile(
@@ -4044,21 +4047,25 @@ _PLACE_TRAIL_LC = re.compile(
 )
 #: What every trailing frame above holds, in either case, so a text without it skips both
 #: trailing scans: "is my home…", "where i was born", "where my life started", "where it all began".
-_PLACE_TRAIL_FRAME = re.compile(
-    r"(?i:(?:is|was) +(?:my|our) +(?:home|birth)|(?:where|that) +(?:i|we) +(?:was|were) +born"
-    r"|where +(?:my|our) +(?:life|lives) +(?:start|began|begin)|where +it +all +(?:started|began))"
-)
+#: Read on :func:`_folded` text, where a case-sensitive literal matches as ignore-case does on the original.
+#: One pattern per opening word, since sre skips ahead to a literal head but not to an alternation.
+_PLACE_TRAIL_FRAME = tuple(re.compile(p) for p in (
+    r"is +(?:my|our) +(?:home|birth)", r"was +(?:my|our) +(?:home|birth)",
+    r"where +(?:i|we) +(?:was|were) +born", r"that +(?:i|we) +(?:was|were) +born",
+    r"where +(?:my|our) +(?:life|lives) +(?:start|began|begin)", r"where +it +all +(?:started|began)",
+))
 #: A parallel participle after "Born in X," shares its subject: "born in boise, raised in texas".
 _BORN_LEAD_GOES_ON = r"(?:and +)?(?:[Rr]aised|[Gg]rew +up|[Mm]oved|[Ll]ived)"
 #: A sentence that opens "Born in X," and goes on as the writer ("Born in Boise, I
 #: ..."): the participle's subject is the "I" or "we" after the comma.
+#: The lookbehinds follow the "B" so the engine skips ahead to a "b" rather than try them everywhere.
 _PLACE_BORN_LEAD = re.compile(
-    r"(?<![" + _LETTER + r"] )(?<![" + _LETTER + r"])[Bb]orn(?: +and +raised)? +in +("
+    r"[Bb](?<![" + _LETTER + r"] .)(?<![" + _LETTER + r"].)orn(?: +and +raised)? +in +("
     + _PLACE_WORD + r"(?: " + _PLACE_WORD + r"){0,2})"
     r"(?=, +(?:I|[Ww]e|" + _BORN_LEAD_GOES_ON + r")(?![" + _LETTER + r"]))"
 )
 _PLACE_BORN_LEAD_LC = re.compile(
-    r"(?<![" + _LETTER + r"] )(?<![" + _LETTER + r"])[Bb]orn(?: +and +raised)? +in +("
+    r"[Bb](?<![" + _LETTER + r"] .)(?<![" + _LETTER + r"].)orn(?: +and +raised)? +in +("
     + _PLACE_WORD_LC + r"(?: " + _PLACE_WORD_LC + r"){0,2})"
     r"(?=, +(?:[Ii]|[Ww]e|" + _BORN_LEAD_GOES_ON + r")(?![" + _LETTER + r"]))"
 )
@@ -4114,6 +4121,12 @@ _PLACE_THEN_TOWN = re.compile(
     r",? +(?:is|was) +(?:the|a|my|our) +(?:[" + _LOWER + r"]+ +){0,3}?"
     r"(?:town|city|village|hometown)(?![" + _LETTER + r"])"
 )
+#: Whether :data:`_PLACE_THEN_TOWN` matches anywhere: a match holds " is" or " was" at its
+#: last space, and one pattern per verb lets the engine skip ahead to it.
+_PLACE_THEN_TOWN_ANYWHERE = tuple(re.compile(
+    r" " + verb + r" +(?:the|a|my|our) +(?:[" + _LOWER + r"]+ +){0,3}?"
+    r"(?:town|city|village|hometown)(?![" + _LETTER + r"])"
+) for verb in ("is", "was"))
 
 
 def _place_reads_as_a_city(text: str, place: Candidate) -> bool:
@@ -4268,11 +4281,13 @@ _PLACE_IS_A_TOWN = re.compile(
 def _sentence_scoped_places(text: str) -> list[Candidate]:
     """Places a sentence ties to the writer from further off than a cue's own frame."""
     found = []
-    for rx, needs, frame in ((_PLACE_GONE_TO, _WHERE_BORN_LATER, _WHERE_BORN_LATER),
-                             (_PLACE_IS_A_TOWN, _FIRST_PERSON_LC, _PLACE_THEN_TOWN)):
+    for rx, needs in ((_PLACE_GONE_TO, _WHERE_BORN_LATER), (_PLACE_IS_A_TOWN, _FIRST_PERSON_LC)):
         # Each frame's own words must be somewhere in the text before its scan can match.
-        if not (_has(text, "town", "city", "village") if frame is _PLACE_THEN_TOWN
-                else "born" in text.lower()) or not frame.search(text):
+        if rx is _PLACE_IS_A_TOWN:
+            if not (_has(text, "town", "city", "village")
+                    and any(f.search(text) for f in _PLACE_THEN_TOWN_ANYWHERE)):
+                continue
+        elif "born" not in text.lower() or not _WHERE_BORN_LATER.search(text):
             continue
         for m in rx.finditer(text):
             sentence = _sentence_text(text, m.start(), m.end())
@@ -4297,23 +4312,25 @@ def _sentence_scoped_places(text: str) -> list[Candidate]:
     return found
 
 
-_MY_HOME_OR_BIRTH = re.compile(r"(?:my|our) +(?:home|birth)")
+_MY_HOME_OR_BIRTH = (re.compile(r"my +(?:home|birth)"), re.compile(r"our +(?:home|birth)"))
 _IT_ALL_BEGAN = re.compile(r"all +(?:started|began)")
 
 
 def _place_trail_possible(folded: str) -> bool:
     """False only when :data:`_PLACE_TRAIL_FRAME` cannot match: each alternative's words."""
-    return ("born" in folded or bool(_MY_HOME_OR_BIRTH.search(folded))
+    return ("born" in folded or any(rx.search(folded) for rx in _MY_HOME_OR_BIRTH)
             or ("where" in folded and (_has(folded, "life", "lives")
                                        or bool(_IT_ALL_BEGAN.search(folded)))))
 
 
 #: What every :data:`_PLACE_CUE_HEAD` alternative spells, on the folded text, beyond the
 #: words :func:`_place_cue_possible` checks alone. "from" is checked by what precedes it.
+#: Each opens on a literal word, as :data:`_PLACE_TRAIL_FRAME` does.
 _PLACE_CUE_LITERALS = tuple(re.compile(p) for p in (
-    r"raised +in", r"grew +up +in", r"liv(?:e|ed|ing) +in", r"(?:home|birth) *(?:town|place)",
-    r"place +of +birth", r"(?:home|house|apartment|town) +(?:is|was)", r"had +(?:me|us) +in",
-    r"(?:baby|babies|little|tiny) +in",
+    r"raised +in", r"grew +up +in", r"liv(?:e|ed|ing) +in", r"home *(?:town|place)",
+    r"birth *(?:town|place)", r"place +of +birth", r"home +(?:is|was)", r"house +(?:is|was)",
+    r"apartment +(?:is|was)", r"town +(?:is|was)", r"had +(?:me|us) +in", r"bab(?:y|ies) +in",
+    r"little +in", r"tiny +in",
 ))
 #: The words a "from" alternative puts before "from" (and an optional "originally").
 _BEFORE_FROM = ("'m", "’m", "am", "was", "'re", "’re", "are", "were", "is", "came", "comes", "come")
@@ -4345,7 +4362,7 @@ def cued_places(text: str) -> list[Candidate]:
     if not any(word in lowered for word in _PLACE_CUE_WORDS_LOWER):
         return _lowercase_city_divisions(text) + _sentence_scoped_places(text)
     folded = _folded(text)
-    trails = _place_trail_possible(folded) and _PLACE_TRAIL_FRAME.search(text) is not None
+    trails = _place_trail_possible(folded) and any(rx.search(folded) for rx in _PLACE_TRAIL_FRAME)
     cues = _place_cue_possible(folded) and _PLACE_CUE_HEAD_ANY.search(text) is not None
     born = "orn" in text
     found = _lowercase_city_divisions(text) + _sentence_scoped_places(text) + [

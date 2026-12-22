@@ -44,6 +44,15 @@ _DIGIT_RUN = re.compile(r"[0-9]+")
 _DIGITS = "0123456789"
 
 
+def _scan_start(text: str) -> int:
+    """Where a date can first begin: the first digit, less the whitespace before it and a
+    month word with its period (``September.`` is the longest, ten characters)."""
+    start = min(i for i in map(text.find, _DIGITS) if i >= 0)
+    while start > 0 and text[start - 1].isspace():
+        start -= 1
+    return max(0, start - 10)
+
+
 def longest_digit_run(text: str) -> int:
     """Length of the longest run of ASCII digits in ``text``; one pass answers both gates."""
     if not any(d in text for d in _DIGITS):
@@ -59,7 +68,7 @@ def full_dates(text: str) -> Iterator[tuple[int, int, tuple[int, int, int]]]:
         return
     scan = _FULL_DATE if run >= 4 else _NUMERIC_ONLY
     this_year = datetime.date.today().year
-    for m in scan.finditer(text):
+    for m in scan.finditer(text, _scan_start(text)):
         g = m.groups()
         if g[0] is not None:
             month, day, year = int(g[0]), int(g[2]), int(g[3])

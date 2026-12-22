@@ -1101,7 +1101,7 @@ module Vicary
     SURNAME_WORD = "[#{UPPER}][#{LETTER}'’-]*"
     SURNAME_ANY = "[#{LETTER}][#{LETTER}'’-]*"
     SURNAME_CUE = Regexp.new(
-      "(?<![#{LETTER}])(?:" \
+      "(?<![#{LETTER}])(?:(?:" \
       "[Mm]aiden +[Nn]ame(?: +(?:was|is)| *[:,\\-–—])(?: *(?:which|that|and +it) +(?:is|was))?" \
       "|(?:(?:[Ll]ast|[Ff]amily|[Mm]aiden|[Oo]ld|[Hh]er|[Mm]y +[Mm]om(?:'s|’s)) +[Nn]ame|[Ss]urname)" \
       " +used +to +be" \
@@ -1111,9 +1111,9 @@ module Vicary
       "|(?:[Mm]y|[Oo]ur) +(?:[#{LOWER}][#{LOWER}'’]* +){0,2}" \
       "(?:[Ll]ast +[Nn]ame|[Ss]urname) +(?:was|is)" \
       ") +(#{SURNAME_ANY}(?: #{SURNAME_WORD})?)" \
-      "|(?<![#{LETTER}])(?:[Ll]ast +[Nn]ame|[Ss]urname) +was +(" \
+      "|(?:[Ll]ast +[Nn]ame|[Ss]urname) +was +(" \
       "#{SURNAME_ANY}(?: #{SURNAME_WORD})?) +before(?![#{LETTER}])" \
-      "|(?<![#{LETTER}])(?:" \
+      "|(?:" \
       "(?:[Kk]ept|[Kk]eeps|[Kk]eep) +(?:her|his|their|my|our) +(?:(?:old|original) +)?" \
       "(?:family|maiden|last|old)" \
       " +name *[:,\\-–—]?" \
@@ -1121,35 +1121,38 @@ module Vicary
       " +(?:was|is) *[:,\\-–—]?" \
       "|(?:still|was|is|called|named) +(?:[Mm]iss|[Mm]s\\.?|[Mm]rs\\.?)" \
       ") +(#{SURNAME_ANY}(?: #{SURNAME_WORD})?)" \
-      "|(?<![#{LETTER}])(?:was|were) +born +(#{SURNAME_ANY})" \
+      "|(?:was|were) +born +(#{SURNAME_ANY})" \
       "(?=,? +(?:and|but) +(?:took|changed|kept|became|then))" \
-      "|(?<![#{LETTER}])(?:was|were) +an? +(#{SURNAME_ANY})" \
+      "|(?:was|were) +an? +(#{SURNAME_ANY})" \
       " +before +(?:she|he|they) +(?:got +)?married" \
-      "|(?<![#{LETTER}])(?:was|were) +an? +(#{SURNAME_ANY}) +first(?![#{LETTER}])" \
+      "|(?:was|were) +an? +(#{SURNAME_ANY}) +first(?![#{LETTER}])" \
       "(?=[^.!?\\n]{0,40}?(?<![#{LETTER}])(?:[Mm]om|[Mm]other|[Mm]um)(?![#{LETTER}]))" \
-      "|(?<![#{LETTER}])married,? +(?:my +(?:mom|mother|mum)|she) +was +an? +(#{SURNAME_ANY})",
+      "|married,? +(?:my +(?:mom|mother|mum)|she) +was +an? +(#{SURNAME_ANY})" \
+      ")",
     )
 
     # Surname cues that hold only in a sentence about a mother or a marriage: "before my
     # mom married my dad, her last name was king", "everybody knew her as the youngest
     # khurana girl". Without that sentence, "his last name is Capulet" is a book report.
     SURNAME_CUE_IN_CONTEXT = Regexp.new(
-      "(?<![#{LETTER}])(?:[Hh]er|[Hh]is|[Tt]heir) +(?:(?:old|original|real) +)?" \
+      "(?<![#{LETTER}])(?:(?:[Hh]er|[Hh]is|[Tt]heir) +(?:(?:old|original|real) +)?" \
       "(?:last|family|maiden) +name +(?:was|is) *[:,\\-–—]? *(#{SURNAME_ANY})" \
-      "|(?<![#{LETTER}])(?:as|was|were|is|of) +(?:the +|one +of +the +)?" \
+      "|(?:as|was|were|is|of) +(?:the +|one +of +the +)?" \
       "(?:(?:youngest|oldest|eldest|middle|only|little|baby|last|first) +)?(#{SURNAME_ANY})" \
-      " +(?:girls?|sisters?|kids?|children|family|clan|household)(?![#{LETTER}])",
+      " +(?:girls?|sisters?|kids?|children|family|clan|household)(?![#{LETTER}])" \
+      ")",
     )
     # Frames that name the mother's surname outright, so a lowercase one is masked even when it is
     # an English word ("brown", "mall"): a maiden-name label with words before its colon ("maiden
     # name of mother: berry"), "on mom's side, the dorham family", and a word the sentence then
     # calls her old name ("the answer is mall, because that is my mom's old family name").
     SURNAME_STRONG = Regexp.new(
-      "(?<![#{LETTER}])[Mm]aiden +[Nn]ame[^:\\n.!?]{1,30}?: *(#{SURNAME_ANY})(?![#{LETTER}])" \
-      "|(?<![#{LETTER}])(?:side|family),? +the +(#{SURNAME_ANY}) +family(?![#{LETTER}])" \
-      "|(?<![#{LETTER}])(#{SURNAME_ANY}),? +(?:because +|since +|as +)?(?:that|which|it)" \
+      "(?<![#{LETTER}])(?:[Mm]aiden +[Nn]ame[^:\\n.!?]{1,30}?: *(#{SURNAME_ANY})(?![#{LETTER}])" \
+      "|(?:side|family),? +the +(#{SURNAME_ANY}) +family(?![#{LETTER}])" \
+      "|(#{SURNAME_ANY}),? +(?:because +|since +|as +)?(?:that|which|it)" \
       "(?:'s|’s| +is| +was) +(?:my +|her +)?(?:mom|mother|mum)(?:'s|’s) +(?:(?:old|original|first)" \
-      " +)?(?:family|maiden|last) +name(?![#{LETTER}])",
+      " +)?(?:family|maiden|last) +name(?![#{LETTER}])" \
+      ")",
     )
     # "my mom was born a valdivia": a surname at birth, in a sentence about a mother or a marriage.
     BORN_A_SURNAME = Regexp.new(
