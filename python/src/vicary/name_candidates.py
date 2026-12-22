@@ -346,7 +346,10 @@ _LOWER_TOKEN = re.compile(rf"\b[{_LOWER}][{_LOWER}'’-]*")
 
 @functools.lru_cache(maxsize=1)
 def _lower_tokens(text: str) -> tuple[tuple[str, int, int], ...]:
-    """Each :data:`_LOWER_TOKEN` in ``text`` with its offsets; both lowercase routes read the same essay."""
+    """Each :data:`_LOWER_TOKEN` in ``text`` with its offsets.
+
+    Both lowercase routes read the same essay.
+    """
     return tuple([(m[0], m.start(), m.end()) for m in _LOWER_TOKEN.finditer(text)])
 
 
@@ -3630,13 +3633,13 @@ def candidates_to_mask(
     # "a research paper on Walt Disney" vouches for "Walt Disney died before…".
     # Read a spelling at a time, only for the names ``uncued_namesake`` is asked about.
     cue_pool = candidates
-    cued: dict[str, bool] = {}
+    public_cue_memo: dict[str, bool] = {}
 
     def publicly_cued(name: str) -> bool:
-        if name not in cued:
-            cued[name] = any(has_public_cue(text, c.start, c.end)
-                             for c in cue_pool if c.text.lower() == name)
-        return cued[name]
+        if name not in public_cue_memo:
+            public_cue_memo[name] = any(has_public_cue(text, c.start, c.end)
+                                        for c in cue_pool if c.text.lower() == name)
+        return public_cue_memo[name]
 
     def uncued_namesake(c: Candidate) -> bool:
         return not publicly_cued(c.text.lower()) and puts_the_writer_beside_an_uncued_name(
@@ -4052,19 +4055,23 @@ _PLACE_TRAIL_LC = re.compile(
     r"))"
 )
 #: What every trailing frame above holds, in either case, so a text without it skips both
-#: trailing scans: "is my home…", "where i was born", "where my life started", "where it all began".
-#: Read on :func:`_folded` text, where a case-sensitive literal matches as ignore-case does on the original.
+#: trailing scans: "is my home…", "where i was born", "where my life started",
+#: "where it all began".
+#: Read on :func:`_folded` text, where a case-sensitive literal matches as ignore-case
+#: does on the original.
 #: One pattern per opening word, since sre skips ahead to a literal head but not to an alternation.
 _PLACE_TRAIL_FRAME = tuple(re.compile(p) for p in (
     r"is +(?:my|our) +(?:home|birth)", r"was +(?:my|our) +(?:home|birth)",
     r"where +(?:i|we) +(?:was|were) +born", r"that +(?:i|we) +(?:was|were) +born",
-    r"where +(?:my|our) +(?:life|lives) +(?:start|began|begin)", r"where +it +all +(?:started|began)",
+    r"where +(?:my|our) +(?:life|lives) +(?:start|began|begin)",
+    r"where +it +all +(?:started|began)",
 ))
 #: A parallel participle after "Born in X," shares its subject: "born in boise, raised in texas".
 _BORN_LEAD_GOES_ON = r"(?:and +)?(?:[Rr]aised|[Gg]rew +up|[Mm]oved|[Ll]ived)"
 #: A sentence that opens "Born in X," and goes on as the writer ("Born in Boise, I
 #: ..."): the participle's subject is the "I" or "we" after the comma.
-#: The lookbehinds follow the "B" so the engine skips ahead to a "b" rather than try them everywhere.
+#: The lookbehinds follow the "B" so the engine skips ahead to a "b" rather than try
+#: them everywhere.
 _PLACE_BORN_LEAD = re.compile(
     r"[Bb](?<![" + _LETTER + r"] .)(?<![" + _LETTER + r"].)orn(?: +and +raised)? +in +("
     + _PLACE_WORD + r"(?: " + _PLACE_WORD + r"){0,2})"

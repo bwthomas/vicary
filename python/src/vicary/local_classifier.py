@@ -40,10 +40,11 @@ from dataclasses import dataclass, field
 
 from vicary import _re as re
 from vicary import _whitespace as _ws
-from vicary import categories, dates, identifiers, lexicon
+from vicary import categories, dates, identifiers
 from vicary.fame import DEFAULT_FULL_NAME_MIN_SITELINKS, check_full_name_min_sitelinks
 from vicary.gazetteer import bound
 from vicary.name_candidates import (
+    _STOP_WORDS,
     DEFAULT_LITERARY_CUE_WINDOW,
     DEFAULT_PLACE_OF_BIRTH_KEEP,
     Candidate,
@@ -54,7 +55,6 @@ from vicary.name_candidates import (
     PlaceholderMinter,
     SettlementOracle,
     TitleOracle,
-    _STOP_WORDS,
     _folded,
     candidates_to_mask,
     check_literary_cue_window,

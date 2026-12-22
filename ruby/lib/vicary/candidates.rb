@@ -3750,10 +3750,10 @@ module Vicary
         # A full name the document cues as public once is the public one everywhere in it.
         # Read a spelling at a time, only for the names uncued_namesake is asked about.
         cue_pool = candidates
-        cued = {}
+        public_cue_memo = {}
         publicly_cued = lambda do |name|
-          cued.fetch(name) do
-            cued[name] = cue_pool.any? { |c| c.text.downcase == name && public_cue?(text, c.start, c.end) }
+          public_cue_memo.fetch(name) do
+            public_cue_memo[name] = cue_pool.any? { |c| c.text.downcase == name && public_cue?(text, c.start, c.end) }
           end
         end
         uncued_namesake = lambda do |c|
