@@ -133,6 +133,11 @@ const SMART_QUOTE_PATTERN = new RegExp(
 /** Letters and digits, matching Python's Unicode-aware `str.isalnum()`. */
 const ALNUM = /[\p{L}\p{N}]/u;
 
+/** Any non-ASCII character; a name with none takes {@link normalize}'s one-pass path. */
+const NOT_ASCII = /[^\x00-\x7f]/;
+/** What {@link normalize} turns into a space in an ASCII name, run by run. */
+const ASCII_SEPARATORS = /[^a-z0-9'-]+/g;
+
 /**
  * The asset is absent, unreadable, or not the shape this reader understands.
  *
@@ -172,6 +177,20 @@ export class GazetteerAssetError extends Error {
  * prose the conformance frames carry.
  */
 export function normalize(name: string): string {
+  // ASCII has no smart quote, decomposition or mark, and its letters and digits are
+  // [a-z0-9] once lowered: one pass gives what the walk below gives.
+  let key = NOT_ASCII.test(name) ? foldedKey(name) : name.toLowerCase().replace(ASCII_SEPARATORS, " ").trim();
+  for (const clitic of ["'s", "s'"]) {
+    if (key.endsWith(clitic) && Array.from(key).length > clitic.length + 1) {
+      key = stripWs(key.slice(0, -clitic.length).replace(/'+$/, ""));
+      break;
+    }
+  }
+  return key;
+}
+
+/** {@link normalize}'s key before the clitic, for a name with any non-ASCII character. */
+function foldedKey(name: string): string {
   let folded = name.replace(
     SMART_QUOTE_PATTERN,
     (char) => SMART_QUOTES.get(char) ?? char,
@@ -180,21 +199,13 @@ export function normalize(name: string): string {
   folded = folded.replace(/\p{M}/gu, "");
   folded = folded.toLowerCase();
 
-  let key = Array.from(folded, (char) =>
+  return Array.from(folded, (char) =>
     ALNUM.test(char) || char === "'" || char === "-" ? char : " ",
   )
     .join("")
     .split(" ")
     .filter((token) => token !== "")
     .join(" ");
-
-  for (const clitic of ["'s", "s'"]) {
-    if (key.endsWith(clitic) && Array.from(key).length > clitic.length + 1) {
-      key = stripWs(key.slice(0, -clitic.length).replace(/'+$/, ""));
-      break;
-    }
-  }
-  return key;
 }
 
 const EMPTY: ReadonlySet<string> = new Set<string>();

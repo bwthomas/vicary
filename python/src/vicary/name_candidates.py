@@ -3917,11 +3917,15 @@ def labelled_names(text: str) -> list[Candidate]:
 #: The only non-ASCII characters an ignore-case pattern matches to an ASCII letter. Mapped
 #: before ``lower()``, a word an ignore-case match spells is in the copy as written.
 _FOLD_ONTO_ASCII = str.maketrans({"\u0130": "i", "\u0131": "i", "\u017f": "s", "\u212a": "k"})
+_FOLD_KEYS = tuple(map(chr, _FOLD_ONTO_ASCII))
 
 
 def _folded(text: str) -> str:
     """``text`` lowered, after the characters an ignore-case ASCII letter also matches."""
-    return (text if text.isascii() else text.translate(_FOLD_ONTO_ASCII)).lower()
+    # A text holding none of the four is its own translation, and translate is the slow part.
+    if text.isascii() or not any(k in text for k in _FOLD_KEYS):
+        return text.lower()
+    return text.translate(_FOLD_ONTO_ASCII).lower()
 
 
 def _has(text: str, *words: str) -> bool:
