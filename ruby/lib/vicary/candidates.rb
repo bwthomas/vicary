@@ -3748,9 +3748,16 @@ module Vicary
         # By identity: a source span can equal a native one and must still lose to it.
         from_source = Set.new.compare_by_identity.merge(contributed)
         # A full name the document cues as public once is the public one everywhere in it.
-        publicly_cued = Set.new(candidates.select { |c| public_cue?(text, c.start, c.end) }.map { |c| c.text.downcase })
+        # Read a spelling at a time, only for the names uncued_namesake is asked about.
+        cue_pool = candidates
+        cued = {}
+        publicly_cued = lambda do |name|
+          cued.fetch(name) do
+            cued[name] = cue_pool.any? { |c| c.text.downcase == name && public_cue?(text, c.start, c.end) }
+          end
+        end
         uncued_namesake = lambda do |c|
-          !publicly_cued.include?(c.text.downcase) && puts_the_writer_beside_an_uncued_name?(text, c.start, c.end)
+          !publicly_cued.call(c.text.downcase) && puts_the_writer_beside_an_uncued_name?(text, c.start, c.end)
         end
         established =
           if corroborate && !notable.nil?

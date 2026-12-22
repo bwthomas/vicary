@@ -3628,12 +3628,18 @@ def candidates_to_mask(
     from_source = {id(c) for c in contributed}
     # A full name the document cues as public once is the public one everywhere in it:
     # "a research paper on Walt Disney" vouches for "Walt Disney died before…".
-    publicly_cued = frozenset(
-        c.text.lower() for c in candidates if has_public_cue(text, c.start, c.end)
-    )
+    # Read a spelling at a time, only for the names ``uncued_namesake`` is asked about.
+    cue_pool = candidates
+    cued: dict[str, bool] = {}
+
+    def publicly_cued(name: str) -> bool:
+        if name not in cued:
+            cued[name] = any(has_public_cue(text, c.start, c.end)
+                             for c in cue_pool if c.text.lower() == name)
+        return cued[name]
 
     def uncued_namesake(c: Candidate) -> bool:
-        return c.text.lower() not in publicly_cued and puts_the_writer_beside_an_uncued_name(
+        return not publicly_cued(c.text.lower()) and puts_the_writer_beside_an_uncued_name(
             text, c.start, c.end
         )
 
