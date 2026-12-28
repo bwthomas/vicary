@@ -22,6 +22,9 @@ A six-sentence window misses a name the sentence alone would show, most often a
 mother's maiden name. The cue pass re-runs the model on each sentence that mentions
 a mother, a marriage or a family name, and adds what it finds.
 
+Text typed all in lower case gives the model no capitals to go on, so it is read one
+sentence at a time at a lower threshold. Text with any capital is unaffected.
+
 Configuration, most specific first: the constructor argument, then the
 ``VICARY_GLINER_*`` environment variable, then the default. An empty variable counts
 as unset, as it does in :mod:`vicary.config`.
@@ -45,8 +48,9 @@ from vicary import lexicon
 from vicary.name_candidates import Candidate
 
 __all__ = [
-    "DEFAULT_LABELS", "DEFAULT_ONNX_FILE", "DEFAULT_THRESHOLD", "DEFAULT_WINDOW_SENTENCES",
-    "MODEL_DIR_ENV_VAR", "THRESHOLD_ENV_VAR", "COMMON_WORD_FILTER_ENV_VAR",
+    "DEFAULT_LABELS", "DEFAULT_LOWERCASE_THRESHOLD", "DEFAULT_LOWERCASE_WINDOW_SENTENCES",
+    "DEFAULT_ONNX_FILE", "DEFAULT_THRESHOLD", "DEFAULT_WINDOW_SENTENCES",
+    "LOWERCASE_THRESHOLD_ENV_VAR", "MODEL_DIR_ENV_VAR", "THRESHOLD_ENV_VAR", "COMMON_WORD_FILTER_ENV_VAR",
     "VOCABULARY_FILTER_ENV_VAR", "CUE_PASS_ENV_VAR",
     "GlinerSource", "decode_token_level", "singulars", "split_words",
 ]
@@ -55,6 +59,8 @@ __all__ = [
 MODEL_DIR_ENV_VAR = "VICARY_GLINER_MODEL_DIR"
 #: Confidence a span needs on its start, end and every inside word (0 < t < 1).
 THRESHOLD_ENV_VAR = "VICARY_GLINER_THRESHOLD"
+#: The same, for text typed all in lower case.
+LOWERCASE_THRESHOLD_ENV_VAR = "VICARY_GLINER_LOWERCASE_THRESHOLD"
 #: ``on`` (default) or ``off``: drop spans made only of common lower-case words.
 COMMON_WORD_FILTER_ENV_VAR = "VICARY_GLINER_COMMON_WORD_FILTER"
 #: ``on`` (default) or ``off``: also drop spans made only of dictionary words that are
@@ -68,9 +74,14 @@ CUE_PASS_ENV_VAR = "VICARY_GLINER_CUE_PASS"
 #: native left, for about +0.7 false masks per essay. 0.3 catches about 94% for
 #: about +2.
 DEFAULT_THRESHOLD = 0.4
+#: For text typed all in lower case, chosen 2026-12-27 on 1,680 lowercase held-out cases and
+#: 480 lowercased ASAP essays: leaks fell from 62 to 29 with none new, and ordinary words
+#: hidden rose from 0.38 to 1.21 an essay. 0.2 left 26 leaks and hid 1.82.
+DEFAULT_LOWERCASE_THRESHOLD = 0.3
 DEFAULT_ONNX_FILE = "onnx/model_quint8.onnx"
 #: Sentences per model call. The model sees a window, not the whole essay.
 DEFAULT_WINDOW_SENTENCES = 6
+DEFAULT_LOWERCASE_WINDOW_SENTENCES = 1
 #: GLiNER label → the Candidate kind it becomes.
 DEFAULT_LABELS: Mapping[str, str] = {
     "name": "NAME", "first name": "NAME", "last name": "NAME",
@@ -173,13 +184,19 @@ def _env(name: str) -> str | None:
     return value or None
 
 
-def _threshold(value: float | None) -> float:
+def _threshold(value: float | None, var: str = THRESHOLD_ENV_VAR,
+               default: float = DEFAULT_THRESHOLD) -> float:
     if value is None:
-        raw = _env(THRESHOLD_ENV_VAR)
-        value = DEFAULT_THRESHOLD if raw is None else float(raw)
+        raw = _env(var)
+        value = default if raw is None else float(raw)
     if not (0.0 < value < 1.0) or math.isnan(value):
         raise ValueError(f"GLiNER threshold must be between 0 and 1, not {value!r}")
     return float(value)
+
+
+def _all_lower_case(text: str) -> bool:
+    """Whether ``text`` was typed all in lower case, ignoring the masks vicary already wrote."""
+    return _PLACEHOLDER.sub("", text).islower()
 
 
 def _on_off(value: bool | None, var: str) -> bool:
@@ -210,7 +227,9 @@ class GlinerSource:
                  cue_pass: bool | None = None,
                  labels: Mapping[str, str] | None = None,
                  onnx_file: str = DEFAULT_ONNX_FILE,
-                 window_sentences: int = DEFAULT_WINDOW_SENTENCES) -> None:
+                 window_sentences: int = DEFAULT_WINDOW_SENTENCES,
+                 lowercase_threshold: float | None = None,
+                 lowercase_window_sentences: int = DEFAULT_LOWERCASE_WINDOW_SENTENCES) -> None:
         where = model_dir if model_dir is not None else _env(MODEL_DIR_ENV_VAR)
         if where is None:
             raise ValueError(
@@ -220,9 +239,14 @@ class GlinerSource:
         if config.get("span_mode") != "token_level":
             raise ValueError("GlinerSource runs token-level GLiNER exports, "
                              f"not span_mode={config.get('span_mode')!r}")
-        if window_sentences < 1:
-            raise ValueError(f"window_sentences must be at least 1, not {window_sentences}")
+        for name, size in (("window_sentences", window_sentences),
+                           ("lowercase_window_sentences", lowercase_window_sentences)):
+            if size < 1:
+                raise ValueError(f"{name} must be at least 1, not {size}")
         self.threshold = _threshold(threshold)
+        self.lowercase_threshold = _threshold(
+            lowercase_threshold, LOWERCASE_THRESHOLD_ENV_VAR, DEFAULT_LOWERCASE_THRESHOLD)
+        self.lowercase_window_sentences = lowercase_window_sentences
         self.common_word_filter = _on_off(common_word_filter, COMMON_WORD_FILTER_ENV_VAR)
         self.labels = dict(labels if labels is not None else DEFAULT_LABELS)
         self.window_sentences = window_sentences
@@ -239,8 +263,12 @@ class GlinerSource:
         self.cue_pass = _on_off(cue_pass, CUE_PASS_ENV_VAR)
         self._words, self._surnames = _load_vocabulary()
 
-    def entities(self, text: str) -> list[tuple[int, int, str, float]]:
-        """``(start, end, label, score)`` character spans in one model call over ``text``."""
+    def entities(self, text: str,
+                 threshold: float | None = None) -> list[tuple[int, int, str, float]]:
+        """``(start, end, label, score)`` character spans in one model call over ``text``.
+
+        ``threshold`` defaults to the source's own."""
+        threshold = self.threshold if threshold is None else threshold
         words = split_words(text)
         if not words:
             return []
@@ -260,7 +288,7 @@ class GlinerSource:
         probs = _sigmoid(logits / self._temperature + self._bias)
         names = list(self.labels)
         return [(words[st][1], words[ed][2], names[c], score)
-                for st, ed, c, score in decode_token_level(probs[:, :len(names)], self.threshold)]
+                for st, ed, c, score in decode_token_level(probs[:, :len(names)], threshold)]
 
     def _dull_part(self, part: str, initial: bool) -> bool:
         low = part.lower()
@@ -286,10 +314,21 @@ class GlinerSource:
             self._dull(t.group(), _sentence_initial(text, t.start())) for t in tokens)
 
     def __call__(self, text: str) -> Iterable[Candidate]:
+        window, threshold = self.window_sentences, self.threshold
+        if _all_lower_case(text):
+            window, threshold = self.lowercase_window_sentences, self.lowercase_threshold
         sentences = list(_SENTENCE.finditer(text))
         # masks an earlier classifier pass already wrote
         held = [(m.start(), m.end()) for m in _PLACEHOLDER.finditer(text)]
         out: list[Candidate] = []
+        read: dict[tuple[int, int], list[tuple[int, int, str, float]]] = {}
+
+        def find(start: int, end: int) -> list[tuple[int, int, str, float]]:
+            if (start, end) not in read:
+                # with no word worth keeping here, no span inside it could be kept either
+                read[start, end] = (self.entities(text[start:end], threshold)
+                                    if self._keep(text, start, end) else [])
+            return read[start, end]
 
         def add(off: int, found: list[tuple[int, int, str, float]], *, cued: bool) -> None:
             for s, e, label, _ in found:
@@ -305,10 +344,10 @@ class GlinerSource:
                     out[:] = [c for c in out if c not in hit]
                     out.append(Candidate(text=text[s:e], start=s, end=e, kind=self.labels[label]))
 
-        for i in range(0, len(sentences), self.window_sentences):
+        for i in range(0, len(sentences), window):
             off = sentences[i].start()
-            end = sentences[min(i + self.window_sentences, len(sentences)) - 1].end()
-            add(off, self.entities(text[off:end]), cued=False)
+            end = sentences[min(i + window, len(sentences)) - 1].end()
+            add(off, find(off, end), cued=False)
         if self.cue_pass:
             for i, m in enumerate(sentences):
                 if not _CUE.search(m.group()):
@@ -318,5 +357,5 @@ class GlinerSource:
                 follows = i + 1 < len(sentences) and bool(body) and (
                     body[-1] in "?:" or (m.group().endswith("\n") and body[-1] not in ".!"))
                 last = sentences[i + 1] if follows else m
-                add(m.start(), self.entities(text[m.start():last.end()]), cued=True)
+                add(m.start(), find(m.start(), last.end()), cued=True)
         return out

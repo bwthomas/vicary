@@ -247,7 +247,7 @@ def test_cue_pass_reruns_only_cued_sentences_and_never_overlaps():
     text = "We read a book. My mom's maiden name is sidhu. Then lunch."
     calls = []
 
-    def entities(chunk):
+    def entities(chunk, threshold):
         calls.append(chunk)
         at = chunk.find("sidhu")
         return [(at, at + 5, "name", 0.9)] if at >= 0 and len(chunk) < 40 else []
@@ -264,24 +264,48 @@ def test_cue_pass_reruns_only_cued_sentences_and_never_overlaps():
 def test_cue_sentence_ending_in_a_colon_takes_the_next_line():
     text = "Mother's maiden name:\nOkafor\nGrade: 7"
     seen = []
-    _cue_source(lambda chunk: seen.append(chunk) or [])(text)
+    _cue_source(lambda chunk, _: seen.append(chunk) or [])(text)
     assert seen[-1] == "Mother's maiden name:\nOkafor\n"
 
 
 def _cue_source(entities, vocabulary: bool = False) -> vg.GlinerSource:
     source = _filtering_source(vocabulary)
     source.labels, source.window_sentences, source.cue_pass = dict(vg.DEFAULT_LABELS), 6, True
+    source.threshold, source.lowercase_threshold, source.lowercase_window_sentences = 0.4, 0.3, 1
     source.entities = entities
     return source
 
 
 def _spans_of(text: str, *spans: str, cue_only: bool = False):
     # an ``entities`` stub that finds ``spans``; with cue_only, only in calls shorter than text
-    def entities(chunk):
+    def entities(chunk, threshold):
         if cue_only and len(chunk) >= len(text):
             return []
         return [(chunk.find(w), chunk.find(w) + len(w), "name", 0.9) for w in spans if w in chunk]
     return entities
+
+
+def test_text_left_unread_holds_no_word_the_filter_would_keep():
+    # the stub finds every word, so a name missing below was skipped, not missed by the model
+    read = []
+
+    def entities(chunk, threshold):
+        read.append(chunk)
+        return [(m.start(), m.end(), "name", 0.9) for m in vg._WORD.finditer(chunk)]
+
+    source = _cue_source(entities, vocabulary=True)
+    source.cue_pass = False
+    for text, names in (
+            ("We met the library. We met Okafor.", ["Okafor"]),
+            ("The library\nand the O'Malley's garden", ["O", "Malley"]),
+            ("my friend's library: Sidhu", ["friend", "Sidhu"]),
+            ("We met the teacher’s dog. My library's garden.", []),
+            ("we met the teacher and\nmet okafor", ["okafor"])):
+        want = [(m.start(), m.end()) for m in vg._WORD.finditer(text)
+                if source._keep(text, m.start(), m.end())]
+        assert [(c.start, c.end) for c in source(text)] == want, text
+        assert [text[s:e] for s, e in want] == names, text
+    assert not any("teacher’s dog" in chunk for chunk in read)
 
 
 def test_cue_words_and_their_boundaries():
@@ -299,7 +323,7 @@ def test_cue_line_ending_in_a_question_mark_or_bare_newline_takes_the_next_line(
                        ("Mother's maiden name\nOkafor\nGrade 7",
                         "Mother's maiden name\nOkafor\n")):
         seen = []
-        _cue_source(lambda chunk, seen=seen: seen.append(chunk) or [])(text)
+        _cue_source(lambda chunk, _, seen=seen: seen.append(chunk) or [])(text)
         assert seen[-1] == want, text
 
 
@@ -307,7 +331,7 @@ def test_cue_line_that_ends_a_sentence_or_the_text_stands_alone():
     for text, want in (("My mom is kind.\nOkafor came.", "My mom is kind.\n"),
                        ("Grade 7. Mother's maiden name:", " Mother's maiden name:")):
         seen = []
-        _cue_source(lambda chunk, seen=seen: seen.append(chunk) or [])(text)
+        _cue_source(lambda chunk, _, seen=seen: seen.append(chunk) or [])(text)
         assert seen[-1] == want, text
 
 
@@ -327,14 +351,14 @@ def test_cued_span_still_faces_the_keep_filter():
 def test_cued_span_replaces_a_window_span_it_contains():
     text = "Hi. My mom's maiden name is Mary Okafor."
     window, cue = _spans_of(text, "Mary"), _spans_of(text, "Mary Okafor", cue_only=True)
-    found = list(_cue_source(lambda chunk: window(chunk) + cue(chunk))(text))
+    found = list(_cue_source(lambda *call: window(*call) + cue(*call))(text))
     assert [c.text for c in found] == ["Mary Okafor"]
 
 
 def test_cued_span_that_only_partly_overlaps_a_window_span_is_dropped():
     text = "Hi. My mom's maiden name is Mary Okafor Lee."
     window, cue = _spans_of(text, "Okafor Lee"), _spans_of(text, "Mary Okafor", cue_only=True)
-    found = list(_cue_source(lambda chunk: window(chunk) + cue(chunk))(text))
+    found = list(_cue_source(lambda *call: window(*call) + cue(*call))(text))
     assert [c.text for c in found] == ["Okafor Lee"]
 
 
@@ -379,6 +403,70 @@ def test_cue_pass_off_makes_no_cued_calls(fake_model, monkeypatch):
     monkeypatch.setenv(vg.CUE_PASS_ENV_VAR, "off")
     source = vg.GlinerSource(fake_model)
     calls = []
-    source.entities = lambda chunk: calls.append(chunk) or []
+    source.entities = lambda chunk, _: calls.append(chunk) or []
     source("We read. My mom's maiden name is Okafor.")
     assert len(calls) == 1
+
+
+def _calls(text: str) -> list[tuple[str, float]]:
+    # each model call a source makes over ``text``, with the cue pass off
+    calls = []
+    source = _cue_source(lambda chunk, threshold: calls.append((chunk, threshold)) or [])
+    source.cue_pass = False
+    source(text)
+    return calls
+
+
+def test_lower_case_text_is_read_a_sentence_at_a_time_at_its_own_threshold():
+    assert _calls("we met sidhu. then lunch.") == [("we met sidhu.", 0.3), (" then lunch.", 0.3)]
+
+
+def test_one_capital_keeps_the_usual_window_and_threshold():
+    text = "we met Sidhu. then lunch."
+    assert _calls(text) == [(text, 0.4)]
+
+
+def test_vicarys_own_masks_are_not_capitals():
+    text = "we met {USERNAME_1}. then lunch."
+    assert _calls(text) == [("we met {USERNAME_1}.", 0.3), (" then lunch.", 0.3)]
+
+
+def test_the_cue_pass_uses_the_lower_case_threshold_too():
+    calls = []
+    _cue_source(lambda chunk, threshold: calls.append((chunk, threshold)) or [])(
+        "we read. my mom's maiden name:\nsidhu.")
+    assert calls[-1] == (" my mom's maiden name:\nsidhu.", 0.3) and len(calls) == 4
+
+
+def test_a_cued_sentence_the_window_pass_already_read_is_not_read_again():
+    calls = []
+    _cue_source(lambda chunk, _: calls.append(chunk) or [])(
+        "we read. my mom's maiden name is sidhu.")
+    assert calls == ["we read.", " my mom's maiden name is sidhu."]
+
+
+@pytest.mark.parametrize("text, reads", [
+    ("the library was quiet.", 0),
+    ("the library was quiet with sidhu.", 1),
+    ("the library's quiet.", 0),
+    # "qz" is no word, and a span may start after the apostrophe
+    ("the library'qz quiet.", 1),
+    ("THE LIBRARY. Quiet.", 0),
+    ("we saw Quiet there.", 1),
+])
+def test_only_text_the_keep_filter_could_keep_a_span_of_is_read(text, reads):
+    calls = []
+    _cue_source(lambda chunk, _: calls.append(chunk) or [], vocabulary=True)(text)
+    assert len(calls) == reads
+
+
+def test_the_lower_case_threshold_resolves_argument_then_env_then_default(fake_model, monkeypatch):
+    monkeypatch.delenv(vg.LOWERCASE_THRESHOLD_ENV_VAR, raising=False)
+    monkeypatch.setenv(vg.THRESHOLD_ENV_VAR, "0.6")
+    source = vg.GlinerSource(fake_model)
+    assert (source.threshold, source.lowercase_threshold) == (0.6, vg.DEFAULT_LOWERCASE_THRESHOLD)
+    monkeypatch.setenv(vg.LOWERCASE_THRESHOLD_ENV_VAR, "0.25")
+    assert vg.GlinerSource(fake_model).lowercase_threshold == 0.25
+    assert vg.GlinerSource(fake_model, lowercase_threshold=0.5).lowercase_threshold == 0.5
+    with pytest.raises(ValueError, match="lowercase_window_sentences"):
+        vg.GlinerSource(fake_model, lowercase_window_sentences=0)
