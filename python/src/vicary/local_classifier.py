@@ -403,6 +403,11 @@ def _is_a_state_id(text: str, start: int, digits: str) -> bool:
 #: four digits, no student ID.
 _FOUR_DIGITS = re.compile(r"[0-9]{4}")
 
+#: What a number pattern cannot match without. ``\d``, like theirs, reads any script's digits.
+_ANY_DIGIT = re.compile(r"\d")
+_DIGIT_RUN = re.compile(r"\d{4}")
+_NEEDS_DIGIT_RUN = frozenset({_SSN, _PHONE})
+
 #: URLs. Student essays cite them, and a personal profile URL is PII.
 _URL = re.compile(
     r"\bhttps?://[^\s<>\"']+|\bwww\.[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+[^\s<>\"']*"
@@ -872,7 +877,11 @@ class LocalNameClassifier:
         # partially claimed by a looser pattern (an address line can swallow a
         # surname). Email and URL precede it — see _STRUCTURED_BEFORE_IDENTITY.
         dob_led_only = not _dob_trail_possible(_folded(text))
+        any_digit = _ANY_DIGIT.search(text) is not None
+        digit_run = any_digit and _DIGIT_RUN.search(text) is not None
         for placeholder, pattern in self._patterns:
+            if not digit_run and pattern in _NEEDS_DIGIT_RUN or not any_digit and pattern is _IP:
+                continue
             if dob_led_only and pattern is _DOB:
                 pattern = _DOB_LED
             for m in pattern.finditer(text):
@@ -956,11 +965,11 @@ class LocalNameClassifier:
 
         # ZIP and AGE come last: both are bare digits and would otherwise claim
         # characters belonging to a phone, SSN, card or street address.
-        for m in _ZIP.finditer(text):
+        for m in _ZIP.finditer(text) if digit_run else ():
             _claim(m.start(), m.end(), "ZIP_CODE")
 
         # Only the digits are the age; "I am … years old" is the student's prose.
-        for m in _AGE.finditer(text):
+        for m in _AGE.finditer(text) if any_digit else ():
             digits = re.search(r"\d{1,2}", m.group(0))
             if digits is not None:
                 _claim(m.start() + digits.start(), m.start() + digits.end(), "AGE")

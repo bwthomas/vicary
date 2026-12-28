@@ -1081,7 +1081,13 @@ module Vicary
       "(?:town|city|village|hometown)(?![#{LETTER}])",
     )
 
-    PLACE_CUE_PREFILTER_LC = /born|eyes|raised|grew|home|live|living|birth|lace of|[mesy] +from|had (?:me|us)|baby|babies|little|tiny|started|began|begins|starts/
+    # What a lowercase place cue spells. Looked up as literals: Onigmo tries every branch of an
+    # alternation at every position, and String#include? is a memory search.
+    PLACE_CUE_WORDS_LC = [
+      "born", "eyes", "raised", "grew", "home", "live", "living", "birth", "lace of", "had me",
+      "had us", "baby", "babies", "little", "tiny", "started", "began", "begins", "starts",
+    ].freeze
+    PLACE_CUE_FROM_LC = /[mesy] +from/
 
     # What follows a kept-level place and makes it a city of the same name instead:
     # ", <state or postal code>" ("New York, NY"), or a trailing cue that calls it a
@@ -1195,10 +1201,12 @@ module Vicary
     IT_ALL_BEGAN = /all +(?:started|began)/
     # What every PLACE_CUE_HEAD alternative spells, on the folded text, beyond the words
     # place_cue_possible? checks alone. "from" is checked by what precedes it.
+    # Each pattern with the words one of which it must contain, so a text without them skips it.
     PLACE_CUE_LITERALS = [
-      /raised +in/, /grew +up +in/, /liv(?:e|ed|ing) +in/, /(?:home|birth) *(?:town|place)/,
-      /place +of +birth/, /(?:home|house|apartment|town) +(?:is|was)/, /had +(?:me|us) +in/,
-      /(?:baby|babies|little|tiny) +in/,
+      [/raised +in/, ["raised"]], [/grew +up +in/, ["grew"]], [/liv(?:e|ed|ing) +in/, ["liv"]],
+      [/(?:home|birth) *(?:town|place)/, %w[town place]], [/place +of +birth/, ["birth"]],
+      [/(?:home|house|apartment|town) +(?:is|was)/, %w[home house apartment town]],
+      [/had +(?:me|us) +in/, ["had "]], [/(?:baby|babies|little|tiny) +in/, %w[baby babies little tiny]],
     ].freeze
     # The words a "from" alternative puts before "from" (and an optional "originally").
     BEFORE_FROM = ["'m", "’m", "am", "was", "'re", "’re", "are", "were", "is", "came", "comes", "come"].freeze
@@ -1528,13 +1536,20 @@ module Vicary
         tokens
       end
 
-      # Python's `str.strip(chars)`: drop any of `chars` from both ends.
+      # Python's `str.strip(chars)`: drop any of `chars` from both ends. `chars` never holds
+      # a letter, so a token with an ASCII letter at each end returns before the per-character walk.
       def strip(text, chars)
+        return text if ascii_letter?(text.getbyte(0)) && ascii_letter?(text.getbyte(-1))
+
         first = 0
         last = text.length
         first += 1 while first < last && chars.include?(text[first])
         last -= 1 while last > first && chars.include?(text[last - 1])
         text[first...last]
+      end
+
+      def ascii_letter?(byte)
+        !byte.nil? && (byte |= 32) >= 97 && byte <= 122
       end
 
       # Python's `str.isupper()` for a token this module's patterns can produce.
@@ -2222,6 +2237,8 @@ module Vicary
       # since it only ever leaves a capital as dropped as it was before.
       def written_lower_case_elsewhere?(text, word)
         lowered = Sources.without_possessive(word.downcase)
+        return false unless text.include?(lowered)
+
         lower_tokens(text).any? { |w, _, _| Sources.without_possessive(w) == lowered }
       end
 
@@ -3100,15 +3117,21 @@ module Vicary
 
       # False only when PLACE_TRAIL_FRAME cannot match: each alternative's words.
       def place_trail_possible?(folded)
-        folded.include?("born") || folded.match?(MY_HOME_OR_BIRTH) ||
+        folded.include?("born") ||
+          ((folded.include?("home") || folded.include?("birth")) && folded.match?(MY_HOME_OR_BIRTH)) ||
           (folded.include?("where") && (folded.include?("life") || folded.include?("lives") ||
                                         folded.match?(IT_ALL_BEGAN)))
+      end
+
+      def place_cue_word?(lowered)
+        PLACE_CUE_WORDS_LC.any? { |w| lowered.include?(w) } ||
+          (lowered.include?(" from") && lowered.match?(PLACE_CUE_FROM_LC))
       end
 
       # False only when no PLACE_CUE_HEAD alternative can match.
       def place_cue_possible?(folded)
         return true if folded.include?("born") || folded.include?("eyes") ||
-                       PLACE_CUE_LITERALS.any? { |rx| folded.match?(rx) }
+                       PLACE_CUE_LITERALS.any? { |rx, words| words.any? { |w| folded.include?(w) } && folded.match?(rx) }
 
         at = folded.index("from")
         while at
@@ -3159,7 +3182,7 @@ module Vicary
       # A lowercase town before its state needs no cue ({.lowercase_city_divisions}).
       def cued_places(text)
         lowered = text.downcase
-        return lowercase_city_divisions(text) + sentence_scoped_places(text) unless lowered.match?(PLACE_CUE_PREFILTER_LC)
+        return lowercase_city_divisions(text) + sentence_scoped_places(text) unless place_cue_word?(lowered)
 
         out = lowercase_city_divisions(text) + sentence_scoped_places(text)
         folded = folded_for_gates(text)

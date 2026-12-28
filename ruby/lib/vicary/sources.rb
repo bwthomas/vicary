@@ -370,7 +370,11 @@ module Vicary
       tail
     end
 
+    # The bytes a possessive can end on: "s", "'" and the last byte of "’".
+    POSSESSIVE_LAST_BYTES = [0x73, 0x27, 0x99].freeze
+
     def self.without_possessive(word)
+      return word unless POSSESSIVE_LAST_BYTES.include?(word.getbyte(-1))
       return word[0...-2] if word.end_with?("'s", "’s")
       return word[0...-1] if word.end_with?("'", "’")
 

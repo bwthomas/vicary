@@ -122,6 +122,14 @@ def test_a_cued_student_id_masks_only_its_digits(text: str, expected: str) -> No
     assert out.replace("{LOCATION}", "Boise") == expected
 
 
+@pytest.mark.parametrize("number", [
+    "523-45-6789", "523 45 6789", "523456789", "555-234-5678", "(555) 234-5678", "2345678901",
+    "٥٥٥-٢٣٤-٥٦٧٨", "10.0.0.1", "83702.", "I am 9", "١٢ years old",
+])
+def test_the_only_number_in_a_text_is_not_skipped_by_the_digit_checks(number: str) -> None:
+    assert _mask(f"it says {number}") != f"it says {number}"
+
+
 def test_the_literal_is_gone_not_merely_flagged() -> None:
     """Recall means the span is absent, not that we noticed it."""
     out = _mask("reach me at m.delacroix2011@westfieldhigh.k12.oh.us")
