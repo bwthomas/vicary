@@ -2632,3 +2632,60 @@ def test_an_inverted_half_is_the_widest_proposed_and_not_two_common_words():
     text = "i rode with rough, quiet for a mile."
     seed = _cands(text, "quiet")
     assert inverted_name_halves(text, seed, seed, given_name={"quiet"}.__contains__) == []
+
+
+@pytest.mark.parametrize(
+    ("text", "masked", "kept"),
+    [
+        ("My mom drove Lincoln to practice.", ["Lincoln"], []),
+        ("my mom drove lincoln to practice.", ["lincoln"], []),
+        ("In homeroom Lincoln threw a pencil.", ["Lincoln"], []),
+        ("My cousin Jordan came over.", ["Jordan"], []),
+        ("Georgia is in my homeroom.", ["Georgia"], []),
+        ("My mom got a card from Virginia.", ["Virginia"], []),
+        # A relative's settled praise keeps a famous name; news about a child does not.
+        ("My dad says Lincoln was good.", [], ["Lincoln"]),
+        ("my dad says lincoln was good.", [], ["lincoln"]),
+        ("My grandma thinks Churchill was a great leader.", [], ["Churchill"]),
+        ("My uncle always says that Gandhi was a hero!", [], ["Gandhi"]),
+        ("My dad says Lincoln was good today.", ["Lincoln"], []),
+        ("My mom said Lincoln was good.", ["Lincoln"], []),
+        ("My dad says Lincoln is good.", ["Lincoln"], []),
+        ("My dad says Lincoln was good to my cousin.", ["Lincoln"], []),
+        ("My cousin Lincoln came over. My dad says Lincoln was good.", ["Lincoln"], []),
+        ("My dad says Jordan was good.", ["Jordan"], []),
+        ("I admire Gandhi because I want change too.", [], ["Gandhi"]),
+        ("In my opinion Einstein is hard for my class to understand.", [], ["Einstein"]),
+        ("I agree with Lincoln on this.", [], ["Lincoln"]),
+        ("My mom read a book about Lincoln.", [], ["Lincoln"]),
+        ("My dad quoted Lincoln at dinner.", [], ["Lincoln"]),
+        ("My mom said Lincoln was elected. My cousin likes Lincoln.", [],
+         ["Lincoln was", "likes Lincoln"]),
+        ("After homework, Kevin and I read Shakespeare.", ["Kevin"], ["Shakespeare"]),
+        ("My mom and I visited Jordan.", [], ["Jordan"]),
+        ("My cousin lives in Georgia.", [], ["Georgia"]),
+        ("My mom moved to Virginia.", [], ["Virginia"]),
+        ("My aunt is from Jordan.", [], ["Jordan"]),
+        ("my uncle drove through georgia.", [], ["georgia"]),
+        ("My cousin lives in California.", [], ["California"]),
+        ("My mom moved here from Vietnam.", [], ["Vietnam"]),
+    ],
+)
+def test_a_one_word_famous_name_in_the_writers_life_masks_unless_cued(text, masked, kept):
+    out = _redact(text)
+    assert not [w for w in masked if w in out], out
+    assert not [w for w in kept if w not in out], out
+
+
+def test_a_one_word_name_whose_full_name_is_on_the_keep_list_stays():
+    text = "My mom drove Lincoln to practice."
+    assert _list_text_masked(text) == ["Lincoln"]
+    assert _list_text_masked(text, keep=frozenset({"Abraham Lincoln"})) == []
+
+
+def test_the_life_word_rule_is_what_masks_the_one_word_name(monkeypatch):
+    from vicary import name_candidates
+
+    text = "My mom drove Lincoln to practice."
+    monkeypatch.setattr(name_candidates, "_WRITERS_LIFE", re.compile(r"(?!)"))
+    assert _redact(text) == text

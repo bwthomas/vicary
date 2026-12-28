@@ -2482,6 +2482,65 @@ export function putsTheWriterBesideAnUncuedName(text: string, start: number, end
   );
 }
 
+/** The writer read or toured it: "My cousin and I read Austen", "we visited Jordan". */
+const READ_OR_VISITED = new RegExp(
+  "(?<![a-z])(?:i|we) +(?:(?:also|once|then|just|have|had) +)?" +
+    "(?:read|reread|visited|toured)(?![a-z])",
+  "u",
+);
+
+/**
+ * A relative's settled praise of a famous person: "My dad says Lincoln was good."
+ * Present "says" and a past "was" that ends the sentence: "said he was good today" is
+ * about a child.
+ */
+const RELATIVE_SAYS = new RegExp(
+  "(?<![a-z])(?:my|our) +(?:mom|mommy|dad|daddy|grandma|grandpa|granny|nana|abuela|abuelo" +
+    "|uncle|aunt|auntie|cousin|stepmom|stepdad|stepbrother|stepsister)" +
+    "(?: +always)? +(?:says|thinks|believes)(?: +that)? +$",
+  "u",
+);
+const WAS_PRAISED = new RegExp(
+  "^ +was +(?:(?:a|an|the|one +of +the|so|very|really) +)*" +
+    "(?:(?:good|great|brave|wise|honest|important|famous|best|greatest)" +
+    "(?: +(?:man|woman|person|people|presidents?|leaders?|writers?|scientist))?" +
+    "|hero|genius|legend) *$",
+  "u",
+);
+
+/** The words before a place that make it a place, not a person who shares its name. */
+const WHERE_BEFORE = new RegExp(
+  "(?<![a-z])(?:in|through|across" +
+    "|(?:(?:mov|driv|com)(?:e|es|ing)|moved|drove|came|go|goes|going|went|fly|flies|flying" +
+    "|flew|trips?|travel(?:s|ed|ing)?|back) +(?:to|from)" +
+    "|(?:is|are|was|were|family|relatives) +from) +$",
+  "u",
+);
+
+/** Whether the name's sentence is only a relative's praise: "My dad says X was good". */
+export function isARelativesPraise(text: string, start: number, end: number): boolean {
+  const [left, right] = sentenceAround(text, start, end);
+  return RELATIVE_SAYS.test(left) && WAS_PRAISED.test(right);
+}
+
+/**
+ * Whether a one-word famous name sits in a sentence about the writer's home or
+ * school. "I" alone is not enough: "I admire Gandhi" is an essay about Gandhi.
+ * A `place` must also be used as a person: "my cousin lives in Georgia" keeps.
+ */
+export function putsAShortNameInTheWritersLife(
+  text: string, start: number, end: number, place = false,
+): boolean {
+  const [left, right] = sentenceAround(text, start, end);
+  return (
+    WRITERS_LIFE.test(left + " " + right) &&
+    !READ_OR_VISITED.test(left) &&
+    !READ_OR_VISITED.test(right) &&
+    !(place && WHERE_BEFORE.test(left)) &&
+    !hasPublicCue(text, start, end)
+  );
+}
+
 /**
  * More first-person contact shapes around a name: a superlative "the funniest kid
  * I know is", "my buddy", "in my class,", "me and", "partners with" before it; "is
@@ -3779,6 +3838,13 @@ export function candidatesToMask(
   const publiclyCued = new Set(
     candidates.filter((c) => hasPublicCue(text, c.start, c.end)).map((c) => c.text.toLowerCase()),
   );
+  // A relative's praise keeps, unless the name is someone in the writer's life elsewhere.
+  const onlyPraised = (candidate: Candidate): boolean =>
+    isARelativesPraise(text, candidate.start, candidate.end) &&
+    !candidates.some((c) =>
+      c.text.toLowerCase() === candidate.text.toLowerCase() &&
+      putsAShortNameInTheWritersLife(text, c.start, c.end) &&
+      !isARelativesPraise(text, c.start, c.end));
   const uncuedNamesake = (c: Candidate): boolean =>
     !publiclyCued.has(c.text.toLowerCase()) && putsTheWriterBesideAnUncuedName(text, c.start, c.end);
   const established =
@@ -3840,9 +3906,19 @@ export function candidatesToMask(
         notabilityTier !== undefined &&
         notabilityTier(name) === "full_name" &&
         uncuedNamesake(candidate);
+      // A one-word famous name or given-name place beside the writer's family or
+      // school day is a namesake too, unless the keep list holds its full name.
+      const tier = name.includes(" ") ? undefined : notabilityTier?.(name);
+      const uncuedShort =
+        (tier === "iconic_short" || (tier === "place" && givenName?.(name) === true)) &&
+        putsAShortNameInTheWritersLife(text, candidate.start, candidate.end, tier === "place") &&
+        !publiclyCued.has(name.toLowerCase()) &&
+        ![...loweredKeep].some((k) => splitWs(k).at(-1) === name.toLowerCase()) &&
+        !(tier === "iconic_short" && onlyPraised(candidate));
       if (
         !uncuedLiterary &&
         !uncuedFull &&
+        !uncuedShort &&
         !(
           titleRelationRefusal &&
           notabilityTier !== undefined &&

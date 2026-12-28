@@ -922,7 +922,7 @@ def test_identity_frames_mask_nothing_when_the_rule_is_reverted(monkeypatch) -> 
     from vicary import name_candidates
 
     texts = ["The new kid in our class (his name is Trotsky) moved here from Ohio.",
-             "Emergency contact: Thatcher (my aunt)"]
+             "Emergency contact: Thatcher (a neighbor)"]
     assert all("{NAME_1}" in _guard(t) for t in texts)
     for attr in ("_NAMED_AS_BEFORE", "_PERSON_FIELD_BEFORE"):
         monkeypatch.setattr(name_candidates, attr, re.compile(r"(?!)"))

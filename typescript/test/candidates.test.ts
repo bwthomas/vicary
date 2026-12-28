@@ -1580,3 +1580,52 @@ test("an inverted half is the widest proposed and not two common words", () => {
   const seed = listCands(ride, "quiet");
   assert.deepEqual(invertedNameHalves(ride, seed, seed, { givenName: (n) => n === "quiet" }), []);
 });
+
+test("a one-word famous name in the writer's life masks unless cued", () => {
+  const none = { firstName: "", lastName: "", schoolName: "" };
+  const cases: [string, string[], string[]][] = [
+    ["My mom drove Lincoln to practice.", ["Lincoln"], []],
+    ["my mom drove lincoln to practice.", ["lincoln"], []],
+    ["In homeroom Lincoln threw a pencil.", ["Lincoln"], []],
+    ["My cousin Jordan came over.", ["Jordan"], []],
+    ["Georgia is in my homeroom.", ["Georgia"], []],
+    ["My mom got a card from Virginia.", ["Virginia"], []],
+    // A relative's settled praise keeps a famous name; news about a child does not.
+    ["My dad says Lincoln was good.", [], ["Lincoln"]],
+    ["my dad says lincoln was good.", [], ["lincoln"]],
+    ["My grandma thinks Churchill was a great leader.", [], ["Churchill"]],
+    ["My uncle always says that Gandhi was a hero!", [], ["Gandhi"]],
+    ["My dad says Lincoln was good today.", ["Lincoln"], []],
+    ["My mom said Lincoln was good.", ["Lincoln"], []],
+    ["My dad says Lincoln is good.", ["Lincoln"], []],
+    ["My dad says Lincoln was good to my cousin.", ["Lincoln"], []],
+    ["My cousin Lincoln came over. My dad says Lincoln was good.", ["Lincoln"], []],
+    ["My dad says Jordan was good.", ["Jordan"], []],
+    ["I admire Gandhi because I want change too.", [], ["Gandhi"]],
+    ["In my opinion Einstein is hard for my class to understand.", [], ["Einstein"]],
+    ["I agree with Lincoln on this.", [], ["Lincoln"]],
+    ["My mom read a book about Lincoln.", [], ["Lincoln"]],
+    ["My dad quoted Lincoln at dinner.", [], ["Lincoln"]],
+    ["My mom said Lincoln was elected. My cousin likes Lincoln.", [], ["Lincoln was", "likes Lincoln"]],
+    ["After homework, Kevin and I read Shakespeare.", ["Kevin"], ["Shakespeare"]],
+    ["My mom and I visited Jordan.", [], ["Jordan"]],
+    ["My cousin lives in Georgia.", [], ["Georgia"]],
+    ["My mom moved to Virginia.", [], ["Virginia"]],
+    ["My aunt is from Jordan.", [], ["Jordan"]],
+    ["my uncle drove through georgia.", [], ["georgia"]],
+    ["My cousin lives in California.", [], ["California"]],
+    ["My mom moved here from Vietnam.", [], ["Vietnam"]],
+  ];
+  for (const [text, masked, kept] of cases) {
+    const out = redact(text, none);
+    assert.deepEqual(masked.filter((w) => out.includes(w)), [], out);
+    assert.deepEqual(kept.filter((w) => !out.includes(w)), [], out);
+  }
+});
+
+test("a one-word name whose full name is on the keep list stays", () => {
+  const none = { firstName: "", lastName: "", schoolName: "" };
+  const text = "My mom drove Lincoln to practice.";
+  assert.ok(!redact(text, none).includes("Lincoln"));
+  assert.equal(redact(text, none, { keep: new Set(["Abraham Lincoln"]) }), text);
+});

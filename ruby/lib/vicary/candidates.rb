@@ -1294,6 +1294,35 @@ module Vicary
       "|uncle|aunt|auntie|cousin|cousins|stepmom|stepdad|stepbrother|stepsister)(?![a-z])",
     )
 
+    # The writer read or toured it: "My cousin and I read Austen", "we visited Jordan".
+    READ_OR_VISITED = Regexp.new(
+      "(?<![a-z])(?:i|we) +(?:(?:also|once|then|just|have|had) +)?" \
+      "(?:read|reread|visited|toured)(?![a-z])",
+    )
+
+    # A relative's settled praise of a famous person: "My dad says Lincoln was good."
+    # Present "says" and a past "was" that ends the sentence: "said he was good today" is
+    # about a child.
+    RELATIVE_SAYS = Regexp.new(
+      "(?<![a-z])(?:my|our) +(?:mom|mommy|dad|daddy|grandma|grandpa|granny|nana|abuela|abuelo" \
+      "|uncle|aunt|auntie|cousin|stepmom|stepdad|stepbrother|stepsister)" \
+      "(?: +always)? +(?:says|thinks|believes)(?: +that)? +\\z",
+    )
+    WAS_PRAISED = Regexp.new(
+      "\\A +was +(?:(?:a|an|the|one +of +the|so|very|really) +)*" \
+      "(?:(?:good|great|brave|wise|honest|important|famous|best|greatest)" \
+      "(?: +(?:man|woman|person|people|presidents?|leaders?|writers?|scientist))?" \
+      "|hero|genius|legend) *\\z",
+    )
+
+    # The words before a place that make it a place, not a person who shares its name.
+    WHERE_BEFORE = Regexp.new(
+      "(?<![a-z])(?:in|through|across" \
+      "|(?:(?:mov|driv|com)(?:e|es|ing)|moved|drove|came|go|goes|going|went|fly|flies|flying" \
+      "|flew|trips?|travel(?:s|ed|ing)?|back) +(?:to|from)" \
+      "|(?:is|are|was|were|family|relatives) +from) +\\z",
+    )
+
     # More first-person contact shapes around a name: a superlative, a buddy, "in my
     # class,", "me and", "partners with" before it; "is my", "lives two doors down",
     # "lets me" after it. Admiration ("is my favorite") is not contact.
@@ -2712,6 +2741,23 @@ module Vicary
           !public_cue?(text, start, finish)
       end
 
+      # Whether the name's sentence is only a relative's praise: "My dad says X was good".
+      def relatives_praise?(text, start, finish)
+        left, right = sentence_around(text, start, finish)
+        RELATIVE_SAYS.match?(left) && WAS_PRAISED.match?(right)
+      end
+
+      # Whether a one-word famous name sits in a sentence about the writer's home or
+      # school. "I" alone is not enough: "I admire Gandhi" is an essay about Gandhi.
+      # A `place` must also be used as a person: "my cousin lives in Georgia" keeps.
+      def puts_a_short_name_in_the_writers_life?(text, start, finish, place: false)
+        left, right = sentence_around(text, start, finish)
+        WRITERS_LIFE.match?("#{left} #{right}") &&
+          !READ_OR_VISITED.match?(left) && !READ_OR_VISITED.match?(right) &&
+          !(place && WHERE_BEFORE.match?(left)) &&
+          !public_cue?(text, start, finish)
+      end
+
       # Both identity frames spell "name" or "contact"; the include? skips their unanchored scans.
       def identity_frame_before?(before, text, start, finish)
         return false unless before.include?("name") || before.include?("contact")
@@ -3902,6 +3948,14 @@ module Vicary
             public_cue_memo[name] = cue_pool.any? { |c| c.text.downcase == name && public_cue?(text, c.start, c.end) }
           end
         end
+        # A relative's praise keeps, unless the name is someone in the writer's life elsewhere.
+        only_praised = lambda do |name, candidate|
+          relatives_praise?(text, candidate.start, candidate.end) && cue_pool.none? do |c|
+            c.text.downcase == name &&
+              puts_a_short_name_in_the_writers_life?(text, c.start, c.end) &&
+              !relatives_praise?(text, c.start, c.end)
+          end
+        end
         uncued_namesake = lambda do |c|
           !publicly_cued.call(c.text.downcase) && puts_the_writer_beside_an_uncued_name?(text, c.start, c.end)
         end
@@ -3970,7 +4024,17 @@ module Vicary
             # namesake it usually is.
             uncued_full = !notability_tier.nil? && notability_tier.call(name) == "full_name" &&
                           uncued_namesake.call(candidate)
-            unless uncued_literary || uncued_full || overridden
+            # A one-word famous name or given-name place beside the writer's family or
+            # school day is a namesake too, unless the keep list holds its full name.
+            tier = notability_tier.call(name) unless notability_tier.nil? || name.include?(" ")
+            uncued_short = (tier == "iconic_short" || (tier == "place" && options[:given_name]&.call(name))) &&
+                           puts_a_short_name_in_the_writers_life?(
+                             text, candidate.start, candidate.end, place: tier == "place",
+                           ) &&
+                           !publicly_cued.call(name.downcase) &&
+                           lowered_keep.none? { |k| k.split.last == name.downcase } &&
+                           !(tier == "iconic_short" && only_praised.call(name.downcase, candidate))
+            unless uncued_literary || uncued_full || uncued_short || overridden
               absorbing << candidate if native_span
               next
             end

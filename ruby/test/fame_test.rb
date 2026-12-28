@@ -67,4 +67,50 @@ class FameTest < Minitest::Test
       end
     end
   end
+
+  def test_a_one_word_famous_name_in_the_writers_life_masks_unless_cued
+    [
+      ["My mom drove Lincoln to practice.", ["Lincoln"], []],
+      ["my mom drove lincoln to practice.", ["lincoln"], []],
+      ["In homeroom Lincoln threw a pencil.", ["Lincoln"], []],
+      ["My cousin Jordan came over.", ["Jordan"], []],
+      ["Georgia is in my homeroom.", ["Georgia"], []],
+      ["My mom got a card from Virginia.", ["Virginia"], []],
+      # A relative's settled praise keeps a famous name; news about a child does not.
+      ["My dad says Lincoln was good.", [], ["Lincoln"]],
+      ["my dad says lincoln was good.", [], ["lincoln"]],
+      ["My grandma thinks Churchill was a great leader.", [], ["Churchill"]],
+      ["My uncle always says that Gandhi was a hero!", [], ["Gandhi"]],
+      ["My dad says Lincoln was good today.", ["Lincoln"], []],
+      ["My mom said Lincoln was good.", ["Lincoln"], []],
+      ["My dad says Lincoln is good.", ["Lincoln"], []],
+      ["My dad says Lincoln was good to my cousin.", ["Lincoln"], []],
+      ["My cousin Lincoln came over. My dad says Lincoln was good.", ["Lincoln"], []],
+      ["My dad says Jordan was good.", ["Jordan"], []],
+      ["I admire Gandhi because I want change too.", [], ["Gandhi"]],
+      ["In my opinion Einstein is hard for my class to understand.", [], ["Einstein"]],
+      ["I agree with Lincoln on this.", [], ["Lincoln"]],
+      ["My mom read a book about Lincoln.", [], ["Lincoln"]],
+      ["My dad quoted Lincoln at dinner.", [], ["Lincoln"]],
+      ["My mom said Lincoln was elected. My cousin likes Lincoln.", [], ["Lincoln was", "likes Lincoln"]],
+      ["After homework, Kevin and I read Shakespeare.", ["Kevin"], ["Shakespeare"]],
+      ["My mom and I visited Jordan.", [], ["Jordan"]],
+      ["My cousin lives in Georgia.", [], ["Georgia"]],
+      ["My mom moved to Virginia.", [], ["Virginia"]],
+      ["My aunt is from Jordan.", [], ["Jordan"]],
+      ["my uncle drove through georgia.", [], ["georgia"]],
+      ["My cousin lives in California.", [], ["California"]],
+      ["My mom moved here from Vietnam.", [], ["Vietnam"]],
+    ].each do |text, masked, kept|
+      out = redact(text)
+      assert_empty masked.select { |w| out.include?(w) }, out
+      assert_empty kept.reject { |w| out.include?(w) }, out
+    end
+  end
+
+  def test_a_one_word_name_whose_full_name_is_on_the_keep_list_stays
+    text = "My mom drove Lincoln to practice."
+    refute_includes redact(text), "Lincoln"
+    assert_equal text, redact(text, keep: Set["Abraham Lincoln"])
+  end
 end

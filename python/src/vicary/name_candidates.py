@@ -3371,6 +3371,65 @@ def puts_the_writer_beside_an_uncued_name(text: str, start: int, end: int) -> bo
     )
 
 
+#: The writer read or toured it: "My cousin and I read Austen", "we visited Jordan".
+_READ_OR_VISITED = re.compile(
+    r"(?<![a-z])(?:i|we) +(?:(?:also|once|then|just|have|had) +)?"
+    r"(?:read|reread|visited|toured)(?![a-z])"
+)
+
+
+#: The words before a place that make it a place, not a person who shares its name:
+#: "my cousin lives in Georgia", "my mom moved to Jordan", "my aunt is from Virginia".
+_WHERE_BEFORE = re.compile(
+    r"(?<![a-z])(?:in|through|across"
+    r"|(?:(?:mov|driv|com)(?:e|es|ing)|moved|drove|came|go|goes|going|went|fly|flies|flying"
+    r"|flew|trips?|travel(?:s|ed|ing)?|back) +(?:to|from)"
+    r"|(?:is|are|was|were|family|relatives) +from) +\Z"
+)
+
+
+#: A relative's settled praise of a famous person: "My dad says Lincoln was good."
+#: Present "says" and a past "was" that ends the sentence: "said he was good today" is
+#: about a child.
+_RELATIVE_SAYS = re.compile(
+    r"(?<![a-z])(?:my|our) +(?:mom|mommy|dad|daddy|grandma|grandpa|granny|nana|abuela|abuelo"
+    r"|uncle|aunt|auntie|cousin|stepmom|stepdad|stepbrother|stepsister)"
+    r"(?: +always)? +(?:says|thinks|believes)(?: +that)? +\Z"
+)
+_WAS_PRAISED = re.compile(
+    r"^ +was +(?:(?:a|an|the|one +of +the|so|very|really) +)*"
+    r"(?:(?:good|great|brave|wise|honest|important|famous|best|greatest)"
+    r"(?: +(?:man|woman|person|people|presidents?|leaders?|writers?|scientist))?"
+    r"|hero|genius|legend) *\Z"
+)
+
+
+def is_a_relatives_praise(text: str, start: int, end: int) -> bool:
+    """Whether the name's sentence is only a relative's praise: "My dad says X was good"."""
+    left, right = _sentence_around(text, start, end)
+    return bool(_RELATIVE_SAYS.search(left) and _WAS_PRAISED.match(right))
+
+
+def puts_a_short_name_in_the_writers_life(
+    text: str, start: int, end: int, *, place: bool = False,
+) -> bool:
+    """Whether a one-word famous name sits in a sentence about the writer's home or school.
+
+    A ``place`` also needs to be used as a person: "my cousin lives in Georgia" keeps.
+
+    Stricter than :func:`puts_the_writer_beside_an_uncued_name`: "I" alone is not
+    enough, because "I admire Gandhi" is what an essay about Gandhi says.
+    """
+    left, right = _sentence_around(text, start, end)
+    return bool(
+        _WRITERS_LIFE.search(left + " " + right)
+        and not _READ_OR_VISITED.search(left)
+        and not _READ_OR_VISITED.search(right)
+        and not (place and _WHERE_BEFORE.search(left))
+        and not has_public_cue(text, start, end)
+    )
+
+
 def has_public_cue(text: str, start: int, end: int) -> bool:
     """Whether the name's own sentence, the name excluded, says it is a public one."""
     left, right = _sentence_around(text, start, end)
@@ -3755,7 +3814,32 @@ def candidates_to_mask(
                 and notability_tier(name) == "full_name"
                 and uncued_namesake(candidate)
             )
-            if not uncued_literary and not uncued_full and not (
+            # A one-word famous name or given-name place beside the writer's family or
+            # school day is a namesake too, unless the keep list holds its full name.
+            # A relative's praise keeps, unless the name is someone in the writer's life elsewhere.
+            uncued_short = (
+                notability_tier is not None
+                and " " not in name
+                and (
+                    (tier := notability_tier(name)) == "iconic_short"
+                    or (tier == "place" and given_name is not None and given_name(name))
+                )
+                and puts_a_short_name_in_the_writers_life(
+                    text, candidate.start, candidate.end, place=tier == "place",
+                )
+                and not publicly_cued(name.lower())
+                and not any(k.split()[-1:] == [name.lower()] for k in lowered_keep)
+                and not (
+                    tier == "iconic_short"
+                    and is_a_relatives_praise(text, candidate.start, candidate.end)
+                    and not any(
+                        puts_a_short_name_in_the_writers_life(text, c.start, c.end)
+                        and not is_a_relatives_praise(text, c.start, c.end)
+                        for c in cue_pool if c.text.lower() == name.lower()
+                    )
+                )
+            )
+            if not uncued_literary and not uncued_full and not uncued_short and not (
                 title_relation_refusal
                 and notability_tier is not None
                 and notability_tier(name) in OVERRIDABLE_TIERS
