@@ -1,5 +1,59 @@
 # Changelog
 
+## 0.6.0 — 2026-12-28
+
+### Identifiers and names masked by the words around them, in any case
+
+`guard-native` misses far fewer identifiers, most of all in text typed without capitals. The same rules run in Python, Ruby and TypeScript, pinned by shared conformance data.
+
+Missed identifiers on a held-out set written by an author who had not seen the redactor: 1,540 identifiers injected into ASAP essays, 140 of each kind, the same cases for both versions, no candidate source.
+
+| identifier | 0.5.1, as typed | 0.6.0, as typed | 0.5.1, lowercase | 0.6.0, lowercase |
+|---|---|---|---|---|
+| another student or teacher | 11 | 6 | 70 | 14 |
+| family member | 15 | 5 | 89 | 17 |
+| address | 34 | 3 | 108 | 23 |
+| student ID | 107 | 0 | 107 | 0 |
+| date of birth | 70 | 0 | 70 | 0 |
+| place of birth | 19 | 18 | 94 | 65 |
+| mother's maiden name | 26 | 18 | 118 | 83 |
+| writer's name, SSN, email, phone | 0 | 0 | 0 | 0 |
+| **all 1,540** | **282** | **50** | **656** | **202** |
+
+- No case that 0.5.1 masked is missed by 0.6.0.
+- **The cost:** on 3,064 untouched ASAP essays, masks per essay go from 0.696 to 0.718 as typed and from 4.02 to 4.12 lowercased. 72 essays (2.3%) as typed and 222 (7.2%) lowercased get a different number of distinct masks.
+- **Caveat:** the ZIP code rule was checked against this set, so the set is not independent evidence for ZIP codes.
+- **Cues that mask a name:** "his name is", "emergency contact:", maiden-name wording, salutations, kin, roles and first-person contact ("I called ..."). A cue outranks the famous-name list; the same name without one still stays.
+- **Lists and inverted names:** once one name in a list of three or more people masks, the rest do, and so do both halves of "Surname, Given".
+- **Famous names in the writer's own life:** a famous name in a sentence about the writer's family or school day masks, unless the text shows the name is public ("I read", "I visited", a year, a citation).
+- **Addresses, birthplaces, IDs, dates:** lowercase street addresses and their cities, places of birth, unlabelled student IDs, dates of birth whose cue comes after the date, and ZIP codes the words around them identify. Counts such as "12000 people" stay.
+
+### New options
+
+- `full_name_min_sitelinks` (`fullNameMinSitelinks` in TypeScript): 10, 20, 50, 100 or 200. Higher keeps fewer famous full names. The default, 10, is the list as it was, and never opens the new `fame.txt.gz` asset.
+- `words_beside_a_name`, an eleventh word list a host can extend or replace through `lists`: greetings, school subjects, holidays and role words that stay when the name beside them masks.
+- `render_adlib` (`renderAdlib`) takes `lists` in every port, read as the redactor's is; called on its own it used to ignore `VICARY_LISTS` and could invent a swapped stop word. Through a redactor, output is unchanged.
+
+### Stricter and clearer
+
+- `maskLocal` and `LocalNameClassifier` refuse a misspelt type or mode, as `redact` does. A call that passed one silently before now raises.
+- **The Guardrail masks them too.** `PII_ENTITIES` adds INTERNATIONAL_BANK_ACCOUNT_NUMBER and VEHICLE_IDENTIFICATION_NUMBER, so `guard-bedrock` no longer lets through what `guard-native` masks. An existing Guardrail picks them up only when `python -m vicary.bedrock.guardrail` is re-run with `--apply` (and `--publish` for a new version).
+- **Parse errors name where the string came from.** A malformed or repeated entry in a call-site `categories` string says `categories`; only one read from the environment says `VICARY_CATEGORIES`.
+- **Python** builds each swapped list set under its own lock, as Ruby does. A first build of one set (a ~7 MB gazetteer copy) used to hold the module lock, so every other set's lookup in the process waited on it. The bundled-list path takes no lock either way.
+- Python re-reads the `VICARY_LISTS` file only when its time or size changes, as Ruby and TypeScript do.
+
+### Speed
+
+Within the 8% limit against 0.5.1 in every port, paired on one machine; continuous integration read -0.1% and +3.3% for Python, +2.0% and +3.0% for Ruby, -0.3% and +4.1% for TypeScript.
+
+### Known gaps
+
+- "Love music" at the start of a sentence still masks, "ID A1029384" is not masked, and "akron is where i was born" is sometimes missed.
+
+### `vicary-gliner` is in the repository, not in this release
+
+`python/plugins/gliner` holds an opt-in name detector for the `candidate_source` hook. None of the three published packages contains it, and it is not on PyPI.
+
 ## 0.5.1 — 2026-12-18
 
 ### PyPI catches up with 0.5.0
@@ -51,8 +105,6 @@ A masked literary name (Thor, Krishna, Rama) can now draw a stand-in of its own 
 - **New detectors, all three ports.** IBANs (ISO 13616 country length plus mod-97, plain or in groups of four, upper case) mask as `INTERNATIONAL_BANK_ACCOUNT_NUMBER` under `finance`; VINs (17 characters, no I, O or Q, check digit at position 9, at least one letter and one digit) mask as `VEHICLE_IDENTIFICATION_NUMBER` under a new `vehicle` category. A code that fails its checksum is left alone. Both are skippable and keepable like any type. On the 12,976 ASAP-AES training essays (723 in set 8) neither fires.
 - **Category settings are stricter.** A mode is read case-insensitively (`contact=SKIP`); a key given twice and a setting that is not a mapping or string are refused; an unknown name lists the valid categories and types.
 - **Refusal messages name the mode asked for.** A `stub` redactor refused for categories, lists or a candidate source says `stub`, not `guard-bedrock`.
-- **The Guardrail masks them too.** `PII_ENTITIES` adds INTERNATIONAL_BANK_ACCOUNT_NUMBER and VEHICLE_IDENTIFICATION_NUMBER, so `guard-bedrock` no longer lets through what `guard-native` masks. An existing Guardrail picks them up only when `python -m vicary.bedrock.guardrail` is re-run with `--apply` (and `--publish` for a new version).
-- **Parse errors name where the string came from.** A malformed or repeated entry in a call-site `categories` string says `categories`; only one read from the environment says `VICARY_CATEGORIES`.
 
 ### Source associations: sentence ends, gap words and capitalised mentions
 
@@ -62,10 +114,6 @@ Behaviour change in all three ports, pinned by new `source_allowlist` conformanc
 - **Newline.** A newline ends a sentence, and now also stops the filler words between a relation and its name ("I lent it" / "to Thor" is two lines, not one relation).
 - **Gap words.** A hyphen or an apostrophe joins a filler word ("my well-made pens", "teacher's pens"). The 70-character look-back drops a word its cut split ("awe" no longer reads as "we").
 - **Only capitalised mentions tie.** A source name's mention ties it to the writer only with its first letter upper case ("thor" does not). The mention is built letter by letter, which also fixes a cross-port split: Python and Ruby's case-insensitive match read the Kelvin sign as "K", TypeScript's did not; none do now. The sentence is sliced as written and lower-cased after, so "İ" (two characters lower-cased) no longer shifts a word window.
-
-### Word lists: one set's first build no longer stalls the others
-
-- **Python** builds each swapped list set under its own lock, as Ruby does. A first build of one set (a ~7 MB gazetteer copy) used to hold the module lock, so every other set's lookup in the process waited on it. The bundled-list path takes no lock either way.
 
 ### String lists, rounding and UTF-8 refusal: one contract in all three ports
 
@@ -79,7 +127,6 @@ Behaviour change in all three ports, pinned by new `source_allowlist` conformanc
 - Ruby: the gazetteer's fold applies Unicode's Final_Sigma rule, so `ΟΔΟΣ` folds to `οδος` as in Python and JavaScript (Ruby gave `οδοσ`, which missed every Greek name ending in sigma). `conformance/primitives.json` pins it in `gazetteer_normalize`.
 - Python's `mask_candidates` takes `skip_kinds` and `candidate_source`, as TypeScript's and Ruby's already did.
 - README: the keep carry across the two passes is Python-only.
-- `render_adlib` (`renderAdlib`) takes `lists` in every port, read as the redactor's is; called on its own it used to ignore `VICARY_LISTS` and could invent a swapped stop word. Through a redactor, output is unchanged.
 
 ### A literary cue's distance is counted in the writer's words
 
