@@ -196,8 +196,30 @@ _ADDRESS_LC = re.compile(
        (?=,?\s+(?:{_USPS_STATES.lower()})\b|,?\s+\d{{5}}\b))?
     """
 )
+#: A plural right after a number means it is a count ("12000 ants"); these words do not.
+_PLURAL_NEXT = (
+    r"[ \t]+(?:people|children|men|women|feet|rpm|mph|percent"
+    r"|(?!(?:is|was|has|as|this|its|us|does|says|means|always|sometimes|besides"
+    r"|afterwards|nowadays|plus|unless"
+    r"|across|perhaps|works|stays|covers|starts)\b)[a-z]+s)\b"
+)
+#: A lowercase word that opens no new clause or phrase means the same ("12000 angry people").
+_NOUN_NEXT = (
+    r"[ \t]+(?!(?:and|is|was|has|had|as|in|on|at|near|by|but|so|because|with|where"
+    r"|which|when|while|since|for|that"
+    r"|if|until|till|before|after|though|although|next|across|we|i|he|she|they|it"
+    r"|you|my|our|his|her|their|your|this"
+    r"|the|a|now|please|right|not|just|from|also|still|there|here|too|usa|us|always"
+    r"|sometimes|perhaps|unless|plus"
+    r"|does|says|means|besides|who|close|down|up|around|between|inside|outside"
+    r"|behind|during|last|every|then|forever"
+    r"|to(?![ \t]+[0-9]))\b)[a-z]"
+)
 #: A ZIP within a few words after an address the lowercase pass found: ", id 83702".
-_ZIP_AFTER_ADDRESS = re.compile(r"[\s,]*(?:[a-z.'-]+[\s,]+){0,3}?(\d{5}(?:-\d{4})?)\b")
+_ZIP_AFTER_ADDRESS = re.compile(
+    rf"[\s,]*(?:(?:[a-z.'-]+[\s,]+){{1,3}}?(?!\d+{_PLURAL_NEXT})|(?!\d+{_NOUN_NEXT}))"
+    r"(\d{5}(?:-\d{4})?)\b"
+)
 
 #: The city, state and ZIP later in an address's sentence: "... and it's in boise id
 #: 83702". Only the city word (with a leading "new", "san", ...) and the ZIP are claimed.
@@ -238,7 +260,7 @@ _ADDRESS_CITY_TAIL_LC = re.compile(
 #: word that goes on with it ("in springfield before the 12th"): see :func:`_sentence_towns`.
 _ADDRESS_SENTENCE_TOWN_LC = re.compile(
     r"(?<![a-z])in[ \t]+([a-z][a-z.'-]*(?:[ \t]+[a-z][a-z.'-]*){0,2})"
-    r"(?:(?=[ \t]*(?:[,.!?;:\n]|\Z))|[ \t]+([a-z][a-z'-]*))?"
+    r"(?:(?=[ \t]*(?:[,.!?;:\n]|\Z|\d{5}\b))|[ \t]+([a-z][a-z'-]*))?"
 )
 #: Words that lead a town's name but are ordinary words alone ("south stephanie", "port lisa").
 _TOWN_PREFIXES_LC = frozenset((
@@ -262,7 +284,7 @@ def _lowercase_town(run: str) -> bool:
 
 
 _TOWN_WORD_LC = re.compile(r"[a-z][a-z.'-]*")
-_CLAUSE_CLOSES = re.compile(r"[ \t]*(?:[,.!?;:\n]|\Z)")
+_CLAUSE_CLOSES = re.compile(r"[ \t]*(?:[,.!?;:\n]|\Z|\d{5}\b)")
 
 
 def _sentence_towns(text: str, start: int, limit: int):
@@ -328,6 +350,67 @@ _ZIP = re.compile(
     r"\b\d{5}(?:-\d{4})?\b(?=\s*$|\s*[,.]|\s+[A-Z]{2}\b)"
     # After a USPS state code the ZIP is a ZIP whatever follows ("ID 83702 please").
     rf"|(?<=\s)(?=\d)(?<=\b(?:{_USPS_STATES})\s)\d{{5}}(?:-\d{{4}})?\b"
+)
+
+#: A ZIP the word "zip" names, on either side: "zip code is 44301", "the 44301 zip code".
+_ZIP_AFTER_CUE = re.compile(
+    r"(?<![0-9_A-Za-zÀ-ÖØ-öø-ɏ])zip(?:[ \t-]?codes?(?![0-9_A-Za-zÀ-ÖØ-öø-ɏ])|"
+    r"(?![0-9_A-Za-zÀ-ÖØ-öø-ɏ])(?![ \t]+(?:to|there|here)\b"
+    r"|[^0-9]{0,40}[0-9]{5}[ \t]+"
+    r"(?:people|children|men|women|feet|percent|miles|times|years|days|dollars)\b))"
+    r"(?:['’]s\b)?"
+    r"(?:[ \t\r\n]*(?:[:#=,(-]|(?:there|here|now|also|is|are|was|were|number|to"
+    r"|of)\b)){0,4}"
+    r"[ \t\r\n]*([0-9]{5}(?:-[0-9]{4})?)(?![0-9A-Za-z_-]|[.,/][0-9])",
+    re.IGNORECASE,
+)
+_ZIP_BEFORE_CUE = re.compile(
+    r"(?<![0-9A-Za-z_$£€.,/-])([0-9]{5}(?:-[0-9]{4})?)(?:,?[ \t]+|[ \t]*=[ \t]*)"
+    r"(?:(?:is|was)[ \t]+)?(?:also[ \t]+)?"
+    r"(?:(?:my|our|the|his|her|their|your)[ \t]+)?(?:(?:home|old|new)[ \t]+)?zip"
+    r"(?![0-9_A-Za-zÀ-ÖØ-öø-ɏ])"
+    r"(?![ \t-]*(?:codes|lines?|ties?|files?|bags?|locks?)\b)",
+    re.IGNORECASE,
+)
+#: A ZIP after a state, or after "in" or "from" and a place: "from Akron 44301 and".
+_ZIP_AFTER_PLACE = re.compile(
+    r"(?<![0-9_A-Za-zÀ-ÖØ-öø-ɏ])(?:(?:"
+    r"[Aa]labama|[Aa]laska|[Aa]rizona|[Aa]rkansas|[Cc]alifornia|[Cc]olorado"
+    r"|[Cc]onnecticut"
+    r"|[Dd]elaware|[Ff]lorida|[Gg]eorgia|[Hh]awaii|[Ii]daho|[Ii]llinois|[Ii]ndiana"
+    r"|[Ii]owa"
+    r"|[Kk]ansas|[Kk]entucky|[Ll]ouisiana|[Mm]aine|[Mm]aryland|[Mm]assachusetts"
+    r"|[Mm]ichigan"
+    r"|[Mm]innesota|[Mm]ississippi|[Mm]issouri|[Mm]ontana|[Nn]ebraska|[Nn]evada"
+    r"|[Nn]ew[ \t]+(?:[Hh]ampshire|[Jj]ersey|[Mm]exico|[Yy]ork)"
+    r"|[Nn]orth[ \t]+(?:[Cc]arolina|[Dd]akota)|[Oo]hio|[Oo]klahoma|[Oo]regon"
+    r"|[Pp]ennsylvania|[Rr]hode[ \t]+[Ii]sland|[Ss]outh[ \t]+(?:[Cc]arolina"
+    r"|[Dd]akota)"
+    r"|[Tt]ennessee|[Tt]exas|[Uu]tah|[Vv]ermont|(?:[Ww]est[ \t]+)?[Vv]irginia"
+    r"|[Ww]ashington"
+    r"|[Ww]isconsin|[Ww]yoming"
+    r"),?|(?:[Ii]n|[Ff]rom|[Nn]ear|to)[ \t]+(?!(?:Room|Page|Unit|Number|Route"
+    r"|Highway|Building|Level)\b)"
+    r"[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ɏ'’-]*"
+    r"(?:[ \t]+[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ɏ'’-]*){0,2},?)[ \t]+\(?([0-9]{5}"
+    r"(?:-[0-9]{4})?)(?![0-9A-Za-z_-]|[.,/][0-9])(?!" + _NOUN_NEXT + r")"
+)
+#: A ZIP in an address: right after the street, or after "in", a city or a state soon after.
+_ZIP_IN_ADDRESS = re.compile(
+    r"(?:(?<!\.)|(?=,))[ \t\r\n,]*(?:(?:(?:(?:[A-Z]\.)+|(?:[Ss]t|[Mm]t|[Ff]t|[Aa]pt"
+    r"|[Ss]te|[Nn]o|[a-z])\."
+    r"|[A-Za-zÀ-ÖØ-öø-ɏ][A-Za-zÀ-ÖØ-öø-ɏ'’-]*|[0-9]{1,4}[A-Za-z]?)[ \t\r\n,]+){0,4}?"
+    r"(?:(?:(?:[A-Z]\.)+|(?!(?:The|Then|About|Over|Nearly|Almost|When|With|And|But"
+    r"|So)\b)[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ɏ'’-]*)[ \t\r\n,]+"
+    r"(?=\(?[0-9]{5}(?:-[0-9]{4})?(?!" + _PLURAL_NEXT +
+    r"))|in[ \t\r\n,]+(?=\(?[0-9]{5}(?:-[0-9]{4})?(?!" + _NOUN_NEXT + r")))"
+    r"|(?=\(?[0-9]{5}(?:-[0-9]{4})?(?!" + _NOUN_NEXT +
+    r")))\(?([0-9]{5}(?:-[0-9]{4})?)(?![0-9A-Za-z_-]|[.,/][0-9])"
+)
+#: A bracketed ZIP within three words after a street address: "42 birch lane, akron (44301)".
+_ZIP_NEAR_ADDRESS = re.compile(
+    r"[ \t,]*(?:[A-Za-zÀ-ÖØ-öø-ɏ][A-Za-zÀ-ÖØ-öø-ɏ'’-]*[ \t,]+){1,3}?\(([0-9]{5}"
+    r"(?:-[0-9]{4})?)(?=\)(?!" + _NOUN_NEXT + r"))"
 )
 
 #: Explicit age statements. Bare numbers are not ages; the phrasing is.
@@ -402,6 +485,7 @@ def _is_a_state_id(text: str, start: int, digits: str) -> bool:
 #: The cheap test that lets most essays skip :data:`_STUDENT_ID`: no run of
 #: four digits, no student ID.
 _FOUR_DIGITS = re.compile(r"[0-9]{4}")
+_FIVE_DIGITS = re.compile(r"[0-9]{5}")
 
 #: What a number pattern cannot match without. ``\d``, like theirs, reads any script's digits.
 _ANY_DIGIT = re.compile(r"\d")
@@ -967,6 +1051,16 @@ class LocalNameClassifier:
         # characters belonging to a phone, SSN, card or street address.
         for m in _ZIP.finditer(text) if digit_run else ():
             _claim(m.start(), m.end(), "ZIP_CODE")
+        if _FIVE_DIGITS.search(text) is not None:
+            for cue in (_ZIP_AFTER_CUE, _ZIP_BEFORE_CUE, _ZIP_AFTER_PLACE):
+                for m in cue.finditer(text):
+                    _claim(m.start(1), m.end(1), "ZIP_CODE")
+            for _, end, kind in tuple(spans):
+                if kind != "ADDRESS":
+                    continue
+                z = _ZIP_IN_ADDRESS.match(text, end) or _ZIP_NEAR_ADDRESS.match(text, end)
+                if z is not None:
+                    _claim(z.start(1), z.end(1), "ZIP_CODE")
 
         # Only the digits are the age; "I am … years old" is the student's prose.
         for m in _AGE.finditer(text) if any_digit else ():

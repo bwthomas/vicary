@@ -7908,6 +7908,10 @@
         [
           "Akron",
           "Elmbury"
+        ],
+        [
+          "44305",
+          "99999"
         ]
       ],
       "adlib_tokens": [
@@ -7928,11 +7932,15 @@
           "1147 Beaumont Terrace"
         ],
         [
+          "{ZIP_CODE_1}",
+          "44305"
+        ],
+        [
           "{LOCATION_1}",
           "Akron"
         ]
       ],
-      "placeholder_text": "We moved to {ADDRESS_1}, {LOCATION_1}, Ohio 44305 that fall.",
+      "placeholder_text": "We moved to {ADDRESS_1}, {LOCATION_1}, Ohio {ZIP_CODE_1} that fall.",
       "restore_map": [
         [
           "3202 Quail Run Terrace",
@@ -7941,6 +7949,10 @@
         [
           "Elmbury",
           "Akron"
+        ],
+        [
+          "99999",
+          "44305"
         ]
       ],
       "seed": 0,
@@ -7958,9 +7970,16 @@
           36,
           43,
           "Akron"
+        ],
+        [
+          47,
+          52,
+          50,
+          55,
+          "44305"
         ]
       ],
-      "text": "We moved to 3202 Quail Run Terrace, Elmbury, Ohio 44305 that fall."
+      "text": "We moved to 3202 Quail Run Terrace, Elmbury, Ohio 99999 that fall."
     },
     {
       "adlib_map": [
@@ -7971,6 +7990,10 @@
         [
           "Akron",
           "Fernmere"
+        ],
+        [
+          "44305",
+          "99999"
         ]
       ],
       "adlib_tokens": [
@@ -7991,11 +8014,15 @@
           "1147 Beaumont Terrace"
         ],
         [
+          "{ZIP_CODE_1}",
+          "44305"
+        ],
+        [
           "{LOCATION_1}",
           "Akron"
         ]
       ],
-      "placeholder_text": "We moved to {ADDRESS_1}, {LOCATION_1}, Ohio 44305 that fall.",
+      "placeholder_text": "We moved to {ADDRESS_1}, {LOCATION_1}, Ohio {ZIP_CODE_1} that fall.",
       "restore_map": [
         [
           "1811 Willow Terrace",
@@ -8004,6 +8031,10 @@
         [
           "Fernmere",
           "Akron"
+        ],
+        [
+          "99999",
+          "44305"
         ]
       ],
       "seed": 7,
@@ -8021,9 +8052,16 @@
           33,
           41,
           "Akron"
+        ],
+        [
+          47,
+          52,
+          48,
+          53,
+          "44305"
         ]
       ],
-      "text": "We moved to 1811 Willow Terrace, Fernmere, Ohio 44305 that fall."
+      "text": "We moved to 1811 Willow Terrace, Fernmere, Ohio 99999 that fall."
     },
     {
       "adlib_map": [

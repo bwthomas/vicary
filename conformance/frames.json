@@ -1957,12 +1957,17 @@
         [
           "{LOCATION_1}",
           "Akron"
+        ],
+        [
+          "{ZIP_CODE_1}",
+          "44305"
         ]
       ],
-      "masked": "We moved to {ADDRESS_1}, {LOCATION_1}, Ohio 44305 that fall.",
+      "masked": "We moved to {ADDRESS_1}, {LOCATION_1}, Ohio {ZIP_CODE_1} that fall.",
       "placeholders": [
         "{ADDRESS_1}",
-        "{LOCATION_1}"
+        "{LOCATION_1}",
+        "{ZIP_CODE_1}"
       ]
     },
     "structured-age": {

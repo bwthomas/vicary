@@ -17,11 +17,13 @@ invariants live in ``test_fixture.py``.
 from __future__ import annotations
 
 import re
+import time
 from typing import Any
 
 import pytest
 
 from vicary.local_classifier import (
+    _ZIP_AFTER_CUE,
     LocalNameClassifier,
     StudentIdentity,
     _luhn_ok,
@@ -741,6 +743,129 @@ def test_a_bare_id_before_its_number_is_a_student_id_but_idaho_stays_a_zip() -> 
     assert _guard("I live in Boise, ID 83702 now.") == (
         "I live in {LOCATION_1}, ID {ZIP_CODE_1} now.")
     assert "STUDENT_ID" not in _guard("Boise ID 83702")
+
+
+@pytest.mark.parametrize(
+    "text,expected",
+    [
+        ("Our zip is 44301 and it rains.",
+         "Our zip is {ZIP_CODE_1} and it rains."),
+        ("Zip code: 44301-1234!",
+         "Zip code: {ZIP_CODE_1}!"),
+        ("44301 is my zip code.",
+         "{ZIP_CODE_1} is my zip code."),
+        ("i live in the 44301 zip code.",
+         "i live in the {ZIP_CODE_1} zip code."),
+        ("We moved to 42 Birch Lane, Akron (44301) last year.",
+         "We moved to {ADDRESS_1}, {LOCATION_1} ({ZIP_CODE_1}) last year."),
+        ("You can find me at 42 Birch Lane, 44301 Akron.",
+         "You can find me at {ADDRESS_1}, {ZIP_CODE_1} {LOCATION_1}."),
+        ("I live at 42 Birch Lane with 12000 ants.",
+         "I live at {ADDRESS_1} with 12000 ants."),
+        ("The park had 12345 zip lines.",
+         "The park had 12345 zip lines."),
+        ("Write to 42 Birch Lane, Akron 44301 and I will answer.",
+         "Write to {ADDRESS_1}, {LOCATION_1} {ZIP_CODE_1} and I will answer."),
+        ("Send it to 42 Birch Lane, Akron, Ohio, U.S.A. 44301 please.",
+         "Send it to {ADDRESS_1}, {LOCATION_1}, Ohio, U.S.A. {ZIP_CODE_1} please."),
+        ("We left 42 Birch Lane. Then 12000 people came.",
+         "We left {ADDRESS_1} Then 12000 people came."),
+        ("At 42 Birch Lane, the crowd of 12000 people sang.",
+         "At {ADDRESS_1}, the crowd of 12000 people sang."),
+    ],
+)
+def test_a_zip_named_as_one_or_beside_an_address_masks(text: str, expected: str) -> None:
+    assert _guard(text) == expected
+
+
+@pytest.mark.parametrize(
+    "masked,texts",
+    [
+        (True, [
+            "My zip code is: 44301 ok",
+            "My zipcode is: 44301 ok",
+            "My zip code is, 44301 ok",
+            "Zip code:\n44301 is where",
+            "my zip code's 44301 so",
+            "zip codes are 44301 and",
+            "zip (44301) and",
+            "44301 is also my zip",
+            "44301 = my zip",
+            "I live at 42 Birch Lane, San José 95112 with them",
+            "I live at 42 Birch Lane, O’Fallon 63366 with them",
+            "We moved to 42 Birch Lane, Montréal 44301 with them",
+            "OUR ZIP CODE IS 44301 AND",
+            "my zip is 44301 and it rains",
+            "zip 75201 Dallas",
+            "I live at 42 Birch Lane, Akron 44301 and my mom",
+            "I live at 42 Birch Lane, 44301 and my mom",
+            "I live at 42 birch lane in akron 44301.",
+            "42 Birch Lane, 44301 Dallas is home",
+            "Our house is 42 Birch Lane, Akron, OH 44301 where we live",
+            "We live at 42 Birch Lane, 44301 is the zip",
+            "I live at 42 Birch Lane, Akron, in 44301 now.",
+            "I live at 42 Birch Lane, St. Paul 44301 now.",
+            "I live at 42 Birch Lane, Building 7 Akron 44301 now.",
+            "44301 is my new zip.",
+            "We live in Ohio 44301 now.",
+            "She is from Akron 44301 and likes it.",
+            "We live in Akron, Ohio 44301 now.",
+            "i am from akron, ohio 44301 and it rains.",
+            "I live in New York 10001 with them.",
+            "We moved to Akron, 44301 last year.",
+            "I live at 42 Birch Lane, Akron 44301 sometimes.",
+            "i live at 42 birch lane, akron (44301) and",
+            "I am from Fort Wayne (46801) and",
+        ]),
+        (False, [
+            "There are 42000 zip codes in the US.",
+            "The park sold 12000 zip-lines rides.",
+            "Cars zip to 40000 miles away.",
+            "The plane can zip there 10000 times.",
+            "With one zip, 10000 people cheered.",
+            "I live on 42 Birch Lane and in 10000 years it will be gone.",
+            "We left 42 Birch Lane\n\nIn 10000 years nobody came.",
+            "At 42 Birch Lane, 12000 people sang.",
+            "We met at 42 Birch Lane and had fun. Then 12000 people came.",
+            "I left 42 Birch Lane to see the dog. The 12000 ants were gone.",
+            "I live at 42 Birch Lane\n\n12000 people came.",
+            "It cost $44301 zip and all.",
+            "Zip 44301ab is a part.",
+            "They sold 44301 zip ties.",
+            "At 42 Birch Lane, 12000 angry people sang.",
+            "At 42 Birch Lane, 12000 fish swam.",
+            "We met at 42 Birch Lane and had fun. Then 12000 loud fans came.",
+            "I left 42 Birch Lane for 10000 Days and more.",
+            "At 42 Birch Lane, we counted (12000) ants.",
+            "Watch the files zip to 25000 bytes.",
+            "i live at 42 birch lane with 12000 ants.",
+            "at 42 birch lane, 12000 people sang.",
+            "at 42 birch lane, 12000 angry people sang.",
+            "Dézip 44301 ok",
+            "44301 my zipé ok",
+            "In Texas, 12000 people voted.",
+            "In Ohio 12000 angry people voted.",
+            "I got from Room 12345 and on.",
+            "From Ohio 12000 to 15000 left.",
+            "I live at 42 Birch Lane, 44301-x is a part.",
+        ]),
+    ],
+)
+def test_a_named_zip_masks_and_a_count_stays(masked: bool, texts: list[str]) -> None:
+    assert [t for t in texts if ("{ZIP_CODE_1}" in _guard(t)) is not masked] == []
+
+
+def test_a_long_run_of_spaces_after_zip_stays_fast() -> None:
+    # a pattern that retries every split of the run takes seconds here; a linear one, under 1 ms
+    text = "My zip" + " " * 5000 + "x 12345"
+    start = time.perf_counter()
+    assert _ZIP_AFTER_CUE.search(text) is None
+    assert time.perf_counter() - start < 0.5
+
+
+def test_a_lowercase_town_before_a_bare_zip_masks_with_it() -> None:
+    assert _guard("i live at 412 maple street and it's in akron 44305 now.") == (
+        "i live at {ADDRESS_1} and it's in {ADDRESS_2} {ZIP_CODE_1} now.")
 
 
 def test_a_lowercase_city_and_zip_later_in_an_address_sentence_mask() -> None:

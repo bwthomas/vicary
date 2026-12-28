@@ -192,8 +192,28 @@ const ADDRESS_CONFIRMED_AFTER_LC = rx(
   "uy",
 );
 
+/** A plural right after a number means it is a count ("12000 ants"); these words do not. */
+const PLURAL_NEXT =
+  "[ \\t]+(?:people|children|men|women|feet|rpm|mph|percent" +
+  "|(?!(?:is|was|has|as|this|its|us|does|says|means|always|sometimes|besides" +
+  "|afterwards|nowadays|plus|unless" +
+  "|across|perhaps|works|stays|covers|starts)\\b)[a-z]+s)\\b";
+/** A lowercase word that opens no new clause or phrase means the same ("12000 angry people"). */
+const NOUN_NEXT =
+  "[ \\t]+(?!(?:and|is|was|has|had|as|in|on|at|near|by|but|so|because|with|where" +
+  "|which|when|while|since|for|that" +
+  "|if|until|till|before|after|though|although|next|across|we|i|he|she|they|it" +
+  "|you|my|our|his|her|their|your|this" +
+  "|the|a|now|please|right|not|just|from|also|still|there|here|too|usa|us|always" +
+  "|sometimes|perhaps|unless|plus" +
+  "|does|says|means|besides|who|close|down|up|around|between|inside|outside" +
+  "|behind|during|last|every|then|forever" +
+  "|to(?![ \\t]+[0-9]))\\b)[a-z]";
 /** A ZIP within a few words after an address the lowercase pass found: ", id 83702". */
-const ZIP_AFTER_ADDRESS = rx("[\\s,]*(?:[a-z.'-]+[\\s,]+){0,3}?(\\d{5}(?:-\\d{4})?)\\b", "y");
+const ZIP_AFTER_ADDRESS = rx(
+  "[\\s,]*(?:(?:[a-z.'-]+[\\s,]+){1,3}?(?!\\d+" + PLURAL_NEXT + ")|(?!\\d+" + NOUN_NEXT + "))(\\d{5}(?:-\\d{4})?)\\b",
+  "y",
+);
 /** The city, state and ZIP later in an address's sentence: "... and it's in boise id
  * 83702". Only the city word (with a leading "new", "san", ...) and the ZIP are claimed. */
 const CITY_STATE_ZIP_LC = rx(
@@ -226,11 +246,11 @@ const ADDRESS_CITY_TAIL_LC = rx(
  * word that goes on with it ("in springfield before the 12th"): see `sentenceTowns`. */
 const ADDRESS_SENTENCE_TOWN_LC = rx(
   "(?<![a-z])in[ \\t]+([a-z][a-z.'-]*(?:[ \\t]+[a-z][a-z.'-]*){0,2})"
-    + "(?:(?=[ \\t]*(?:[,.!?;:\\n]|$))|[ \\t]+([a-z][a-z'-]*))?",
+    + "(?:(?=[ \\t]*(?:[,.!?;:\\n]|$|\\d{5}\\b))|[ \\t]+([a-z][a-z'-]*))?",
   "gd",
 );
 const TOWN_WORD_LC = /[a-z][a-z.'-]*/g;
-const CLAUSE_CLOSES = /[ \t]*(?:[,.!?;:\n]|$)/y;
+const CLAUSE_CLOSES = /[ \t]*(?:[,.!?;:\n]|$|\d{5}\b)/y;
 /** Words that lead a town's name but are ordinary words alone ("south stephanie", "port lisa"). */
 const TOWN_PREFIXES_LC: ReadonlySet<string> = new Set([
   "north", "south", "east", "west", "new", "port", "lake", "fort", "mount", "saint",
@@ -311,6 +331,78 @@ function lowercaseAddressOk(words: string, suffix: string, confirmed = false): b
   return confirmed || CORE_STREET_SUFFIXES.has(strip(suffix, ".")) ||
     tokens.some((t) => !isACommonLowerCaseWord(strip(t, ".'-")));
 }
+
+/** A ZIP the word "zip" names, on either side: "zip code is 44301", "the 44301 zip code". */
+const ZIP_AFTER_CUE = new RegExp(
+  "(?<![0-9_A-Za-zÀ-ÖØ-öø-ɏ])zip(?:[ \\t-]?codes?(?![0-9_A-Za-zÀ-ÖØ-öø-ɏ])|" +
+  "(?![0-9_A-Za-zÀ-ÖØ-öø-ɏ])(?![ \\t]+(?:to|there|here)\\b" +
+  "|[^0-9]{0,40}[0-9]{5}[ \\t]+" +
+  "(?:people|children|men|women|feet|percent|miles|times|years|days|dollars)\\b))" +
+  "(?:['’]s\\b)?" +
+  "(?:[ \\t\\r\\n]*(?:[:#=,(-]|(?:there|here|now|also|is|are|was|were|number|to" +
+  "|of)\\b)){0,4}" +
+  "[ \\t\\r\\n]*([0-9]{5}(?:-[0-9]{4})?)(?![0-9A-Za-z_-]|[.,/][0-9])",
+  "gi",
+);
+const ZIP_BEFORE_CUE = new RegExp(
+  "(?<![0-9A-Za-z_$£€.,/-])([0-9]{5}(?:-[0-9]{4})?)(?:,?[ \\t]+|[ \\t]*=[ \\t]*)" +
+  "(?:(?:is|was)[ \\t]+)?(?:also[ \\t]+)?" +
+  "(?:(?:my|our|the|his|her|their|your)[ \\t]+)?(?:(?:home|old|new)[ \\t]+)?zip" +
+  "(?![0-9_A-Za-zÀ-ÖØ-öø-ɏ])" +
+  "(?![ \\t-]*(?:codes|lines?|ties?|files?|bags?|locks?)\\b)",
+  "gi",
+);
+/** A ZIP after a state, or after "in" or "from" and a place: "from Akron 44301 and". */
+const ZIP_AFTER_PLACE = new RegExp(
+  "(?<![0-9_A-Za-zÀ-ÖØ-öø-ɏ])(?:(?:" +
+  "[Aa]labama|[Aa]laska|[Aa]rizona|[Aa]rkansas|[Cc]alifornia|[Cc]olorado" +
+  "|[Cc]onnecticut" +
+  "|[Dd]elaware|[Ff]lorida|[Gg]eorgia|[Hh]awaii|[Ii]daho|[Ii]llinois|[Ii]ndiana" +
+  "|[Ii]owa" +
+  "|[Kk]ansas|[Kk]entucky|[Ll]ouisiana|[Mm]aine|[Mm]aryland|[Mm]assachusetts" +
+  "|[Mm]ichigan" +
+  "|[Mm]innesota|[Mm]ississippi|[Mm]issouri|[Mm]ontana|[Nn]ebraska|[Nn]evada" +
+  "|[Nn]ew[ \\t]+(?:[Hh]ampshire|[Jj]ersey|[Mm]exico|[Yy]ork)" +
+  "|[Nn]orth[ \\t]+(?:[Cc]arolina|[Dd]akota)|[Oo]hio|[Oo]klahoma|[Oo]regon" +
+  "|[Pp]ennsylvania|[Rr]hode[ \\t]+[Ii]sland|[Ss]outh[ \\t]+(?:[Cc]arolina" +
+  "|[Dd]akota)" +
+  "|[Tt]ennessee|[Tt]exas|[Uu]tah|[Vv]ermont|(?:[Ww]est[ \\t]+)?[Vv]irginia" +
+  "|[Ww]ashington" +
+  "|[Ww]isconsin|[Ww]yoming" +
+  "),?|(?:[Ii]n|[Ff]rom|[Nn]ear|to)[ \\t]+(?!(?:Room|Page|Unit|Number|Route" +
+  "|Highway|Building|Level)\\b)" +
+  "[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ɏ'’-]*" +
+  "(?:[ \\t]+[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ɏ'’-]*){0,2},?)[ \\t]+\\(?([0-9]{5}" +
+  "(?:-[0-9]{4})?)(?![0-9A-Za-z_-]|[.,/][0-9])(?!" +
+  NOUN_NEXT +
+  ")",
+  "g",
+);
+/** A ZIP in an address: right after the street, or after "in", a city or a state soon after. */
+const ZIP_IN_ADDRESS = new RegExp(
+  "(?:(?<!\\.)|(?=,))[ \\t\\r\\n,]*(?:(?:(?:(?:[A-Z]\\.)+|(?:[Ss]t|[Mm]t|[Ff]t|[Aa]pt" +
+  "|[Ss]te|[Nn]o|[a-z])\\." +
+  "|[A-Za-zÀ-ÖØ-öø-ɏ][A-Za-zÀ-ÖØ-öø-ɏ'’-]*|[0-9]{1,4}[A-Za-z]?)[ \\t\\r\\n,]+){0,4}?" +
+  "(?:(?:(?:[A-Z]\\.)+|(?!(?:The|Then|About|Over|Nearly|Almost|When|With|And|But" +
+  "|So)\\b)[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ɏ'’-]*)[ \\t\\r\\n,]+" +
+  "(?=\\(?[0-9]{5}(?:-[0-9]{4})?(?!" +
+  PLURAL_NEXT +
+  "))|in[ \\t\\r\\n,]+(?=\\(?[0-9]{5}(?:-[0-9]{4})?(?!" +
+  NOUN_NEXT +
+  ")))" +
+  "|(?=\\(?[0-9]{5}(?:-[0-9]{4})?(?!" +
+  NOUN_NEXT +
+  ")))\\(?([0-9]{5}(?:-[0-9]{4})?)(?![0-9A-Za-z_-]|[.,/][0-9])",
+  "y",
+);
+/** A bracketed ZIP within three words after a street address: "42 birch lane, akron (44301)". */
+const ZIP_NEAR_ADDRESS = new RegExp(
+  "[ \\t,]*(?:[A-Za-zÀ-ÖØ-öø-ɏ][A-Za-zÀ-ÖØ-öø-ɏ'’-]*[ \\t,]+){1,3}?\\(([0-9]{5}" +
+  "(?:-[0-9]{4})?)(?=\\)(?!" +
+  NOUN_NEXT +
+  "))",
+  "y",
+);
 
 /** US ZIP, with the optional +4. Bounded so it can't eat a 5-digit year range. */
 export const ZIP = rx(
@@ -873,6 +965,23 @@ export function maskStructured(
   // ZIP and AGE come last: both are bare digits and would otherwise claim
   // characters belonging to a phone, SSN, card or street address.
   for (const m of text.matchAll(ZIP)) claim(m.index, m.index + m[0].length, "ZIP_CODE");
+  if (/[0-9]{5}/.test(text)) {
+    const claimLast = (cue: RegExp): void => {
+      for (const m of text.matchAll(cue)) {
+        const end = m.index + m[0].length;
+        claim(end - m[1]!.length, end, "ZIP_CODE");
+      }
+    };
+    claimLast(ZIP_AFTER_CUE);
+    for (const m of text.matchAll(ZIP_BEFORE_CUE)) claim(m.index, m.index + m[1]!.length, "ZIP_CODE");
+    claimLast(ZIP_AFTER_PLACE);
+    for (const [, end, kind] of [...spans]) {
+      if (kind !== "ADDRESS") continue;
+      ZIP_IN_ADDRESS.lastIndex = ZIP_NEAR_ADDRESS.lastIndex = end;
+      const z = ZIP_IN_ADDRESS.exec(text) ?? ZIP_NEAR_ADDRESS.exec(text);
+      if (z !== null) claim(end + z[0].length - z[1]!.length, end + z[0].length, "ZIP_CODE");
+    }
+  }
 
   // Only the digits are the age; "I am … years old" is the student's prose.
   for (const m of text.matchAll(AGE)) {

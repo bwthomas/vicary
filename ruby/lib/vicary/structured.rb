@@ -136,6 +136,23 @@ module Vicary
       "#{ADDRESS_CITY}",
     )
 
+    # A plural right after a number means it is a count ("12000 ants"); these words do not.
+    PLURAL_NEXT =
+      "[ \\t]+(?:people|children|men|women|feet|rpm|mph|percent" \
+      "|(?!(?:is|was|has|as|this|its|us|does|says|means|always|sometimes|besides" \
+      "|afterwards|nowadays|plus|unless" \
+      "|across|perhaps|works|stays|covers|starts)\\b)[a-z]+s)\\b"
+    # A lowercase word that opens no new clause or phrase means the same ("12000 angry people").
+    NOUN_NEXT =
+      "[ \\t]+(?!(?:and|is|was|has|had|as|in|on|at|near|by|but|so|because|with|where" \
+      "|which|when|while|since|for|that" \
+      "|if|until|till|before|after|though|although|next|across|we|i|he|she|they|it" \
+      "|you|my|our|his|her|their|your|this" \
+      "|the|a|now|please|right|not|just|from|also|still|there|here|too|usa|us|always" \
+      "|sometimes|perhaps|unless|plus" \
+      "|does|says|means|besides|who|close|down|up|around|between|inside|outside" \
+      "|behind|during|last|every|then|forever" \
+      "|to(?![ \\t]+[0-9]))\\b)[a-z]"
     # Suffixes common enough in prose that a lowercase address needs a name-like street
     # word before them; the rest of the USPS list reads as a street on its own.
     CORE_STREET_SUFFIXES = Set.new(%w[
@@ -155,7 +172,7 @@ module Vicary
       "(?=,?\\p{White_Space}+(?:#{USPS_STATES.downcase})\\b|,?\\p{White_Space}+\\d{5}\\b))?",
     )
     # A ZIP within a few words after an address the lowercase pass found: ", id 83702".
-    ZIP_AFTER_ADDRESS = /\A[\p{White_Space},]*(?:[a-z.'-]+[\p{White_Space},]+){0,3}?(\d{5}(?:-\d{4})?)\b/
+    ZIP_AFTER_ADDRESS = /\A[\p{White_Space},]*(?:(?:[a-z.'-]+[\p{White_Space},]+){1,3}?(?!\d+#{PLURAL_NEXT})|(?!\d+#{NOUN_NEXT}))(\d{5}(?:-\d{4})?)\b/
 
     # The city, state and ZIP later in an address's sentence: "... and it's in boise id
     # 83702". Only the city word (with a leading "new", "san", ...) and the ZIP are claimed.
@@ -179,7 +196,7 @@ module Vicary
     # A town later in the address's sentence: "... at 233 johns river before we moved to a
     # bigger place in bakersfield." The run after "in" must close the clause, or stop at a stop
     # word that goes on with it ("in springfield before the 12th"): see {.sentence_towns}.
-    ADDRESS_SENTENCE_TOWN_LC = /(?<![a-z])in[ \t]+([a-z][a-z.'-]*(?:[ \t]+[a-z][a-z.'-]*){0,2})(?:(?=[ \t]*(?:[,.!?;:\n]|\z))|[ \t]+([a-z][a-z'-]*))?/
+    ADDRESS_SENTENCE_TOWN_LC = /(?<![a-z])in[ \t]+([a-z][a-z.'-]*(?:[ \t]+[a-z][a-z.'-]*){0,2})(?:(?=[ \t]*(?:[,.!?;:\n]|\z|\d{5}\b))|[ \t]+([a-z][a-z'-]*))?/
     # Words that lead a town's name but are ordinary words alone ("south stephanie", "port lisa").
     TOWN_PREFIXES_LC = Set.new(%w[north south east west new port lake fort mount saint san santa los las el]).freeze
 
@@ -195,7 +212,7 @@ module Vicary
     end
 
     TOWN_WORD_LC = /[a-z][a-z.'-]*/
-    CLAUSE_CLOSES = /\G[ \t]*(?:[,.!?;:\n]|\z)/
+    CLAUSE_CLOSES = /\G[ \t]*(?:[,.!?;:\n]|\z|\d{5}\b)/
 
     # Where an address's sentence or mailing block ends, an abbreviation's "." aside.
     def self.address_block_limit(text, start, cap)
@@ -272,6 +289,73 @@ module Vicary
     ZIP = Regexp.new(
       '\b\d{5}(?:-\d{4})?\b(?=\p{White_Space}*\Z|\p{White_Space}*[,.]|\p{White_Space}+[A-Z]{2}\b)' \
       "|(?<=\\p{White_Space})(?=\\d)(?<=\\b(?:#{USPS_STATES})\\p{White_Space})" '\d{5}(?:-\d{4})?\b',
+    )
+
+    # A ZIP the word "zip" names, on either side: "zip code is 44301", "the 44301 zip code".
+    ZIP_AFTER_CUE = Regexp.new(
+      "(?<![0-9_A-Za-zÀ-ÖØ-öø-ɏ])zip(?:[ \\t-]?codes?(?![0-9_A-Za-zÀ-ÖØ-öø-ɏ])|" \
+      "(?![0-9_A-Za-zÀ-ÖØ-öø-ɏ])(?![ \\t]+(?:to|there|here)\\b" \
+      "|[^0-9]{0,40}[0-9]{5}[ \\t]+" \
+      "(?:people|children|men|women|feet|percent|miles|times|years|days|dollars)\\b))" \
+      "(?:['’]s\\b)?" \
+      "(?:[ \\t\\r\\n]*(?:[:#=,(-]|(?:there|here|now|also|is|are|was|were|number|to" \
+      "|of)\\b)){0,4}" \
+      "[ \\t\\r\\n]*([0-9]{5}(?:-[0-9]{4})?)(?![0-9A-Za-z_-]|[.,/][0-9])", Regexp::IGNORECASE
+    )
+    ZIP_BEFORE_CUE = Regexp.new(
+      "(?<![0-9A-Za-z_$£€.,/-])([0-9]{5}(?:-[0-9]{4})?)(?:,?[ \\t]+|[ \\t]*=[ \\t]*)" \
+      "(?:(?:is|was)[ \\t]+)?(?:also[ \\t]+)?" \
+      "(?:(?:my|our|the|his|her|their|your)[ \\t]+)?(?:(?:home|old|new)[ \\t]+)?zip" \
+      "(?![0-9_A-Za-zÀ-ÖØ-öø-ɏ])" \
+      "(?![ \\t-]*(?:codes|lines?|ties?|files?|bags?|locks?)\\b)", Regexp::IGNORECASE
+    )
+    # A ZIP after a state, or after "in" or "from" and a place: "from Akron 44301 and".
+    ZIP_AFTER_PLACE = Regexp.new(
+      "(?<![0-9_A-Za-zÀ-ÖØ-öø-ɏ])(?:(?:" \
+      "[Aa]labama|[Aa]laska|[Aa]rizona|[Aa]rkansas|[Cc]alifornia|[Cc]olorado" \
+      "|[Cc]onnecticut" \
+      "|[Dd]elaware|[Ff]lorida|[Gg]eorgia|[Hh]awaii|[Ii]daho|[Ii]llinois|[Ii]ndiana" \
+      "|[Ii]owa" \
+      "|[Kk]ansas|[Kk]entucky|[Ll]ouisiana|[Mm]aine|[Mm]aryland|[Mm]assachusetts" \
+      "|[Mm]ichigan" \
+      "|[Mm]innesota|[Mm]ississippi|[Mm]issouri|[Mm]ontana|[Nn]ebraska|[Nn]evada" \
+      "|[Nn]ew[ \\t]+(?:[Hh]ampshire|[Jj]ersey|[Mm]exico|[Yy]ork)" \
+      "|[Nn]orth[ \\t]+(?:[Cc]arolina|[Dd]akota)|[Oo]hio|[Oo]klahoma|[Oo]regon" \
+      "|[Pp]ennsylvania|[Rr]hode[ \\t]+[Ii]sland|[Ss]outh[ \\t]+(?:[Cc]arolina" \
+      "|[Dd]akota)" \
+      "|[Tt]ennessee|[Tt]exas|[Uu]tah|[Vv]ermont|(?:[Ww]est[ \\t]+)?[Vv]irginia" \
+      "|[Ww]ashington" \
+      "|[Ww]isconsin|[Ww]yoming" \
+      "),?|(?:[Ii]n|[Ff]rom|[Nn]ear|to)[ \\t]+(?!(?:Room|Page|Unit|Number|Route" \
+      "|Highway|Building|Level)\\b)" \
+      "[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ɏ'’-]*" \
+      "(?:[ \\t]+[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ɏ'’-]*){0,2},?)[ \\t]+\\(?([0-9]{5}" \
+      "(?:-[0-9]{4})?)(?![0-9A-Za-z_-]|[.,/][0-9])(?!" +
+      NOUN_NEXT +
+      ")"
+    )
+    # A ZIP in an address: right after the street, or after "in", a city or a state soon after.
+    ZIP_IN_ADDRESS = Regexp.new(
+      "\\G(?:(?<!\\.)|(?=,))[ \\t\\r\\n,]*(?:(?:(?:(?:[A-Z]\\.)+|(?:[Ss]t|[Mm]t|[Ff]t" \
+      "|[Aa]pt|[Ss]te|[Nn]o|[a-z])\\." \
+      "|[A-Za-zÀ-ÖØ-öø-ɏ][A-Za-zÀ-ÖØ-öø-ɏ'’-]*|[0-9]{1,4}[A-Za-z]?)[ \\t\\r\\n,]+){0,4}?" \
+      "(?:(?:(?:[A-Z]\\.)+|(?!(?:The|Then|About|Over|Nearly|Almost|When|With|And|But" \
+      "|So)\\b)[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ɏ'’-]*)[ \\t\\r\\n,]+" \
+      "(?=\\(?[0-9]{5}(?:-[0-9]{4})?(?!" +
+      PLURAL_NEXT +
+      "))|in[ \\t\\r\\n,]+(?=\\(?[0-9]{5}(?:-[0-9]{4})?(?!" +
+      NOUN_NEXT +
+      ")))" \
+      "|(?=\\(?[0-9]{5}(?:-[0-9]{4})?(?!" +
+      NOUN_NEXT +
+      ")))\\(?([0-9]{5}(?:-[0-9]{4})?)(?![0-9A-Za-z_-]|[.,/][0-9])"
+    )
+    # A bracketed ZIP within three words after a street address: "42 birch lane, akron (44301)".
+    ZIP_NEAR_ADDRESS = Regexp.new(
+      "\\G[ \\t,]*(?:[A-Za-zÀ-ÖØ-öø-ɏ][A-Za-zÀ-ÖØ-öø-ɏ'’-]*[ \\t,]+){1,3}?\\(([0-9]{5}" \
+      "(?:-[0-9]{4})?)(?=\\)(?!" +
+      NOUN_NEXT +
+      "))"
     )
 
     # A student, school, lunch or library number the sentence names as one: "my
@@ -727,6 +811,17 @@ module Vicary
         # ZIP and AGE come last: both are bare digits and would otherwise claim
         # characters belonging to a phone, SSN, card or street address.
         scan_spans(text, ZIP) { |m| claim.call(m.begin(0), m.end(0), "ZIP_CODE") }
+        if text.match?(/[0-9]{5}/)
+          [ZIP_AFTER_CUE, ZIP_BEFORE_CUE, ZIP_AFTER_PLACE].each do |cue|
+            scan_spans(text, cue) { |m| claim.call(m.begin(1), m.end(1), "ZIP_CODE") }
+          end
+          spans.dup.each do |_, finish, kind|
+            next unless kind == "ADDRESS"
+
+            z = ZIP_IN_ADDRESS.match(text, finish) || ZIP_NEAR_ADDRESS.match(text, finish)
+            claim.call(z.begin(1), z.end(1), "ZIP_CODE") if z
+          end
+        end
 
         # Only the digits are the age; "I am ... years old" is the student's prose.
         scan_spans(text, AGE) do |m|

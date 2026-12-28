@@ -6240,11 +6240,12 @@
     },
     {
       "case_id": "frame:structured-address",
-      "masked": "We moved to {ADDRESS_1}, {LOCATION_1}, Ohio 44305 that fall.",
+      "masked": "We moved to {ADDRESS_1}, {LOCATION_1}, Ohio {ZIP_CODE_1} that fall.",
       "original": "We moved to 1147 Beaumont Terrace, Akron, Ohio 44305 that fall.",
       "restore_map": {
         "{ADDRESS_1}": "1147 Beaumont Terrace",
-        "{LOCATION_1}": "Akron"
+        "{LOCATION_1}": "Akron",
+        "{ZIP_CODE_1}": "44305"
       },
       "spans": [
         {
@@ -6258,6 +6259,12 @@
           "new_start": 25,
           "orig_end": 40,
           "orig_start": 35
+        },
+        {
+          "new_end": 56,
+          "new_start": 44,
+          "orig_end": 52,
+          "orig_start": 47
         }
       ],
       "to_original": [
@@ -6318,7 +6325,35 @@
           41
         ],
         [
-          60,
+          43,
+          46
+        ],
+        [
+          44,
+          47
+        ],
+        [
+          45,
+          47
+        ],
+        [
+          50,
+          47
+        ],
+        [
+          55,
+          47
+        ],
+        [
+          56,
+          52
+        ],
+        [
+          57,
+          53
+        ],
+        [
+          67,
           63
         ]
       ],
@@ -6380,8 +6415,36 @@
           38
         ],
         [
+          46,
+          43
+        ],
+        [
+          47,
+          44
+        ],
+        [
+          48,
+          44
+        ],
+        [
+          49,
+          44
+        ],
+        [
+          51,
+          44
+        ],
+        [
+          52,
+          56
+        ],
+        [
+          53,
+          57
+        ],
+        [
           63,
-          60
+          67
         ]
       ]
     },
