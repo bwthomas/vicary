@@ -117,7 +117,7 @@ test("the bundled locations stay in most-specific-first order", () => {
   // makes a checkout read a stale asset that a publish would never ship.
   const path = withEnv({ [ASSET_PATH_ENV_VAR]: undefined }, assetSearchPath);
   const vendored = path.findIndex((p) => p.includes("assets"));
-  const monorepo = path.findIndex((p) => p.includes("python"));
+  const monorepo = path.findIndex((p) => p.includes("/python/src/"));
   assert.ok(vendored >= 0, `no vendored candidate in ${JSON.stringify(path)}`);
   assert.ok(monorepo >= 0, `no monorepo candidate in ${JSON.stringify(path)}`);
   assert.ok(vendored < monorepo, "the vendored copy must be searched first");

@@ -82,7 +82,7 @@ class ConfigTest < Minitest::Test
     # makes a checkout read a stale asset that a publish would never ship.
     path = with_env(ASSET_VAR => nil) { Vicary::Asset.search_path }.map(&:to_s)
     vendored = path.index { |p| p.end_with?("assets") }
-    monorepo = path.index { |p| p.include?("python") }
+    monorepo = path.index { |p| p.include?("/python/src/") }
     refute_nil vendored, "no vendored candidate in #{path.inspect}"
     refute_nil monorepo, "no monorepo candidate in #{path.inspect}"
     assert_operator vendored, :<, monorepo, "the vendored copy must be searched first"
