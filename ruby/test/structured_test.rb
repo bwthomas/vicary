@@ -311,6 +311,24 @@ class StructuredTest < Minitest::Test
     end
   end
 
+  # The eleventh draw's identity frames outrank fame, as the Python suite pins them.
+  ELEVENTH_DRAW_CASES = [
+    ["The new kid in our class (his name is Trotsky) moved here from Ohio.", "Trotsky", true],
+    ["the new kid in our class (his name is trotsky) moved here from ohio.", "trotsky", true],
+    ["Parent/guardian's mother's name at birth: Lenin (for account recovery)", "Lenin", true],
+    ["parent/guardian's mother's name at birth: kant (for account recovery)", "kant", true],
+    ["Emergency contact: Thatcher (my aunt)", "Thatcher", true],
+    ["In history we read about Trotsky and Lenin.", "Trotsky", false],
+    ["The philosopher's name is Kant, and he wrote about duty.", "Kant", false],
+  ].freeze
+
+  def test_the_eleventh_draws_identity_frames_outrank_fame
+    ELEVENTH_DRAW_CASES.each do |text, word, masked|
+      out = Vicary.redact(text, IDENTITY)
+      assert_equal masked, !out.include?(word), "#{text} -> #{out}"
+    end
+  end
+
   # The ninth draw's address, birthplace, surname and name frames, as the Python suite pins them.
   NINTH_DRAW_CASES = [
     ["we live at 12 oak st. in springfield before school starts.", "springfield", true],

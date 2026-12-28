@@ -2260,6 +2260,12 @@ def _frames_a_lowercase_name(text: str, start: int, end: int) -> bool:
         return True
     if _LABEL_BEFORE_LC.search(before) and re.match(r"[ \t]*(?:[\n;,.]|$)", after):
         return True
+    # The identity frames of names_someone_the_writer_knows, closed by punctuation.
+    if re.match(r"\s*(?:[\n;,.!?()]|$)", after) and (
+            _PERSON_FIELD_BEFORE.search(before) or _PERSON_FIELD_VALUE_BEFORE.search(before) or (
+            _NAMED_AS_BEFORE.search(before)
+            and puts_the_writer_beside_an_uncued_name(text, start, end))):
+        return True
     called = _CALLED_BEFORE.search(before)
     if (called and _CALLED_PERSON.search(before[: called.start()])) or (
             _CHOSEN_BEFORE.search(before) and re.match(
@@ -2953,6 +2959,30 @@ _PEER_INTRODUCED_BEFORE = re.compile(
 )
 
 
+#: The sentence names the person outright: "(his name is Trotsky)". Not first
+#: person by itself, so it needs the writer's life in the sentence too (see
+#: :func:`puts_the_writer_beside_an_uncued_name`); "the boy's father, his name is
+#: Atticus" retells a book.
+_NAMED_AS_BEFORE = re.compile(
+    r"(?<![a-z])(?:his|her|their|my|our)\s+(?:first\s+|full\s+|real\s+)?name\s+(?:is|was)"
+    r"\s*[:,-]?\s*\(?\s*$"
+)
+
+#: A form field that only ever holds a private person: "Emergency contact:",
+#: "mother's name at birth:". A form names nobody famous there.
+_PERSON_FIELD_BEFORE = re.compile(
+    r"(?<![a-z])(?:emergency\s+contact|name\s+at\s+birth|maiden\s+name)\s*\??\s*:\s*$"
+)
+
+#: The same field with the value's first words already read: lowercase splits
+#: "emergency contact: julio césar castellanos" into two candidates, so the last
+#: one sees the cue only through the earlier ones.
+_PERSON_FIELD_VALUE_BEFORE = re.compile(
+    r"(?<![a-z])(?:emergency\s+contact|name\s+at\s+birth|maiden\s+name)\s*\??\s*:\s*"
+    r"(?:[^\W\d_](?:[^\W\d_]|['’\-])*\s+){1,3}$"
+)
+
+
 def writer_meets(before: str, after: str) -> bool:
     """Whether the lower-cased context puts the writer in contact with this person.
 
@@ -3421,6 +3451,13 @@ def names_someone_the_writer_knows(text: str, start: int, end: int) -> bool:
         return True
     if more_contact_frames(before, after):
         return True
+    # An identity frame outranks fame: the sentence says who this person is to the writer.
+    if _PERSON_FIELD_BEFORE.search(before):
+        return True
+    if _NAMED_AS_BEFORE.search(before) and puts_the_writer_beside_an_uncued_name(
+        text, start, end
+    ):
+        return True
     # The relation expressed as distance — "Alice Adams, who lives two doors down
     # from us". Same attachment requirement (the clause is the appositive that
     # follows the name), plus a first-person pronoun, because "two doors down"
@@ -3824,8 +3861,8 @@ _SURNAME_CUE = re.compile(
     r") +(" + _SURNAME_ANY + r"(?: " + _SURNAME_WORD + r")?)"
     r"|(?:was|were) +born +(" + _SURNAME_ANY + r")"
     r"(?=,? +(?:and|but) +(?:took|changed|kept|became|then))"
-    r"|(?:was|were) +an? +(" + _SURNAME_ANY + r")"
-    r" +before +(?:she|he|they) +(?:got +)?married"
+    r"|(?:was|were|used +to +be) +an? +(" + _SURNAME_ANY + r")"
+    r" +before +(?:she|he|they) +(?:(?:got +)?married|(?:was|became) +an? +[" + _LETTER + r"])"
     r"|(?:was|were) +an? +(" + _SURNAME_ANY + r") +first"
     r"(?![" + _LETTER + r"])"
     r"(?=[^.!?\n]{0,40}?(?<![" + _LETTER + r"])(?:[Mm]om|[Mm]other|[Mm]um)(?![" + _LETTER + r"]))"
@@ -3869,7 +3906,8 @@ _SURNAME_CUE_IN_CONTEXT = re.compile(
 #: an English word ("brown", "mall"): a maiden-name label with words before its colon ("maiden
 #: name of mother: berry", "mother's maiden name (for the form): cooke"), "on mom's side, the
 #: dorham family", and a word the sentence then calls her old name ("the answer is mall, because
-#: that is my mom's old family name").
+#: that is my mom's old family name"), and a last name the sentence dates to a marriage
+#: ("before she got married my mom's last name was petty").
 _SURNAME_STRONG = re.compile(
     r"(?<![" + _LETTER + r"])(?:[Mm]aiden +[Nn]ame[^:\n.!?]{1,30}?: *("
     + _SURNAME_ANY
@@ -3882,6 +3920,8 @@ _SURNAME_STRONG = re.compile(
     + r"),? +(?:because +|since +|as +)?(?:that|which|it)"
     r"(?:'s|’s| +is| +was) +(?:my +|her +)?(?:mom|mother|mum)(?:'s|’s) +(?:(?:old|original|first)"
     r" +)?(?:family|maiden|last) +name(?![" + _LETTER + r"])"
+    r"|[Bb]efore +(?:she|he|they) +(?:got +)?married[^.!?\n]{0,40}?(?:last|family|maiden) +name"
+    r" +(?:was|is) *[:,\-–—]? *(" + _SURNAME_ANY + r")(?![" + _LETTER + r"])"
     r")"
 )
 #: "my mom was born a valdivia": a surname at birth, in a sentence about a mother or a marriage.
@@ -3950,6 +3990,7 @@ _SURNAME_CUE_LITERALS = tuple(re.compile(p) for p in (
     r"used +to +be", r"grew +up +as", r"name +(?:was|is|before)",
     r"with +(?:the|a|her|his|their|my|our) +(?:last|family|maiden) +name",
     r"ke(?:pt|eps?) +(?:her|his|their|my|our)", r"m(?:iss|rs|s)[. ]",
+    r"before +(?:she|he|they) +(?:was|became) +an? ",
 ))
 
 
@@ -3958,6 +3999,76 @@ def _surname_cue_possible(lowered: str) -> bool:
     return (_has(lowered, "maiden", "born", "married")
             or ("first" in lowered and _has(lowered, "mom", "mother", "mum"))
             or any(rx.search(lowered) for rx in _SURNAME_CUE_LITERALS))
+
+
+#: The slot a maiden-name cue governs, wherever it sits: beside the cue ("maiden name is
+#: young", "name at birth: Long"), the answer turn of a question ("Q: Mother's maiden
+#: name?\nA: Trotsky"), a clause later ("what is your moms maiden name and i put macron"),
+#: or before it ("grew up as a Leopardi (that's her maiden name)"). The cue asserts a
+#: surname, so fame and the English-word lists do not apply in the slot: only a function
+#: word or a word that describes a name (:data:`_MAIDEN_SLOT_NOT_NAMES`) is kept. Each
+#: shape is its own scan, so one shape's miss cannot consume the text another needs; the
+#: cue-before-name connectors (dash, "is", comma) start differently, so they share one.
+_MAIDEN_CUE = r"(?:maiden +name|name +at +birth)"
+_MAIDEN_MOTHERS = r"(?:mom|mother|mum)(?:'s|’s|s)"
+_MAIDEN_POSS = (
+    r"(?:(?:her|his|their|my|our|your)(?: +" + _MAIDEN_MOTHERS + r")?|" + _MAIDEN_MOTHERS + r"|the)"
+)
+_MAIDEN_HEDGE = r"(?:actually|just|still|also|probably|originally|now|really|spelled|spelt)"
+_MAIDEN_SAYS = r"(?:that['’]s|that +(?:is|was)|which +(?:is|was)|it['’]s|it +(?:is|was))"
+_MAIDEN_SLOT = tuple(re.compile(p, re.IGNORECASE) for p in (
+    r"(?<![a-z])" + _MAIDEN_CUE + r"[^:\n.!?]{0,30}?:[ \t]*(?:\r?\n[ \t]*)?(" + _SURNAME_ANY
+    + r")(?![" + _LETTER + r"]| *:)",
+    r"(?<![a-z])" + _MAIDEN_CUE + r"(?: *[\-–—] *| +(?:is|was)(?: +" + _MAIDEN_HEDGE
+    + r")? *[,\-–—]? *| *, *(?:(?:which|that|and +it) +(?:is|was) +)?)(" + _SURNAME_ANY + r")",
+    r"(?<![a-z])ke(?:pt|eps?) +(?:her|his|their|my|our) +(?:(?:old|original) +)?maiden +name +("
+    + _SURNAME_ANY + r")",
+    r"(?<![a-z])" + _MAIDEN_CUE + r"[^\n]{0,40}\?[ \t]*(?:\r?\n[ \t]*){0,3}"
+    r"(?:a|answer|ans|my +answer)[ \t]*[:.)\-–—][ \t]*(" + _SURNAME_ANY + r")",
+    r"(?<![a-z])" + _MAIDEN_CUE + r"[^.!?\n]{0,40}?(?<![a-z])(?:i|we) +(?:typed|put|wrote|entered"
+    r"|said|answered|chose|picked|used|gave)(?: +(?:in|down))? +(" + _SURNAME_ANY + r")",
+    r"(?<![" + _LETTER + r"])(" + _SURNAME_ANY + r") *(?:\( *(?:" + _MAIDEN_SAYS + r" *(?:"
+    + _MAIDEN_POSS + r" +)?|" + _MAIDEN_POSS + r" +)|, *" + _MAIDEN_SAYS + r" *(?:" + _MAIDEN_POSS
+    + r" +)?)maiden +name(?= *[).,;:!?\r\n]|$)",
+    r"(?<![" + _LETTER + r"])(" + _SURNAME_ANY + r") +(?:that['’]s|which +(?:is|was)|is|was) +"
+    + _MAIDEN_POSS + r" +maiden +name",
+))
+
+#: Words a maiden-name slot holds that describe the name rather than give it.
+_MAIDEN_SLOT_NOT_NAMES = _SURNAME_NOT_WORDS | frozenset((
+    "different", "same", "secret", "unknown", "unusual", "weird", "funny", "unique", "special",
+    "cool", "complicated", "common", "rare", "private", "blank", "wrong", "correct", "fake",
+    "real", "important", "easy", "hard", "confidential", "nothing", "none", "idk", "something",
+    "whatever", "pretty", "beautiful", "interesting", "changed", "required", "optional",
+    "available", "male", "female", "mom", "dad", "mother", "father", "mum", "of", "on", "at",
+    "for", "to", "from", "with", "by", "as", "also", "probably", "originally", "now", "really",
+    "spelled", "spelt",
+))
+_MAIDEN_SLOT_DESCRIBES = re.compile(r" +(?:to|than)(?![a-z])", re.IGNORECASE)
+
+
+def maiden_slot_surnames(text: str) -> list[Candidate]:
+    """Every surname a maiden-name cue governs, beside it, after it or in its answer turn."""
+    lowered = text.lower()
+    if "maiden" not in lowered and "at birth" not in lowered:
+        return []
+    found: list[Candidate] = []
+    for rx in _MAIDEN_SLOT:
+        for m in rx.finditer(text):
+            start, end = m.start(1), m.end(1)
+            word = text[start:end]
+            folded = _fold(word)
+            if (len(folded) < 2 or _is_never_capitalised(word) or folded in _MAIDEN_SLOT_NOT_NAMES
+                    or folded in ("maiden", "name") or _MAIDEN_SLOT_DESCRIBES.match(text, end)):
+                continue
+            if not any(f.start == start and f.end == end for f in found):
+                found.append(Candidate(word, start, end))
+    return found
+
+
+#: "was a X before she was a Smith" names a role as often as a surname, so X keeps the
+#: English-word filter even when capitalised ("a Teacher before she was a Principal").
+_BEFORE_A_ROLE = re.compile(r"before +(?:she|he|they) +(?:was|became) +an? +\S+$")
 
 
 _SURNAME_STRONG_MOTHERS = re.compile(
@@ -3974,9 +4085,10 @@ def cued_surnames(text: str) -> list[Candidate]:
                   if _MOTHER_OR_MARRIAGE.search(_sentence_text(text, m.start(), m.end()))
                   ] if _has(folded, "mom", "mother", "mum", "mama", "grandma", "marri", "wedding",
                             "maiden") and _MOTHER_OR_MARRIAGE.search(text) else []
-    # Each alternative's own words: "maiden" before a colon, "family", or a mother's name.
+    # Each alternative's own words: "maiden" before a colon, "family", "married", a mother's name.
     strong = _SURNAME_STRONG.finditer(text) if ("aiden" in text and ":" in text) \
-        or "family" in text or _SURNAME_STRONG_MOTHERS.search(lowered) else ()
+        or "family" in text or "married" in lowered \
+        or _SURNAME_STRONG_MOTHERS.search(lowered) else ()
     cued = _SURNAME_CUE.finditer(text) if any(w in lowered for w in _SURNAME_CUE_WORDS) \
         and _surname_cue_possible(lowered) else ()
     for m in [*strong, *cued, *contextual]:
@@ -3990,8 +4102,12 @@ def cued_surnames(text: str) -> list[Candidate]:
             end = start + len(m.group(group).split(" ")[0])
             if not _is_cued_surname(text[start:end]):
                 continue
+        elif _BEFORE_A_ROLE.search(m.group(0)) and not _is_cued_surname(m.group(group)):
+            continue
         if not any(f.start == start and f.end == end for f in found):
             found.append(Candidate(text[start:end], start, end))
+    found.extend(c for c in maiden_slot_surnames(text)
+                 if not any(f.start <= c.start and c.end <= f.end for f in found))
     return found
 
 

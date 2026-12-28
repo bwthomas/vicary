@@ -827,6 +827,14 @@ module Vicary
     # A peer the writer knows, introduced by role: "a kid in my class named Thomas
     # Hill", "The new kid, James Henry,". "a girl named Katniss Everdeen" retells a book.
     PEER = "kid|student|boy|girl|guy|classmate"
+    # The sentence names the person outright: "(his name is Trotsky)". Needs the
+    # writer's life in the sentence too; "the boy's father, his name is Atticus" retells a book.
+    NAMED_AS_BEFORE = /(?<![a-z])(?:his|her|their|my|our)#{WS}+(?:first#{WS}+|full#{WS}+|real#{WS}+)?name#{WS}+(?:is|was)#{WS}*[:,-]?#{WS}*\(?#{WS}*\z/
+    # A form field that only ever holds a private person: "Emergency contact:", "mother's name at birth:".
+    PERSON_FIELD_BEFORE = /(?<![a-z])(?:emergency#{WS}+contact|name#{WS}+at#{WS}+birth|maiden#{WS}+name)#{WS}*\??#{WS}*:#{WS}*\z/
+    # The same field with the value's first words already read: lowercase splits
+    # "emergency contact: julio césar castellanos" into two candidates.
+    PERSON_FIELD_VALUE_BEFORE = /(?<![a-z])(?:emergency#{WS}+contact|name#{WS}+at#{WS}+birth|maiden#{WS}+name)#{WS}*\??#{WS}*:#{WS}*(?:\p{L}[\p{L}'’-]*#{WS}+){1,3}\z/
     PEER_INTRODUCED_BEFORE = /\b(?:the|a|an|this|that|one)#{WS}+(?:new#{WS}+(?:#{PEER})|#{MODIFIERS}(?:#{PEER})#{WS}+(?:in|from|at|on)#{WS}+(?:my|our)#{WS}+[a-z]+)(?:#{WS}+(?:named|called)#{WS}+|#{WS}*,#{WS}+|#{WS}*\(#{WS}*)\z/
 
     # Lowercase-only frames around a peer's name, which a capital makes unnecessary on
@@ -1123,8 +1131,8 @@ module Vicary
       ") +(#{SURNAME_ANY}(?: #{SURNAME_WORD})?)" \
       "|(?:was|were) +born +(#{SURNAME_ANY})" \
       "(?=,? +(?:and|but) +(?:took|changed|kept|became|then))" \
-      "|(?:was|were) +an? +(#{SURNAME_ANY})" \
-      " +before +(?:she|he|they) +(?:got +)?married" \
+      "|(?:was|were|used +to +be) +an? +(#{SURNAME_ANY})" \
+      " +before +(?:she|he|they) +(?:(?:got +)?married|(?:was|became) +an? +[#{LETTER}])" \
       "|(?:was|were) +an? +(#{SURNAME_ANY}) +first(?![#{LETTER}])" \
       "(?=[^.!?\\n]{0,40}?(?<![#{LETTER}])(?:[Mm]om|[Mm]other|[Mm]um)(?![#{LETTER}]))" \
       "|married,? +(?:my +(?:mom|mother|mum)|she) +was +an? +(#{SURNAME_ANY})" \
@@ -1145,13 +1153,16 @@ module Vicary
     # Frames that name the mother's surname outright, so a lowercase one is masked even when it is
     # an English word ("brown", "mall"): a maiden-name label with words before its colon ("maiden
     # name of mother: berry"), "on mom's side, the dorham family", and a word the sentence then
-    # calls her old name ("the answer is mall, because that is my mom's old family name").
+    # calls her old name ("the answer is mall, because that is my mom's old family name"), and a
+    # last name the sentence dates to a marriage ("before she got married my mom's last name was petty").
     SURNAME_STRONG = Regexp.new(
       "(?<![#{LETTER}])(?:[Mm]aiden +[Nn]ame[^:\\n.!?]{1,30}?: *(#{SURNAME_ANY})(?![#{LETTER}])" \
       "|(?:side|family),? +the +(#{SURNAME_ANY}) +family(?![#{LETTER}])" \
       "|(#{SURNAME_ANY}),? +(?:because +|since +|as +)?(?:that|which|it)" \
       "(?:'s|’s| +is| +was) +(?:my +|her +)?(?:mom|mother|mum)(?:'s|’s) +(?:(?:old|original|first)" \
       " +)?(?:family|maiden|last) +name(?![#{LETTER}])" \
+      "|[Bb]efore +(?:she|he|they) +(?:got +)?married[^.!?\\n]{0,40}?(?:last|family|maiden) +name" \
+      " +(?:was|is) *[:,\\-–—]? *(#{SURNAME_ANY})(?![#{LETTER}])" \
       ")",
     )
     # "my mom was born a valdivia": a surname at birth, in a sentence about a mother or a marriage.
@@ -1167,7 +1178,12 @@ module Vicary
       /used +to +be/, /grew +up +as/, /name +(?:was|is|before)/,
       /with +(?:the|a|her|his|their|my|our) +(?:last|family|maiden) +name/,
       /ke(?:pt|eps?) +(?:her|his|their|my|our)/, /m(?:iss|rs|s)[. ]/,
+      /before +(?:she|he|they) +(?:was|became) +an? /,
     ].freeze
+    # "was a X before she was a Smith" names a role as often as a surname, so X keeps the
+    # English-word filter even when capitalised ("a Teacher before she was a Principal").
+    BEFORE_A_ROLE = /before +(?:she|he|they) +(?:was|became) +an? +\S+\z/
+
     SURNAME_STRONG_MOTHERS = /(?:mom|mother|mum)['’]s +(?:(?:old|original|first) +)?(?:family|maiden|last) +name/
     # What every PLACE_TRAIL_FRAME alternative spells beyond "born", on the folded text.
     MY_HOME_OR_BIRTH = /(?:my|our) +(?:home|birth)/
@@ -1185,6 +1201,43 @@ module Vicary
     # Lower-case words after a surname cue that describe the name rather than give
     # it, and that neither lexicon lists: "my last name is hyphenated".
     SURNAME_NOT_WORDS = Set.new(%w[hyphenated spelled spelt pronounced]).freeze
+
+    # The slot a maiden-name cue governs, wherever it sits: beside the cue ("maiden name is
+    # young", "name at birth: Long"), the answer turn of a question ("Q: Mother's maiden
+    # name?\nA: Trotsky"), a clause later ("what is your moms maiden name and i put macron"),
+    # or before it ("grew up as a Leopardi (that's her maiden name)"). The cue asserts a
+    # surname, so fame and the English-word lists do not apply in the slot: only a function
+    # word or a word that describes a name (MAIDEN_SLOT_NOT_NAMES) is kept. Each shape is its
+    # own scan, so one shape's miss cannot consume the text another needs; the cue-before-name
+    # connectors (dash, "is", comma) start differently, so they share one.
+    MAIDEN_CUE = "(?:maiden +name|name +at +birth)"
+    MAIDEN_MOTHERS = "(?:mom|mother|mum)(?:'s|’s|s)"
+    MAIDEN_POSS = "(?:(?:her|his|their|my|our|your)(?: +#{MAIDEN_MOTHERS})?|#{MAIDEN_MOTHERS}|the)"
+    MAIDEN_HEDGE = "(?:actually|just|still|also|probably|originally|now|really|spelled|spelt)"
+    MAIDEN_SAYS = "(?:that['’]s|that +(?:is|was)|which +(?:is|was)|it['’]s|it +(?:is|was))"
+    MAIDEN_SLOT = [
+      "(?<![a-z])#{MAIDEN_CUE}[^:\n.!?]{0,30}?:[ \t]*(?:\r?\n[ \t]*)?(#{SURNAME_ANY})(?![#{LETTER}]| *:)",
+      "(?<![a-z])#{MAIDEN_CUE}(?: *[\\-–—] *| +(?:is|was)(?: +#{MAIDEN_HEDGE})? *[,\\-–—]? *" \
+      "| *, *(?:(?:which|that|and +it) +(?:is|was) +)?)(#{SURNAME_ANY})",
+      "(?<![a-z])ke(?:pt|eps?) +(?:her|his|their|my|our) +(?:(?:old|original) +)?maiden +name +(#{SURNAME_ANY})",
+      "(?<![a-z])#{MAIDEN_CUE}[^\n]{0,40}\\?[ \t]*(?:\r?\n[ \t]*){0,3}(?:a|answer|ans|my +answer)" \
+      "[ \t]*[:.)\\-–—][ \t]*(#{SURNAME_ANY})",
+      "(?<![a-z])#{MAIDEN_CUE}[^.!?\n]{0,40}?(?<![a-z])(?:i|we) +(?:typed|put|wrote|entered" \
+      "|said|answered|chose|picked|used|gave)(?: +(?:in|down))? +(#{SURNAME_ANY})",
+      "(?<![#{LETTER}])(#{SURNAME_ANY}) *(?:\\( *(?:#{MAIDEN_SAYS} *(?:#{MAIDEN_POSS} +)?|#{MAIDEN_POSS} +)" \
+      "|, *#{MAIDEN_SAYS} *(?:#{MAIDEN_POSS} +)?)maiden +name(?= *[).,;:!?\r\n]|$)",
+      "(?<![#{LETTER}])(#{SURNAME_ANY}) +(?:that['’]s|which +(?:is|was)|is|was) +#{MAIDEN_POSS} +maiden +name",
+    ].map { |p| Regexp.new(p, Regexp::IGNORECASE) }.freeze
+
+    # Words a maiden-name slot holds that describe the name rather than give it.
+    MAIDEN_SLOT_NOT_NAMES = (SURNAME_NOT_WORDS | Set.new(%w[
+      different same secret unknown unusual weird funny unique special cool complicated common
+      rare private blank wrong correct fake real important easy hard confidential nothing none
+      idk something whatever pretty beautiful interesting changed required optional available male
+      female mom dad mother father mum of on at for to from with by as also probably originally now
+      really spelled spelt
+    ])).freeze
+    MAIDEN_SLOT_DESCRIBES = /\G +(?:to|than)(?![a-z])/i
 
     # Words that put a person in the public record: what they made, did or are known
     # for, or where a student meets them. A `full_name`-tier notable keeps only with
@@ -2611,6 +2664,13 @@ module Vicary
           !public_cue?(text, start, finish)
       end
 
+      # Both identity frames spell "name" or "contact"; the include? skips their unanchored scans.
+      def identity_frame_before?(before, text, start, finish)
+        return false unless before.include?("name") || before.include?("contact")
+        PERSON_FIELD_BEFORE.match?(before) ||
+          (NAMED_AS_BEFORE.match?(before) && puts_the_writer_beside_an_uncued_name?(text, start, finish))
+      end
+
       def names_someone_the_writer_knows?(text, start, finish)
         before = text[[0, start - RELATION_WINDOW].max...start].to_s.downcase
         after = text[finish, RELATION_WINDOW].to_s.downcase
@@ -2621,6 +2681,8 @@ module Vicary
         return true if writer_meets?(before, after)
         return true if COORDINATED_BEFORE.match?(before) || COORDINATED_AFTER.match?(after)
         return true if more_contact_frames?(before, after)
+        # An identity frame outranks fame: the sentence says who this person is to the writer.
+        return true if identity_frame_before?(before, text, start, finish)
 
         # The relation expressed as distance — "Alice Adams, who lives two doors
         # down from us". Same attachment requirement (the clause is the
@@ -3165,9 +3227,9 @@ module Vicary
                      else
                        []
                      end
-        # Each alternative's own words: "maiden" before a colon, "family", or a mother's name.
+        # Each alternative's own words: "maiden" before a colon, "family", "married", or a mother's name.
         strong = if (text.include?("aiden") && text.include?(":")) || text.include?("family") ||
-                    lowered.match?(SURNAME_STRONG_MOTHERS)
+                    lowered.include?("married") || lowered.match?(SURNAME_STRONG_MOTHERS)
                    each_match(text, SURNAME_STRONG).to_a
                  else
                    []
@@ -3187,10 +3249,36 @@ module Vicary
           elsif !text[start].match?(/\A\p{Lu}\z/)
             finish = start + m[group].split(/ /, -1).first.length
             next unless cued_surname?(text[start...finish])
+          elsif BEFORE_A_ROLE.match?(m[0]) && !cued_surname?(m[group])
+            next
           end
           out << Candidate.new(text[start...finish], start, finish, "NAME") unless out.any? { |f| f.start == start && f.end == finish }
         end
+        maiden_slot_surnames(text).each do |c|
+          out << c unless out.any? { |f| f.start <= c.start && c.end <= f.end }
+        end
         out
+      end
+
+      # Every surname a maiden-name cue governs, beside it, after it or in its answer turn.
+      def maiden_slot_surnames(text)
+        lowered = text.downcase
+        return [] unless lowered.include?("maiden") || lowered.include?("at birth")
+
+        found = []
+        MAIDEN_SLOT.each do |rx|
+          each_match(text, rx).each do |m|
+            start = m.begin(1)
+            finish = m.end(1)
+            word = text[start...finish]
+            folded = fold(word)
+            next if folded.length < 2 || never_capitalised?(word) || MAIDEN_SLOT_NOT_NAMES.include?(folded) ||
+                    %w[maiden name].include?(folded) || MAIDEN_SLOT_DESCRIBES.match?(text, finish)
+
+            found << Candidate.new(word, start, finish, "NAME") unless found.any? { |f| f.start == start && f.end == finish }
+          end
+        end
+        found
       end
 
       # A form field that holds a person's name, written with capitals: "Parent/Guardian: Juan
@@ -3265,6 +3353,10 @@ module Vicary
                        /\A#{WS}*(?:[,.!?;]|\z|#{WS}+and#{WS})/.match?(after)
         return true if ROLE_PAIR_BEFORE.match?(before) && after.start_with?(" and ")
         return true if LABEL_BEFORE_LC.match?(before) && /\A[ \t]*(?:[\n;,.]|(?=\n?\z))/.match?(after)
+        # The identity frames of names_someone_the_writer_knows?, closed by punctuation.
+        return true if /\A#{WS}*(?:[\n;,.!?()]|(?=\n?\z))/.match?(after) &&
+                       (identity_frame_before?(before, text, start, finish) ||
+                        (before.include?(":") && PERSON_FIELD_VALUE_BEFORE.match?(before)))
 
         called = CALLED_BEFORE.match(before)
         return true if (called && CALLED_PERSON.match?(before[0, called.begin(0)])) ||

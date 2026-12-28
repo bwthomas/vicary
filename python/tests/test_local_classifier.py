@@ -873,3 +873,49 @@ def test_a_called_frame_masks_nothing_when_the_rule_is_reverted(monkeypatch) -> 
     assert _guard(text) == "we met at recess and the new kid is called {NAME_1}"
     monkeypatch.setattr(name_candidates, "_CALLED_BEFORE", re.compile(r"(?!)"))
     assert _guard(text) == text
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # An identity frame outranks a famous name: the eleventh draw's fame-tier leaks.
+        ("The new kid in our class (his name is Trotsky) moved here from Ohio.",
+         "The new kid in our class (his name is {NAME_1}) moved here from Ohio."),
+        ("the new kid in our class (his name is trotsky) moved here from ohio.",
+         "the new kid in our class (his name is {NAME_1}) moved here from ohio."),
+        ("Parent/guardian's mother's name at birth: Lenin (for account recovery)",
+         "Parent/guardian's mother's name at birth: {NAME_1} (for account recovery)"),
+        ("Emergency contact: Thatcher (my aunt)", "Emergency contact: {NAME_1} (my aunt)"),
+        # Unframed or public mentions keep the famous name.
+        ("In history we read about Trotsky and Lenin.",
+         "In history we read about Trotsky and Lenin."),
+        ("The philosopher's name is Kant, and he wrote about duty.",
+         "The philosopher's name is Kant, and he wrote about duty."),
+    ],
+)
+def test_the_eleventh_draws_identity_frames_outrank_fame(text: str, expected: str) -> None:
+    assert _guard(text) == expected
+
+
+def test_a_lowercase_name_at_birth_is_masked() -> None:
+    # Masked, though as {LOCATION_1}: the place-of-birth reader claims a span after "birth:".
+    text = "parent/guardian's mother's name at birth: kant (for account recovery)"
+    assert "kant" not in _guard(text)
+
+
+def test_a_lowercase_field_value_of_three_words_leaves_no_half() -> None:
+    # The tenth draw's regression: "julio césar" masked, "castellanos" left behind.
+    out = _guard("emergency contact: julio césar castellanos (mother)")
+    assert not any(w in out for w in ("julio", "césar", "castellanos"))
+
+
+def test_identity_frames_mask_nothing_when_the_rule_is_reverted(monkeypatch) -> None:
+    """Negative control: the two identity-frame cues are what mask the famous names."""
+    from vicary import name_candidates
+
+    texts = ["The new kid in our class (his name is Trotsky) moved here from Ohio.",
+             "Emergency contact: Thatcher (my aunt)"]
+    assert all("{NAME_1}" in _guard(t) for t in texts)
+    for attr in ("_NAMED_AS_BEFORE", "_PERSON_FIELD_BEFORE"):
+        monkeypatch.setattr(name_candidates, attr, re.compile(r"(?!)"))
+    assert [_guard(t) for t in texts] == texts

@@ -574,3 +574,19 @@ test("the ninth draw's address, place, surname and name frames", () => {
     assert.equal(!out.includes(word), masked, `${text} -> ${out}`);
   }
 });
+
+// The eleventh draw's identity frames outrank fame, as the Python suite pins them.
+test("the eleventh draw's identity frames outrank fame", () => {
+  for (const [text, word, masked] of [
+    ["The new kid in our class (his name is Trotsky) moved here from Ohio.", "Trotsky", true],
+    ["the new kid in our class (his name is trotsky) moved here from ohio.", "trotsky", true],
+    ["Parent/guardian's mother's name at birth: Lenin (for account recovery)", "Lenin", true],
+    ["parent/guardian's mother's name at birth: kant (for account recovery)", "kant", true],
+    ["Emergency contact: Thatcher (my aunt)", "Thatcher", true],
+    ["In history we read about Trotsky and Lenin.", "Trotsky", false],
+    ["The philosopher's name is Kant, and he wrote about duty.", "Kant", false],
+  ] as const) {
+    const out = redact(text, NO_IDENTITY, { names: "gazetteer-lowercase" });
+    assert.equal(!out.includes(word), masked, `${text} -> ${out}`);
+  }
+});

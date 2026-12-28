@@ -2079,6 +2079,18 @@ const PERSON_CONTACTS_WRITER_AFTER = new RegExp(
 );
 // A peer the writer knows, introduced by role: "a kid in my class named Thomas Hill",
 // "The new kid, James Henry,". A bare "a girl named Katniss Everdeen" retells a book.
+// The sentence names the person outright: "(his name is Trotsky)". Needs the writer's
+// life in the sentence too; "the boy's father, his name is Atticus" retells a book.
+const NAMED_AS_BEFORE =
+  /(?<![a-z])(?:his|her|their|my|our)\s+(?:first\s+|full\s+|real\s+)?name\s+(?:is|was)\s*[:,-]?\s*\(?\s*$/u;
+// A form field that only ever holds a private person: "Emergency contact:", "mother's name at birth:".
+const PERSON_FIELD_BEFORE =
+  /(?<![a-z])(?:emergency\s+contact|name\s+at\s+birth|maiden\s+name)\s*\??\s*:\s*$/u;
+// The same field with the value's first words already read: lowercase splits
+// "emergency contact: julio césar castellanos" into two candidates.
+const PERSON_FIELD_VALUE_BEFORE =
+  /(?<![a-z])(?:emergency\s+contact|name\s+at\s+birth|maiden\s+name)\s*\??\s*:\s*(?:\p{L}[\p{L}'’-]*\s+){1,3}$/u;
+
 const PEER = "kid|student|boy|girl|guy|classmate";
 const PEER_INTRODUCED_BEFORE = new RegExp(
   `\\b(?:the|a|an|this|that|one)\\s+(?:new\\s+(?:${PEER})` +
@@ -2537,6 +2549,9 @@ export function namesSomeoneTheWriterKnows(
   if (writerMeets(before, after)) return true;
   if (COORDINATED_BEFORE.test(before) || COORDINATED_AFTER.test(after)) return true;
   if (moreContactFrames(before, after)) return true;
+  // An identity frame outranks fame: the sentence says who this person is to the writer.
+  if (PERSON_FIELD_BEFORE.test(before)) return true;
+  if (NAMED_AS_BEFORE.test(before) && putsTheWriterBesideAnUncuedName(text, start, end)) return true;
   // The relation expressed as distance — "Alice Adams, who lives two doors down
   // from us". Same attachment requirement (the clause is the appositive that
   // follows the name), plus a first-person pronoun, because "two doors down" on
@@ -3130,6 +3145,14 @@ function framesALowercaseName(text: string, start: number, end: number): boolean
   }
   if (ROLE_PAIR_BEFORE.test(before) && after.startsWith(" and ")) return true;
   if (LABEL_BEFORE_LC.test(before) && /^[ \t]*(?:[\n;,.]|(?=\n?$))/u.test(after)) return true;
+  // The identity frames of namesSomeoneTheWriterKnows, closed by punctuation.
+  if (
+    /^\s*(?:[\n;,.!?()]|(?=\n?$))/u.test(after) &&
+    (PERSON_FIELD_BEFORE.test(before) ||
+      PERSON_FIELD_VALUE_BEFORE.test(before) ||
+      (NAMED_AS_BEFORE.test(before) && putsTheWriterBesideAnUncuedName(text, start, end)))
+  )
+    return true;
   const called = CALLED_BEFORE.exec(before);
   if (
     (called !== null && CALLED_PERSON.test(before.slice(0, called.index))) ||
@@ -3929,8 +3952,8 @@ const SURNAME_CUE = new RegExp(
     `) +(${SURNAME_ANY}(?: ${SURNAME_WORD})?)` +
     `|(?:was|were) +born +(${SURNAME_ANY})` +
     `(?=,? +(?:and|but) +(?:took|changed|kept|became|then))` +
-    `|(?:was|were) +an? +(${SURNAME_ANY})` +
-    ` +before +(?:she|he|they) +(?:got +)?married` +
+    `|(?:was|were|used +to +be) +an? +(${SURNAME_ANY})` +
+    ` +before +(?:she|he|they) +(?:(?:got +)?married|(?:was|became) +an? +[${LETTER}])` +
     `|(?:was|were) +an? +(${SURNAME_ANY}) +first(?![${LETTER}])` +
     `(?=[^.!?\\n]{0,40}?(?<![${LETTER}])(?:[Mm]om|[Mm]other|[Mm]um)(?![${LETTER}]))` +
     `|married,? +(?:my +(?:mom|mother|mum)|she) +was +an? +(${SURNAME_ANY})` + `)`,
@@ -3954,14 +3977,17 @@ const SURNAME_CUE_IN_CONTEXT = new RegExp(
  * Frames that name the mother's surname outright, so a lowercase one is masked even when it is an
  * English word ("brown", "mall"): a maiden-name label with words before its colon ("maiden name of
  * mother: berry"), "on mom's side, the dorham family", and a word the sentence then calls her old
- * name ("the answer is mall, because that is my mom's old family name").
+ * name ("the answer is mall, because that is my mom's old family name"), and a last name the
+ * sentence dates to a marriage ("before she got married my mom's last name was petty").
  */
 const SURNAME_STRONG = new RegExp(
   `(?<![${LETTER}])(?:[Mm]aiden +[Nn]ame[^:\\n.!?]{1,30}?: *(${SURNAME_ANY})(?![${LETTER}])` +
     `|(?:side|family),? +the +(${SURNAME_ANY}) +family(?![${LETTER}])` +
     `|(${SURNAME_ANY}),? +(?:because +|since +|as +)?(?:that|which|it)` +
     `(?:'s|’s| +is| +was) +(?:my +|her +)?(?:mom|mother|mum)(?:'s|’s) +(?:(?:old|original|first)` +
-    ` +)?(?:family|maiden|last) +name(?![${LETTER}])` + `)`,
+    ` +)?(?:family|maiden|last) +name(?![${LETTER}])` +
+    `|[Bb]efore +(?:she|he|they) +(?:got +)?married[^.!?\\n]{0,40}?(?:last|family|maiden) +name` +
+    ` +(?:was|is) *[:,\\-–—]? *(${SURNAME_ANY})(?![${LETTER}])` + `)`,
   "gdu",
 );
 /** "my mom was born a valdivia": a surname at birth, in a sentence about a mother or a marriage. */
@@ -3988,6 +4014,7 @@ const SURNAME_CUE_LITERALS = [
   /used +to +be/, /grew +up +as/, /name +(?:was|is|before)/,
   /with +(?:the|a|her|his|their|my|our) +(?:last|family|maiden) +name/,
   /ke(?:pt|eps?) +(?:her|his|their|my|our)/, /m(?:iss|rs|s)[. ]/,
+  /before +(?:she|he|they) +(?:was|became) +an? /,
 ];
 /** False only when no SURNAME_CUE alternative can match: each needs one of these. */
 function surnameCuePossible(lowered: string): boolean {
@@ -3995,6 +4022,12 @@ function surnameCuePossible(lowered: string): boolean {
     (lowered.includes("first") && hasAny(lowered, ["mom", "mother", "mum"])) ||
     SURNAME_CUE_LITERALS.some((r) => r.test(lowered));
 }
+/**
+ * "was a X before she was a Smith" names a role as often as a surname, so X keeps the
+ * English-word filter even when capitalised ("a Teacher before she was a Principal").
+ */
+const BEFORE_A_ROLE = /before +(?:she|he|they) +(?:was|became) +an? +\S+$/;
+
 const SURNAME_STRONG_MOTHERS = /(?:mom|mother|mum)['’]s +(?:(?:old|original|first) +)?(?:family|maiden|last) +name/;
 const NAME_LABEL_WORDS = ["Name", "Guardian", "Parent", "Mother", "Father", "Contact", "Member", "Partner"];
 
@@ -4007,6 +4040,69 @@ function sentenceText(text: string, start: number, end: number): string {
 
 /** Lower-case words after a surname cue that describe the name rather than give it. */
 const SURNAME_NOT_WORDS: ReadonlySet<string> = new Set(["hyphenated", "spelled", "spelt", "pronounced"]);
+
+/**
+ * The slot a maiden-name cue governs, wherever it sits: beside the cue ("maiden name is
+ * young", "name at birth: Long"), the answer turn of a question ("Q: Mother's maiden
+ * name?\nA: Trotsky"), a clause later ("what is your moms maiden name and i put macron"),
+ * or before it ("grew up as a Leopardi (that's her maiden name)"). The cue asserts a
+ * surname, so fame and the English-word lists do not apply in the slot: only a function
+ * word or a word that describes a name (MAIDEN_SLOT_NOT_NAMES) is kept. Each shape is its
+ * own scan, so one shape's miss cannot consume the text another needs; the cue-before-name
+ * connectors (dash, "is", comma) start differently, so they share one.
+ */
+const MAIDEN_CUE = "(?:maiden +name|name +at +birth)";
+const MAIDEN_MOTHERS = "(?:mom|mother|mum)(?:'s|’s|s)";
+const MAIDEN_POSS = `(?:(?:her|his|their|my|our|your)(?: +${MAIDEN_MOTHERS})?|${MAIDEN_MOTHERS}|the)`;
+const MAIDEN_HEDGE = "(?:actually|just|still|also|probably|originally|now|really|spelled|spelt)";
+const MAIDEN_SAYS = "(?:that['’]s|that +(?:is|was)|which +(?:is|was)|it['’]s|it +(?:is|was))";
+const MAIDEN_SLOT: readonly RegExp[] = [
+  `(?<![a-z])${MAIDEN_CUE}[^:\\n.!?]{0,30}?:[ \\t]*(?:\\r?\\n[ \\t]*)?(${SURNAME_ANY})(?![${LETTER}]| *:)`,
+  `(?<![a-z])${MAIDEN_CUE}(?: *[\\-–—] *| +(?:is|was)(?: +${MAIDEN_HEDGE})? *[,\\-–—]? *` +
+    `| *, *(?:(?:which|that|and +it) +(?:is|was) +)?)(${SURNAME_ANY})`,
+  `(?<![a-z])ke(?:pt|eps?) +(?:her|his|their|my|our) +(?:(?:old|original) +)?maiden +name +(${SURNAME_ANY})`,
+  `(?<![a-z])${MAIDEN_CUE}[^\\n]{0,40}\\?[ \\t]*(?:\\r?\\n[ \\t]*){0,3}(?:a|answer|ans|my +answer)` +
+    `[ \\t]*[:.)\\-–—][ \\t]*(${SURNAME_ANY})`,
+  `(?<![a-z])${MAIDEN_CUE}[^.!?\\n]{0,40}?(?<![a-z])(?:i|we) +(?:typed|put|wrote|entered` +
+    `|said|answered|chose|picked|used|gave)(?: +(?:in|down))? +(${SURNAME_ANY})`,
+  `(?<![${LETTER}])(${SURNAME_ANY}) *(?:\\( *(?:${MAIDEN_SAYS} *(?:${MAIDEN_POSS} +)?|${MAIDEN_POSS} +)` +
+    `|, *${MAIDEN_SAYS} *(?:${MAIDEN_POSS} +)?)maiden +name(?= *[).,;:!?\\r\\n]|$)`,
+  `(?<![${LETTER}])(${SURNAME_ANY}) +(?:that['’]s|which +(?:is|was)|is|was) +${MAIDEN_POSS} +maiden +name`,
+].map((p) => new RegExp(p, "gdiu"));
+
+/** Words a maiden-name slot holds that describe the name rather than give it. */
+const MAIDEN_SLOT_NOT_NAMES: ReadonlySet<string> = new Set([
+  ...SURNAME_NOT_WORDS,
+  "different", "same", "secret", "unknown", "unusual", "weird", "funny", "unique", "special",
+  "cool", "complicated", "common", "rare", "private", "blank", "wrong", "correct", "fake",
+  "real", "important", "easy", "hard", "confidential", "nothing", "none", "idk", "something",
+  "whatever", "pretty", "beautiful", "interesting", "changed", "required", "optional",
+  "available", "male", "female", "mom", "dad", "mother", "father", "mum", "of", "on", "at",
+  "for", "to", "from", "with", "by", "as", "also", "probably", "originally", "now", "really",
+  "spelled", "spelt",
+]);
+const MAIDEN_SLOT_DESCRIBES = / +(?:to|than)(?![a-z])/iy;
+
+/** Every surname a maiden-name cue governs, beside it, after it or in its answer turn. */
+export function maidenSlotSurnames(text: string): Candidate[] {
+  const lowered = text.toLowerCase();
+  if (!lowered.includes("maiden") && !lowered.includes("at birth")) return [];
+  const found: Candidate[] = [];
+  for (const rx of MAIDEN_SLOT) {
+    for (const m of text.matchAll(rx)) {
+      const [start, end] = m.indices![1]!;
+      const word = text.slice(start, end);
+      const folded = fold(word);
+      MAIDEN_SLOT_DESCRIBES.lastIndex = end;
+      if (folded.length < 2 || isNeverCapitalised(word) || MAIDEN_SLOT_NOT_NAMES.has(folded) ||
+          folded === "maiden" || folded === "name" || MAIDEN_SLOT_DESCRIBES.test(text)) continue;
+      if (!found.some((f) => f.start === start && f.end === end)) {
+        found.push({ text: word, start, end, kind: "NAME" });
+      }
+    }
+  }
+  return found;
+}
 
 /** Whether a cue's lower-case `word` reads as a surname, not an English word. */
 function isCuedSurname(word: string): boolean {
@@ -4058,9 +4154,9 @@ export function cuedSurnames(text: string): Candidate[] {
     ? [SURNAME_CUE_IN_CONTEXT, BORN_A_SURNAME].flatMap((r) => [...text.matchAll(r)]).filter((m) =>
       MOTHER_OR_MARRIAGE.test(sentenceText(text, m.index, m.index + m[0].length)))
     : [];
-  // Each alternative's own words: "maiden" before a colon, "family", or a mother's name.
+  // Each alternative's own words: "maiden" before a colon, "family", "married", or a mother's name.
   const strong = (text.includes("aiden") && text.includes(":")) || text.includes("family") ||
-      SURNAME_STRONG_MOTHERS.test(lowered)
+      lowered.includes("married") || SURNAME_STRONG_MOTHERS.test(lowered)
     ? [...text.matchAll(SURNAME_STRONG)]
     : [];
   const cued = SURNAME_CUE_WORDS.some((w) => lowered.includes(w)) && surnameCuePossible(lowered)
@@ -4077,10 +4173,15 @@ export function cuedSurnames(text: string): Candidate[] {
       // Lower case: one word, and only one that is no English word.
       end = start + m[group]!.split(" ")[0]!.length;
       if (!isCuedSurname(text.slice(start, end))) continue;
+    } else if (BEFORE_A_ROLE.test(m[0]) && !isCuedSurname(m[group]!)) {
+      continue;
     }
     if (!found.some((f) => f.start === start && f.end === end)) {
       found.push({ text: text.slice(start, end), start, end, kind: "NAME" });
     }
+  }
+  for (const c of maidenSlotSurnames(text)) {
+    if (!found.some((f) => f.start <= c.start && c.end <= f.end)) found.push(c);
   }
   return found;
 }
