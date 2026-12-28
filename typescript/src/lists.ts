@@ -1,5 +1,5 @@
 /**
- * Swappable word lists: extend or replace any of the ten bundled lists, per call.
+ * Swappable word lists: extend or replace any of the eleven bundled lists, per call.
  *
  * Every bundled list the name detector reads has a name here. A host passes
  * `lists` to `redactWithReport`, or else sets `VICARY_LISTS` to a JSON file holding
@@ -28,6 +28,7 @@ import {
   HONORIFICS,
   NEVER_CAPITALISED,
   SOMETIMES_CAPITALISED,
+  BUNDLED_WORDS_BESIDE_A_NAME,
   compileCandidateRe,
   foldStopWord,
 } from "./candidates.js";
@@ -50,10 +51,11 @@ export const DEMONYMS = "demonyms";
 export const SETTLEMENTS = "settlements";
 export const STOP_WORDS_NEVER_CAPITALISED = "stop_words_never_capitalised";
 export const STOP_WORDS_SOMETIMES_CAPITALISED = "stop_words_sometimes_capitalised";
-/** The ten list names, one per bundled list. */
+export const WORDS_BESIDE_A_NAME = "words_beside_a_name";
+/** The eleven list names, one per bundled list. */
 export const NAMES: readonly string[] = [
   GIVEN_NAMES, HONORIFIC_LIST, WORKS, NOTABLE_PEOPLE, LITERARY, PLACES, DEMONYMS,
-  SETTLEMENTS, STOP_WORDS_NEVER_CAPITALISED, STOP_WORDS_SOMETIMES_CAPITALISED,
+  SETTLEMENTS, STOP_WORDS_NEVER_CAPITALISED, STOP_WORDS_SOMETIMES_CAPITALISED, WORDS_BESIDE_A_NAME,
 ];
 
 export const EXTEND = "extend";
@@ -63,7 +65,7 @@ export const OPERATIONS: readonly string[] = [EXTEND, REPLACE];
 /** Lists whose every entry is one word; a longer entry could never match. */
 const SINGLE_WORD: ReadonlySet<string> = new Set([
   GIVEN_NAMES, HONORIFIC_LIST, LITERARY, DEMONYMS,
-  STOP_WORDS_NEVER_CAPITALISED, STOP_WORDS_SOMETIMES_CAPITALISED,
+  STOP_WORDS_NEVER_CAPITALISED, STOP_WORDS_SOMETIMES_CAPITALISED, WORDS_BESIDE_A_NAME,
 ]);
 
 /** One list's setting: the operation and its folded, de-duplicated, sorted entries. */
@@ -108,7 +110,7 @@ function fold(name: string, entry: unknown): string {
     const oneCase = word === word.toLowerCase() || word === word.toUpperCase();
     return oneCase ? word.slice(0, 1).toUpperCase() + word.slice(1).toLowerCase() : word;
   }
-  if (name === STOP_WORDS_NEVER_CAPITALISED || name === STOP_WORDS_SOMETIMES_CAPITALISED) {
+  if (name === STOP_WORDS_NEVER_CAPITALISED || name === STOP_WORDS_SOMETIMES_CAPITALISED || name === WORDS_BESIDE_A_NAME) {
     const key = stripWs(entry).toLowerCase();
     if (key === "" || splitWs(key).length !== 1 || foldStopWord(key) !== key) {
       throw new Error(
@@ -235,7 +237,7 @@ function isShort(key: string): boolean {
   return tokens.length === 1 || (tokens.length <= 3 && PARTICLES.has(tokens[0]!));
 }
 
-/** The ten lists after a host's settings, compiled once per distinct setting. */
+/** The eleven lists after a host's settings, compiled once per distinct setting. */
 export class ListSet {
   readonly key: readonly Setting[];
   #built = new Map<string, unknown>();
@@ -297,6 +299,10 @@ export class ListSet {
   get stopWords(): ReadonlySet<string> {
     return this.#memo("stop", () =>
       new Set([...this.neverCapitalised, ...this.#apply(STOP_WORDS_SOMETIMES_CAPITALISED, SOMETIMES_CAPITALISED)]));
+  }
+
+  get wordsBesideAName(): ReadonlySet<string> {
+    return this.#memo("beside", () => this.#apply(WORDS_BESIDE_A_NAME, BUNDLED_WORDS_BESIDE_A_NAME));
   }
 
   get honorifics(): readonly string[] {

@@ -47,6 +47,8 @@ STOP_WORD_LISTS: tuple[str, str] = (NEVER_CAPITALISED, SOMETIMES_CAPITALISED)
 COMMON_LOWER_CASE = "common_lower_case_words"
 #: Name-tier words the same corpora mostly write lower case; same builder.
 NAME_WORDS_LOWER_CASE = "name_words_written_lower_case"
+#: Words written beside a name with a comma that are no half of it ("Cheers, Kevin").
+WORDS_BESIDE_A_NAME = "words_beside_a_name"
 #: The authored lists `python -m vicary_build lexicon` inflects.
 INFLECTED_LISTS: tuple[str, ...] = STOP_WORD_LISTS
 

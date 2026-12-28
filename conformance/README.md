@@ -11,8 +11,9 @@ Six files, generated from the Python implementation and consumed by every port:
 | `placeholders.json` | the host-boundary guard: the placeholder pattern's source text, which every port compiles byte for byte, and 40 hand-built positive and negative cases with the reference's matches, kinds, code-point offsets and both scrubs |
 | `candidate_source.json` | a host's candidate source through the reference arm: per case the text, the words a fixture source contributes and their kinds, any redact `options` (a keep list, category modes), and the exact masked bytes, including a source span inside a native span each keep filter kept (absorbed) and one reaching past it (masked); each port builds the source with its own string index, so offsets differ on an astral character and the bytes must not |
 | `adlib.json` | adlib rendering: pool digests, the tables a port copies verbatim, the draw, date-shift, card-plug and acronym primitives, 37 whole-document `invent` cases, 10 `restore` cases, and every fixture frame plus the test essay rendered at seeds 0 and 7 over the reference arm's placeholder output |
+| `inverted_names.json` | hand-written: the "Surname, Given" behaviour table all three ports' tests read; `{}` stands for each entry of `each`, a list or a bundled word list's name |
 
-Regenerate with `just sync-conformance`. Never hand-edit them: all seven are
+Regenerate with `just sync-conformance`. Never hand-edit the others: they are
 compared byte-for-byte against a fresh export by
 `tools/tests/test_conformance.py`, so an edit that is not a regeneration fails
 the build — which is the point. `placeholders.json` adds a fifth direction: each

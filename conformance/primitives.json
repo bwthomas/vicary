@@ -19035,6 +19035,31 @@
       },
       {
         "lists": {
+          "words_beside_a_name": [
+            "Zedd"
+          ]
+        },
+        "masked": "Zedd, {NAME_1}",
+        "restore_map": {
+          "{NAME_1}": "Kevin"
+        },
+        "text": "Zedd, Kevin"
+      },
+      {
+        "lists": {
+          "words_beside_a_name": {
+            "replace": []
+          }
+        },
+        "masked": "{NAME_2}, {NAME_1}",
+        "restore_map": {
+          "{NAME_1}": "Kevin",
+          "{NAME_2}": "Cheers"
+        },
+        "text": "Cheers, Kevin"
+      },
+      {
+        "lists": {
           "demonyms": [
             "Zorbian"
           ],
@@ -19075,7 +19100,8 @@
       "demonyms",
       "settlements",
       "stop_words_never_capitalised",
-      "stop_words_sometimes_capitalised"
+      "stop_words_sometimes_capitalised",
+      "words_beside_a_name"
     ],
     "operations": [
       "extend",
@@ -19151,6 +19177,11 @@
       },
       {
         "stop_words_sometimes_capitalised": [
+          "two words"
+        ]
+      },
+      {
+        "words_beside_a_name": [
           "two words"
         ]
       },

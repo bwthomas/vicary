@@ -18,7 +18,11 @@
  */
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
+import { conformanceDir } from "../src/conformance.js";
+import { load as loadLexicon } from "../src/lexicon.js";
 import { redact } from "../src/redact.js";
 
 import {
@@ -72,6 +76,8 @@ import {
   candidatesToMask,
   maskCandidates,
   type Candidate,
+  coordinatedListMembers,
+  invertedNameHalves,
   type CapitalisationHabit,
   type Span,
   findTitledLowercaseCandidates,
@@ -1424,4 +1430,153 @@ test("a lowercase place of birth masks", () => {
   assert.deepEqual(places("I Was Born in boise."), ["boise"]);
   assert.deepEqual(places("i was born in a tiny town."), []);
   assert.deepEqual(places("we moved, but boise is my hometown."), ["boise"]);
+});
+
+// One member of a list masked as a person masks the rest: the fame keep ("Maria
+// Martinez") and the place keep ("Jordan") say nothing about a teammate.
+test("a list with one person in it masks its other members", () => {
+  const none = { firstName: "", lastName: "", schoolName: "" };
+  const cases: [string, string[], string[]][] = [
+    ["Teammates: Maya, Jordan, and Maria Martinez. We are presenting on Friday.",
+      ["Maya", "Jordan", "Maria Martinez"], []],
+    ["My friends Maya, Jordan and Ines came over.", ["Maya", "Jordan", "Ines"], []],
+    // With no capitals anywhere in the clause, a member of uncommon words is a name.
+    ["teammates: maya, jordan, and harshil wason. we are presenting on friday.",
+      ["maya", "jordan", "harshil", "wason"], []],
+    // A capitalised member no generator proposed says the list is not of people.
+    ["Pizza, Maya, and Jordan came over.", ["Maya"], ["Pizza", "Jordan"]],
+    // Common words stay, and a pair is not a list.
+    ["i like pizza, tacos, and maya.", ["maya"], ["pizza", "tacos"]],
+    ["we bought apples, bananas, and kiwis for maya.", ["maya"], ["apples", "bananas", "kiwis"]],
+    // ASAP 12809: an unproposed lowercase member must be two words, a given name and a surname.
+    ["breakfast was chocolate chip pancakes with maya, bacon, and sausage.", ["maya"], ["bacon", "sausage"]],
+    ["Maya and Jordan came over.", ["Maya"], ["Jordan"]],
+    // A comma pair is still a pair: the fame keep stands.
+    ["Then Maya, and Maria Martinez, walked in, late.", ["Maya"], ["Maria Martinez"]],
+    // The conjunction is matched whatever its case.
+    ["Teammates: Maya, Jordan, And Maria Martinez.", ["Maya", "Jordan", "Maria Martinez"], []],
+    // A writer who capitalises only "I" still writes a lowercase clause.
+    ["my best friend is maya. I hung out with maya, jordan, and harshil wason.", ["maya", "harshil", "wason"], []],
+    // A literary name the document vouches for keeps inside a list.
+    ["We read The Great Gatsby. My friends Maya, Gatsby, and Ines Delgado came over.",
+      ["Maya", "Ines", "Delgado"], ["Gatsby, and"]],
+    // A semicolon separates members too, alone or mixed with commas.
+    ["Teammates: Maya; Jordan and Maria Martinez came late.",
+      ["Maya", "Jordan", "Maria Martinez"], []],
+    ["My friends are Maya; Jordan and Maria Martinez.",
+      ["Maya", "Jordan", "Maria Martinez"], []],
+    ["Teammates: Maya, Jordan; and Maria Martinez.",
+      ["Maya", "Jordan", "Maria Martinez"], []],
+    ["I worked with Maya; Jordan; and Maria Martinez on Friday.",
+      ["Maya", "Jordan", "Maria Martinez"], []],
+    // A lone semicolon mid-clause joins two sentences, so the place keep stands.
+    ["We visited Jordan; Maya and Ines came.",
+      ["Maya", "Ines"], ["Jordan"]],
+    // A sentence before the semicolon does not cost the comma list after it.
+    ["Pizza; Maya, Jordan, and Maria Martinez came over.",
+      ["Maya", "Jordan", "Maria Martinez"], ["Pizza"]],
+  ];
+  for (const [text, masked, kept] of cases) {
+    const out = redact(text, none);
+    assert.deepEqual(masked.filter((w) => out.includes(w)), [], out);
+    assert.deepEqual(kept.filter((w) => !out.includes(w)), [], out);
+  }
+});
+
+test("a list member the keep list or the sources keep stays", () => {
+  const none = { firstName: "", lastName: "", schoolName: "" };
+  const text = "Teammates: Maya, Jordan, and Ines Delgado.";
+  assert.ok(!redact(text, none).includes("Jordan"));
+  assert.ok(redact(text, none, { keep: new Set(["Jordan"]) }).includes("Jordan"));
+  assert.ok(redact(text, none, { sources: ["Jordan, A. (2019). The farm."] }).includes("Jordan"));
+});
+
+function listCands(text: string, ...words: string[]): Candidate[] {
+  return words.map((w) => ({ text: w, start: text.indexOf(w), end: text.indexOf(w) + w.length, kind: "NAME" }));
+}
+
+test("a place masked as a name seeds no list", () => {
+  const text = "Paris, Rome, and Jordan are lovely.";
+  const proposed = listCands(text, "Paris", "Rome", "Jordan");
+  const seed = proposed.slice(0, 1);
+  assert.deepEqual(coordinatedListMembers(text, seed, proposed).map((c) => c.text), ["Rome", "Jordan"]);
+  assert.deepEqual(coordinatedListMembers(text, seed, proposed, (name) => name === "Paris"), []);
+});
+
+test("a list with no masked person in it spreads nothing", () => {
+  // Maya seeds, but not the list she stands outside.
+  const text = "We ate Pizza, Tacos, and Burgers. Maya came.";
+  const proposed = listCands(text, "Pizza", "Tacos", "Burgers", "Maya");
+  assert.deepEqual(coordinatedListMembers(text, proposed.slice(3), proposed), []);
+});
+
+test("a list member already masked is not added again", () => {
+  const text = "Teammates: Maya, Jordan, and Ines.";
+  const proposed = listCands(text, "Maya", "Jordan", "Ines");
+  assert.deepEqual(coordinatedListMembers(text, proposed.slice(0, 2), proposed).map((c) => c.text), ["Ines"]);
+});
+
+test("a long comma run is read in linear time", () => {
+  // 5,000 commas took seconds when each failed run restarted one segment on.
+  const text = `My friend Maya, ${Array(5000).fill("Apple").join(", ")}.`;
+  const started = performance.now();
+  coordinatedListMembers(text, listCands(text, "Maya"), listCands(text, "Maya"));
+  assert.ok(performance.now() - started < 1000);
+});
+
+test("an inverted name with one half masked masks the other", () => {
+  type Case = { text: string; each?: string | string[]; masked: string[]; kept: string[] };
+  const data = JSON.parse(readFileSync(join(conformanceDir(), "inverted_names.json"), "utf8")) as
+    { groups: { cases: Case[] }[] };
+  for (const { text, each = [""], masked, kept } of data.groups.flatMap((g) => g.cases)) {
+    for (const word of typeof each === "string" ? loadLexicon(each) : each) {
+      const fill = (s: string): string => s.replaceAll("{}", word);
+      const out = redact(fill(text), { firstName: "", lastName: "", schoolName: "" });
+      assert.deepEqual(masked.map(fill).filter((w) => out.includes(w)), [], out);
+      assert.deepEqual(kept.map(fill).filter((w) => !out.includes(w)), [], out);
+    }
+  }
+});
+
+test("an inverted half the keep list or the sources keep stays", () => {
+  const none = { firstName: "", lastName: "", schoolName: "" };
+  const text = "My partner is Lincoln, Kevin.";
+  assert.ok(!redact(text, none).includes("Lincoln"));
+  assert.ok(redact(text, none, { keep: new Set(["Lincoln"]) }).includes("Lincoln"));
+  assert.ok(redact(text, none, { keep: new Set(["Kevin Lincoln"]) }).includes("Lincoln"));
+  assert.ok(redact(text, none, { sources: ["Lincoln, A. (2019). The farm."] }).includes("Lincoln"));
+});
+
+test("an inverted half needs a masked person or place beside it", () => {
+  const text = "I got paired with Zedd, Kevin for the fair.";
+  const givenName = (name: string) => name === "kevin";
+  const halves = (seed: Candidate[]) => invertedNameHalves(text, seed, seed, { givenName }).map((c) => c.text);
+  assert.deepEqual(halves(listCands(text, "Kevin")), ["Zedd"]);
+  // A place masked as a surname still seeds after "with"; another kind of mask does not.
+  const zedd = listCands(text, "Zedd")[0]!;
+  assert.deepEqual(halves([{ ...zedd, kind: "LOCATION" }]), ["Kevin"]);
+  assert.deepEqual(halves([{ ...zedd, kind: "ORGANIZATION" }]), []);
+  // A half already masked is not added again.
+  assert.deepEqual(halves(listCands(text, "Zedd", "Kevin")), []);
+});
+
+test("an inverted half is the widest proposed and not two common words", () => {
+  const paired = "I got paired with Garcia Lopez, Kevin for the fair.";
+  const halves = invertedNameHalves(
+    paired, listCands(paired, "Kevin"), listCands(paired, "Lopez", "Garcia Lopez", "Kevin"));
+  assert.deepEqual(halves.map((c) => c.text), ["Garcia Lopez"]);
+  // A place proposed as the given name comes out as a person.
+  const fair = "I got paired with Garcia, Virginia for the fair.";
+  const place = listCands(fair, "Virginia").map((c) => ({ ...c, kind: "LOCATION" as const }));
+  assert.deepEqual(
+    invertedNameHalves(fair, listCands(fair, "Garcia"), place, { givenName: (n) => n === "virginia" })
+      .map((c) => [c.text, c.kind]),
+    [["Virginia", "NAME"]]);
+  // A common word written with a capital is a word about them, not their surname's other half.
+  const sat = "I sat with Kevin, Quiet for it.";
+  const kevin = listCands(sat, "Kevin");
+  assert.deepEqual(invertedNameHalves(sat, kevin, kevin, { givenName: (n) => n === "kevin" }), []);
+  const ride = "i rode with rough, quiet for a mile.";
+  const seed = listCands(ride, "quiet");
+  assert.deepEqual(invertedNameHalves(ride, seed, seed, { givenName: (n) => n === "quiet" }), []);
 });

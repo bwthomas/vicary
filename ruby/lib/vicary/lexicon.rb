@@ -62,6 +62,8 @@ module Vicary
     COMMON_LOWER_CASE = "common_lower_case_words"
     # Name-tier words the same corpora mostly write lower case ("grace", "mark").
     NAME_WORDS_LOWER_CASE = "name_words_written_lower_case"
+    # Words written beside a name with a comma that are no half of it ("Cheers, Kevin").
+    WORDS_BESIDE_A_NAME = "words_beside_a_name"
     # Countries and first-level divisions, multi-word names joined with `_`.
     PLACE_COUNTRIES = "place_countries"
     PLACE_FIRST_LEVEL = "place_first_level_divisions"

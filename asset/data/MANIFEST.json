@@ -82,6 +82,13 @@
       "format": 1,
       "min_package_version": "0.2.10",
       "sha256": "d6c842a9eeaaa74d739a9daea2439d2f69f8b97e7e87157caafd685fd11a32c8"
+    },
+    "words_beside_a_name.txt": {
+      "bytes": 3761,
+      "entries": 428,
+      "format": 1,
+      "min_package_version": "0.5.1",
+      "sha256": "effdc85c47189ba932b9b3615b4a6c9a03f87e565569a6be5f6f68ed95fa82c8"
     }
   },
   "manifest_version": 1,

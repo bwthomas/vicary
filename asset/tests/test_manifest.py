@@ -47,6 +47,7 @@ def test_both_assets_are_described(tmp_path: Path) -> None:
         "place_us_ca_divisions.txt",
         "stop_words_never_capitalised.txt",
         "stop_words_sometimes_capitalised.txt",
+        "words_beside_a_name.txt",
     }
     # The two halves of one stoplist, and 499 + 295 is the 794 that shipped
     # as a single file through 0.2.9.

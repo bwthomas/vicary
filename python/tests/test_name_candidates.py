@@ -9,7 +9,9 @@ has to fix, and a test suite that only covers the win would let it ship without.
 
 from __future__ import annotations
 
+import json
 import re
+from pathlib import Path
 
 import pytest
 
@@ -2444,3 +2446,189 @@ def test_lowercase_frames_name_a_person_and_not_a_role(text, word, masked):
 def test_lowercase_city_after_an_address_or_before_its_state(text, word, masked):
     out = _GUARD.redact_inbound(text).text
     assert (word not in out) is masked, out
+
+
+@pytest.mark.parametrize(("text", "masked", "kept"), [
+    # One member masked as a person masks the rest: the fame keep ("Maria Martinez")
+    # and the place keep ("Jordan") say nothing about a teammate.
+    ("Teammates: Maya, Jordan, and Maria Martinez. We are presenting on Friday.",
+     ["Maya", "Jordan", "Maria Martinez"], []),
+    ("My friends Maya, Jordan and Ines came over.", ["Maya", "Jordan", "Ines"], []),
+    # With no capitals anywhere in the clause, a member of uncommon words is a name.
+    ("teammates: maya, jordan, and harshil wason. we are presenting on friday.",
+     ["maya", "jordan", "harshil", "wason"], []),
+    # A capitalised member no generator proposed says the list is not of people.
+    ("Pizza, Maya, and Jordan came over.", ["Maya"], ["Pizza", "Jordan"]),
+    # Common words stay, and a pair is not a list.
+    ("i like pizza, tacos, and maya.", ["maya"], ["pizza", "tacos"]),
+    ("we bought apples, bananas, and kiwis for maya.", ["maya"], ["apples", "bananas", "kiwis"]),
+    # ASAP 12809: an unproposed lowercase member must be two words, a given name and a surname.
+    ("breakfast was chocolate chip pancakes with maya, bacon, and sausage.", ["maya"],
+     ["bacon", "sausage"]),
+    ("Maya and Jordan came over.", ["Maya"], ["Jordan"]),
+    # A comma pair is still a pair: the fame keep stands.
+    ("Then Maya, and Maria Martinez, walked in, late.", ["Maya"], ["Maria Martinez"]),
+    # The conjunction is matched whatever its case.
+    ("Teammates: Maya, Jordan, And Maria Martinez.", ["Maya", "Jordan", "Maria Martinez"], []),
+    # A writer who capitalises only "I" still writes a lowercase clause.
+    ("my best friend is maya. I hung out with maya, jordan, and harshil wason.",
+     ["maya", "harshil", "wason"], []),
+    # A literary name the document vouches for keeps inside a list.
+    ("We read The Great Gatsby. My friends Maya, Gatsby, and Ines Delgado came over.",
+     ["Maya", "Ines", "Delgado"], ["Gatsby, and"]),
+    # A semicolon separates members too, alone or mixed with commas.
+    ("Teammates: Maya; Jordan and Maria Martinez came late.",
+     ["Maya", "Jordan", "Maria Martinez"], []),
+    ("My friends are Maya; Jordan and Maria Martinez.",
+     ["Maya", "Jordan", "Maria Martinez"], []),
+    ("Teammates: Maya, Jordan; and Maria Martinez.",
+     ["Maya", "Jordan", "Maria Martinez"], []),
+    ("I worked with Maya; Jordan; and Maria Martinez on Friday.",
+     ["Maya", "Jordan", "Maria Martinez"], []),
+    # A lone semicolon mid-clause joins two sentences, so the place keep stands.
+    ("We visited Jordan; Maya and Ines came.",
+     ["Maya", "Ines"], ["Jordan"]),
+    # A sentence before the semicolon does not cost the comma list after it.
+    ("Pizza; Maya, Jordan, and Maria Martinez came over.",
+     ["Maya", "Jordan", "Maria Martinez"], ["Pizza"]),
+])
+def test_a_list_with_one_person_in_it_masks_its_other_members(text, masked, kept):
+    out = _GUARD.redact_inbound(text).text
+    assert [w for w in masked if w in out] == [], out
+    assert [w for w in kept if w not in out] == [], out
+
+
+def _list_text_masked(text: str, **kw) -> list[str]:
+    from vicary.gazetteer import is_settlement
+    from vicary.name_candidates import candidates_to_mask
+
+    return sorted(c.text for c in candidates_to_mask(
+        text, **_oracles(), settlement=is_settlement, **kw))
+
+
+def test_a_list_member_the_keep_list_or_the_sources_keep_stays():
+    from vicary.sources import SourceAllowlist
+
+    text = "Teammates: Maya, Jordan, and Ines Delgado."
+    assert _list_text_masked(text) == ["Ines Delgado", "Jordan", "Maya"]
+    assert _list_text_masked(text, keep=frozenset({"Jordan"})) == ["Ines Delgado", "Maya"]
+    sources = SourceAllowlist(["Jordan, A. (2019). The farm."])
+    assert _list_text_masked(text, sources=sources) == ["Ines Delgado", "Maya"]
+    # skip_kinds drops every NAME, so no list has a seed.
+    assert _list_text_masked(text, skip_kinds=frozenset({"NAME"})) == []
+
+
+def _cands(text: str, *words: str, kind: str = "NAME") -> list:
+    from vicary.name_candidates import Candidate
+
+    return [Candidate(w, text.index(w), text.index(w) + len(w), kind) for w in words]
+
+
+def test_a_place_masked_as_a_name_seeds_no_list():
+    from vicary.name_candidates import coordinated_list_members
+
+    text = "Paris, Rome, and Jordan are lovely."
+    proposed = _cands(text, "Paris", "Rome", "Jordan")
+    seed = proposed[:1]
+    spread = coordinated_list_members(text, seed, proposed)
+    assert [c.text for c in spread] == ["Rome", "Jordan"]
+    assert coordinated_list_members(
+        text, seed, proposed, settlement=lambda name: name == "Paris") == []
+
+
+def test_a_list_with_no_masked_person_in_it_spreads_nothing():
+    from vicary.name_candidates import coordinated_list_members
+
+    # Maya seeds, but not the list she stands outside.
+    text = "We ate Pizza, Tacos, and Burgers. Maya came."
+    proposed = _cands(text, "Pizza", "Tacos", "Burgers", "Maya")
+    assert coordinated_list_members(text, proposed[3:], proposed) == []
+
+
+def test_a_list_member_already_masked_is_not_added_again():
+    from vicary.name_candidates import coordinated_list_members
+
+    text = "Teammates: Maya, Jordan, and Ines."
+    proposed = _cands(text, "Maya", "Jordan", "Ines")
+    assert [c.text for c in coordinated_list_members(text, proposed[:2], proposed)] == ["Ines"]
+
+
+def test_a_long_comma_run_is_read_in_linear_time():
+    import time
+
+    from vicary.name_candidates import coordinated_list_members
+
+    # 5,000 commas took about 8 s when each failed run restarted one segment on.
+    text = "My friend Maya, " + ", ".join(["Apple"] * 5000) + "."
+    started = time.perf_counter()
+    coordinated_list_members(text, _cands(text, "Maya"), _cands(text, "Maya"))
+    assert time.perf_counter() - started < 1.0
+
+
+def _inverted_name_cases():
+    from vicary import lexicon
+
+    path = Path(__file__).parents[2] / "conformance" / "inverted_names.json"
+    for group in json.loads(path.read_text(encoding="utf-8"))["groups"]:
+        for case in group["cases"]:
+            each = case.get("each", [""])
+            for word in sorted(lexicon.load(each)) if isinstance(each, str) else each:
+                yield (case["text"].replace("{}", word),
+                       *([w.replace("{}", word) for w in case[k]] for k in ("masked", "kept")))
+
+
+@pytest.mark.parametrize(("text", "masked", "kept"), list(_inverted_name_cases()))
+def test_an_inverted_name_with_one_half_masked_masks_the_other(text, masked, kept):
+    out = _GUARD.redact_inbound(text).text
+    assert [w for w in masked if w in out] == [], out
+    assert [w for w in kept if w not in out] == [], out
+
+
+def test_an_inverted_half_the_keep_list_or_the_sources_keep_stays():
+    from vicary.sources import SourceAllowlist
+
+    text = "My partner is Lincoln, Kevin."
+    assert _list_text_masked(text) == ["Kevin", "Lincoln"]
+    assert _list_text_masked(text, keep=frozenset({"Lincoln"})) == ["Kevin"]
+    assert _list_text_masked(text, keep=frozenset({"Kevin Lincoln"})) == ["Kevin"]
+    sources = SourceAllowlist(["Lincoln, A. (2019). The farm."])
+    assert _list_text_masked(text, sources=sources) == ["Kevin"]
+    assert _list_text_masked(text, skip_kinds=frozenset({"NAME"})) == []
+
+
+def test_an_inverted_half_needs_a_masked_person_or_place_beside_it():
+    from vicary.name_candidates import inverted_name_halves
+
+    text = "I got paired with Zedd, Kevin for the fair."
+    given = {"kevin"}.__contains__
+    seed = _cands(text, "Kevin")
+    assert [c.text for c in inverted_name_halves(text, seed, seed, given_name=given)] == ["Zedd"]
+    # A place masked as a surname still seeds after "with"; another kind of mask does not.
+    for kind, spread in (("LOCATION", ["Kevin"]), ("ORGANIZATION", [])):
+        seed = _cands(text, "Zedd", kind=kind)
+        assert [c.text for c in inverted_name_halves(text, seed, seed, given_name=given)] == spread
+    # A half already masked is not added again.
+    both = _cands(text, "Zedd", "Kevin")
+    assert inverted_name_halves(text, both, both, given_name=given) == []
+
+
+def test_an_inverted_half_is_the_widest_proposed_and_not_two_common_words():
+    from vicary.name_candidates import inverted_name_halves
+
+    text = "I got paired with Garcia Lopez, Kevin for the fair."
+    seed = _cands(text, "Kevin")
+    halves = inverted_name_halves(text, seed, _cands(text, "Lopez", "Garcia Lopez", "Kevin"))
+    assert [c.text for c in halves] == ["Garcia Lopez"]
+    # A place proposed as the given name comes out as a person.
+    text = "I got paired with Garcia, Virginia for the fair."
+    halves = inverted_name_halves(text, _cands(text, "Garcia"),
+                                  _cands(text, "Virginia", kind="LOCATION"),
+                                  given_name={"virginia"}.__contains__)
+    assert [(c.text, c.kind) for c in halves] == [("Virginia", "NAME")]
+    # A common word written with a capital is a word about them, not their surname's other half.
+    text = "I sat with Kevin, Quiet for it."
+    seed = _cands(text, "Kevin")
+    assert inverted_name_halves(text, seed, seed, given_name={"kevin"}.__contains__) == []
+    text = "i rode with rough, quiet for a mile."
+    seed = _cands(text, "quiet")
+    assert inverted_name_halves(text, seed, seed, given_name={"quiet"}.__contains__) == []

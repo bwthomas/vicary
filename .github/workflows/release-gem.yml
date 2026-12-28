@@ -174,7 +174,7 @@ jobs:
           tar -xOf vicary-*.gem data.tar.gz | tar -tzf - > /tmp/members.txt
           for need in assets/notability.txt.gz assets/MANIFEST.json \
                       assets/stop_words_never_capitalised.txt assets/stop_words_sometimes_capitalised.txt \
-                      assets/common_lower_case_words.txt; do
+                      assets/common_lower_case_words.txt assets/words_beside_a_name.txt; do
             grep -qx "$need" /tmp/members.txt \
               || { echo "gem is missing $need"; exit 1; }
           done

@@ -1236,6 +1236,8 @@ PRIMITIVE_LIST_QUESTIONS: tuple[tuple[str, dict[str, Any]], ...] = (
     ("I went With Bob.", {"stop_words_never_capitalised": {"replace": []}}),
     ("I went with Zorblax to the park.", {"stop_words_sometimes_capitalised": ["Zorblax"]}),
     ("I saw Monday Bob.", {"stop_words_sometimes_capitalised": {"replace": []}}),
+    ("Zedd, Kevin", {"words_beside_a_name": ["Zedd"]}),
+    ("Cheers, Kevin", {"words_beside_a_name": {"replace": []}}),
     # Two lists at once, and an extension that is already bundled.
     ("My Zorbian friend Zorblax came over.",
      {"demonyms": ["Zorbian"], "notable_people": ["Zorblax"]}),
@@ -1296,6 +1298,7 @@ PRIMITIVE_LIST_REFUSALS: tuple[Any, ...] = (
     {"honorifics": ["Vice Principal"]},
     {"stop_words_never_capitalised": ["zorblax's"]},
     {"stop_words_sometimes_capitalised": ["two words"]},
+    {"words_beside_a_name": ["two words"]},
     ["works"],
 )
 

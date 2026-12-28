@@ -288,7 +288,7 @@ export interface RedactOptions {
    * read, then every type is on. The TypeScript redactor is always local, so the
    * guard-bedrock refusal has nothing to refuse. */
   readonly categories?: Readonly<Record<string, string>> | string;
-  /** Extend or replace any of the ten bundled word lists for this call (see `lists.ts`):
+  /** Extend or replace any of the eleven bundled word lists for this call (see `lists.ts`):
    * an array of entries or a path extends, `{replace: ...}` replaces. Absent, the
    * `VICARY_LISTS` file is read, then the bundled lists. An empty mapping changes nothing.
    * Never process-wide: nothing outlives the call. A host calling often with one

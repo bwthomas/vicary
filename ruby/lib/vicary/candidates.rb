@@ -145,6 +145,11 @@ module Vicary
       @sometimes_capitalised ||= Lexicon.load(Lexicon::SOMETIMES_CAPITALISED)
     end
 
+    # Words beside a name that are no half of it; {.inverted_name_halves} reads it.
+    def self.words_beside_a_name
+      @words_beside_a_name ||= Lexicon.load(Lexicon::WORDS_BESIDE_A_NAME)
+    end
+
     # Words whose capital at a sentence start is the sentence's, not a name's: the
     # measured lexicon {.subject_of_a_clause?} exempts ("Laughter played").
     def self.common_lower_case
@@ -1462,6 +1467,32 @@ module Vicary
         end
       end
     end
+
+    # What separates the members of a coordinated list: a comma or semicolon, either
+    # with a conjunction, or a conjunction alone ("Maya, Jordan, and Ines").
+    LIST_SEPARATOR = /[,;] *(?:(?:and|or|&) +)?| +(?:and|or|&) +/i
+    # Where a list stops: a sentence end, a line, or a clause mark ("Teammates: Maya, ...").
+    LIST_CLAUSE = /[^.!?\n:;()\[\]"“”]+/
+    # The same, read across semicolons, for a list a semicolon separates.
+    LIST_SEMICOLON_CLAUSE = /[^.!?\n:()\[\]"“”]+/
+    LIST_TOKEN = /[#{LETTER}][#{LETTER}'’-]*/
+    LIST_CAPITAL = /[#{UPPER}]/
+    # The pronoun "I" (and "I'm"): a writer who capitalises nothing else still writes it.
+    LIST_PRONOUN_I = /(?<![#{LETTER}'’-])I(?![#{LETTER}])/
+    # The longest member a list rule reads as one name ("Maria de la Cruz" is four).
+    LIST_MEMBER_MAX_TOKENS = 4
+
+    # After the given half: no verb ("According to Smith, Hamlet is") and no citation year.
+    INVERTED_NAME_END = /\G(?: [#{LETTER}](?![#{LETTER}])\.?)?(?: *(?:\z|[.!?\r\n\t:;)|"”]|\((?!\d{4})|[-–—] |, *\d)| +(?:for|in|at|on|from|to|with|about|who|because|during|after|before|as|when|while|and +(?:i|we|he|she|they))(?![#{LETTER}'’]))/i
+    # What comes right before a person and not before a place or a plain noun.
+    INVERTED_PERSON_BEFORE = /(?<![#{LETTER}])(?:with|named|asked|told|texted|invited|helped|thanked|(?:talked|spoke|(?:sat|sits?|sitting) +next) +to|(?:partner|teammate|classmate|friend|buddy)s? +(?:is|was|are|were))(?: +| *\r?\n *)\z/i
+    # Where a "Surname, Given" entry opens: a sentence, a line, a label or a list item.
+    INVERTED_ENTRY_OPENS = /(?:\A|[.!?\n:;(|•*–—-]|\d[.)])[ \t]*\z/
+    # Where an entry that holds one name ends, a period, grade or status included.
+    INVERTED_ENTRY_ENDS = /\G(?: [#{UPPER}])?\.? *(?:[;\r\n\t(|]|[-–—] |, *\d|\z)/
+    INVERTED_WORD_BEFORE = /(?<![#{LETTER}'’-])[#{LETTER}][#{LETTER}'’-]*\z/
+    # How far either side of the comma a half and its context are read, in characters.
+    INVERTED_REACH = 60
 
     class << self
       # ---------------------------------------------------------------------
@@ -3980,7 +4011,216 @@ module Vicary
           end
           kept = join_candidates(text, kept, contributed_masked)
         end
+        unless skip_kinds.include?("NAME")
+          list_keeps = lambda do |name|
+            lowered_keep.include?(name.downcase) || from_sources&.keeps?(name) ||
+              (literary && notability_tier.call(name) == "literary" && literary.vouches_for?(name))
+          end
+          kept += coordinated_list_members(text, kept, candidates, settlement: settlement, keeps: list_keeps)
+          kept += inverted_name_halves(text, kept, candidates, settlement: settlement, given_name: options[:given_name],
+                                                               notable: notable, keeps: list_keeps)
+        end
         kept.sort_by { |c| -c.start }
+      end
+
+      # Whether `token` can be part of a person's name in a list: capitalised, or,
+      # where the writer does not capitalise at all, a word that is neither a stop
+      # word nor common.
+      def list_name_shaped?(token, lower_clause)
+        folded = fold(token)
+        return false if (Lists.active&.stop_words || stop_words).include?(folded)
+        return true if LIST_CAPITAL.match?(token[0])
+
+        lower_clause && !common_lower_case.include?(folded)
+      end
+
+      # The other members of a list one of whose members is masked as a person.
+      #
+      # "Teammates: Maya, Jordan, and Maria Martinez" names three people the writer
+      # knows; once Maya is masked, the fame keep on "Maria Martinez" and the place
+      # keep on "Jordan" say nothing about them. A list is three or more members
+      # joined by commas and ending in "and", "or" or "&", inside one clause. A seed
+      # is a masked `NAME` the settlement table does not read as a place, so "Paris,
+      # Rome, and Jordan" does not spread from a city masked as a name. In text with
+      # capitals every member must hold a name a generator proposed; in a clause with
+      # none a member of name-shaped words is proposed outright ("harshil wason").
+      # The keep list, the document's sources and a vouched literary name still keep.
+      #
+      # Commas are read first, inside semicolons; a second pass reads across them, for
+      # "Maya; Jordan and Ines". It only adds, so a semicolon that joins two sentences
+      # never costs the comma list on either side of it.
+      def coordinated_list_members(text, masked, candidates, settlement: nil, keeps: ->(_name) { false })
+        return [] if masked.empty? || !text.match?(/[,;]/)
+
+        seeds = masked.select { |c| c.kind == "NAME" && !settlement&.call(c.text) }
+        return [] if seeds.empty?
+
+        added = []
+        taken = masked.dup
+        within = ->(s, e, list) { list.any? { |c| s <= c.start && c.end <= e } }
+        clauses = text.to_enum(:scan, LIST_CLAUSE).map { Regexp.last_match }.select { |c| c[0].include?(",") }
+        if text.include?(";")
+          clauses += text.to_enum(:scan, LIST_SEMICOLON_CLAUSE).map { Regexp.last_match }
+                         .select { |c| c[0].include?(";") }
+        end
+        clauses.each do |clause|
+          # A clause no seed is in has nothing to spread from; skipping it only saves time.
+          next unless within.call(clause.begin(0), clause.end(0), seeds)
+
+          body = clause[0]
+          base = clause.begin(0)
+          lower_clause = !LIST_CAPITAL.match?(body.gsub(LIST_PRONOUN_I, "i"))
+          # Segments between separators, with the separator that ends each one.
+          segments = []
+          at = 0
+          body.to_enum(:scan, LIST_SEPARATOR).each do
+            sep = Regexp.last_match
+            segments << [at, sep.begin(0), sep[0]]
+            at = sep.end(0)
+          end
+          segments << [at, body.length, ""]
+
+          shaped_tokens = lambda do |s, e|
+            tokens = []
+            body[s...e].to_enum(:scan, LIST_TOKEN).each do
+              m = Regexp.last_match
+              tokens << [s + m.begin(0), s + m.end(0), m[0]]
+            end
+            [tokens, tokens.map { |t| list_name_shaped?(t[2], lower_clause) }]
+          end
+          span = lambda do |tokens|
+            next nil if tokens.empty? || tokens.length > LIST_MEMBER_MAX_TOKENS
+
+            [base + tokens.first[0], base + tokens.last[1]]
+          end
+          spread = lambda do |spans|
+            next unless spans.any? { |s, e| within.call(s, e, seeds) }
+            # With capitals, every member must hold a name a generator proposed: a
+            # capitalised member none did ("Earth, Venus, and Mars") says the list
+            # is not of people, so nothing spreads.
+            next if !lower_clause && !spans.all? { |s, e| within.call(s, e, candidates) }
+
+            spans.each do |s, e|
+              next if taken.any? { |c| s < c.end && c.start < e }
+
+              name = text[s...e]
+              # A lowercase member no generator proposed needs a given name and a
+              # surname's shape: "chocolate chip, bacon, and sausage" names no one.
+              next if !name.include?(" ") && !within.call(s, e, candidates)
+              next if keeps.call(name)
+
+              member = Candidate.new(name, s, e, "NAME")
+              added << member
+              taken << member
+            end
+          end
+
+          i = 0
+          while i < segments.length - 2
+            tokens, shaped = shaped_tokens.call(segments[i][0], segments[i][1])
+            k = tokens.length
+            k -= 1 while k.positive? && shaped[k - 1]
+            # The first member is the name-shaped tail of its segment ("with Maya").
+            run = [span.call(tokens[k..])]
+            opens = i.zero? && k.zero?
+            j = i + 1
+            while !run.last.nil? && j < segments.length
+              sep = segments[j - 1][2]
+              tokens, shaped = shaped_tokens.call(segments[j][0], segments[j][1])
+              if %w[and or &].include?(sep.delete(",; ").downcase)
+                # The last member is the name-shaped head of its segment.
+                k = 0
+                k += 1 while k < tokens.length && shaped[k]
+                run << span.call(tokens[0...k])
+                break
+              end
+              # A middle member is a whole segment of name-shaped words.
+              run << (shaped.all? ? span.call(tokens) : nil)
+              j += 1
+            end
+            if run.length >= 3 && !run.include?(nil) && j < segments.length
+              # A lone semicolon more often joins two sentences ("We visited Paris; Maya
+              # and Jordan came"), so a run with exactly one opens or closes the clause.
+              closes = j == segments.length - 1 && k == tokens.length
+              spread.call(run) if opens || closes || segments[i...j].count { |s| s[2].include?(";") } != 1
+              i = j + 1
+            else
+              # Every start before the segment that failed reaches it the same way and
+              # fails there too; resuming at it keeps a long clause linear.
+              i = [i + 1, i + run.length - 1].max
+            end
+          end
+        end
+        added
+      end
+
+      # The unmasked half of a "Surname, Given" name whose other half is masked.
+      def inverted_name_halves(text, masked, candidates, settlement: nil, given_name: nil, notable: nil,
+                               keeps: ->(_name) { false })
+        return [] if masked.empty? || !text.include?(", ")
+
+        added = []
+        no_half = FRAME_WORDS | (Lists.active&.words_beside_a_name || words_beside_a_name)
+        is_given = ->(name) { given_name ? given_name.call(name.split(" ").first.downcase) : false }
+        is_place = lambda do |name|
+          settlement&.call(name) || first_level_divisions.include?(place_keep_key(name)) ||
+            place_keep_names("country").include?(place_keep_key(name))
+        end
+        common = ->(name) { Candidates.a_common_lower_case_word?(name) }
+        masked.each do |seed|
+          next unless %w[NAME LOCATION].include?(seed.kind)
+
+          # `leads`: the masked half is the surname, before the comma.
+          [true, false].each do |leads|
+            next unless (leads ? text[seed.end, 2] : text[[0, seed.start - 2].max...seed.start]) == ", "
+
+            half = inverted_half(text, seed, candidates, leads)
+            next if half.nil? || (masked + added).any? { |c| half.start < c.end && c.start < half.end }
+            next if no_half.include?(fold(half.text)) || FRAME_WORDS.include?(fold(seed.text))
+
+            surname, given = leads ? [seed, half] : [half, seed]
+            capital = LIST_CAPITAL.match?(half.text[0])
+            # "with rough, quiet kids": a common word is a surname only beside one given name.
+            next if !capital && common.call(half.text) &&
+                    (leads || given.text.include?(" ") || common.call(given.text))
+            next unless INVERTED_NAME_END.match?(text, given.end)
+
+            before = text[[0, surname.start - INVERTED_REACH].max...surname.start]
+            if INVERTED_PERSON_BEFORE.match?(before)
+              next if never_capitalised?(half.text) ||
+                      (is_place.call(given.text) && !is_given.call(given.text))
+            elsif !INVERTED_ENTRY_OPENS.match?(before) || !is_given.call(given.text) || is_place.call(given.text)
+              next
+            elsif candidates.none? { |c| half.start == c.start && half.end == c.end } &&
+                  # "Luckily, Kevin for once": a half no generator proposed needs its own entry.
+                  (common.call(half.text) || !INVERTED_ENTRY_ENDS.match?(text, given.end))
+              next
+            end
+            whole = "#{given.text} #{surname.text}"
+            famous = notable&.call(whole)
+            # "with Kevin, goalie" is a noun about them; "jack, badou" is a famous person.
+            next if is_given.call(surname.text) && !is_given.call(given.text) && !famous &&
+                    (!LIST_CAPITAL.match?(given.text[0]) || common.call(given.text))
+            next if keeps.call(half.text) || keeps.call(whole)
+            next if famous && !puts_the_writer_beside_an_uncued_name?(text, surname.start, given.end)
+
+            added << half
+          end
+        end
+        added
+      end
+
+      # The widest name proposed across `seed`'s comma, else one word cased as the seed is.
+      def inverted_half(text, seed, candidates, leads)
+        at = leads ? seed.end + 2 : seed.start - 2
+        widest = candidates.select { |c| (leads ? c.start : c.end) == at }.max_by { |c| c.end - c.start }
+        return Candidate.new(widest.text, widest.start, widest.end, "NAME") if widest
+
+        name = leads ? text[at..][/\A#{LIST_TOKEN}/] : text[[0, at - INVERTED_REACH].max...at][INVERTED_WORD_BEFORE]
+        return nil if name.nil? || LIST_CAPITAL.match?(name[0]) != LIST_CAPITAL.match?(seed.text[0])
+
+        start = leads ? at : at - name.length
+        Candidate.new(name, start, start + name.length, "NAME")
       end
     end
   end

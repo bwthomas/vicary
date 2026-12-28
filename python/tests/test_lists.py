@@ -35,12 +35,12 @@ def _no_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv(config.LISTS_ENV_VAR, raising=False)
 
 
-def test_the_ten_names_are_the_approved_ones() -> None:
+def test_the_eleven_names_are_the_approved_ones() -> None:
     # Literal on purpose: primitives.json is generated from lists.NAMES.
     assert set(lists.NAMES) == {
         "given_names", "honorifics", "works", "notable_people", "literary", "places",
         "demonyms", "settlements", "stop_words_never_capitalised",
-        "stop_words_sometimes_capitalised",
+        "stop_words_sometimes_capitalised", "words_beside_a_name",
     }
 
 

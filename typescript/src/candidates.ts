@@ -45,6 +45,7 @@ import {
   load as loadLexicon,
   NEVER_CAPITALISED as NEVER_CAPITALISED_LIST,
   SOMETIMES_CAPITALISED as SOMETIMES_CAPITALISED_LIST,
+  WORDS_BESIDE_A_NAME as WORDS_BESIDE_A_NAME_LIST,
   COMMON_LOWER_CASE as COMMON_LOWER_CASE_LIST,
   NAME_WORDS_LOWER_CASE as NAME_WORDS_LOWER_CASE_LIST,
   PLACE_COUNTRIES as PLACE_COUNTRIES_LIST,
@@ -151,6 +152,8 @@ export const NEVER_CAPITALISED: ReadonlySet<string> = loadLexicon(NEVER_CAPITALI
  * inside proper names ("Lincoln School").
  */
 export const SOMETIMES_CAPITALISED: ReadonlySet<string> = loadLexicon(SOMETIMES_CAPITALISED_LIST);
+/** Words beside a name that are no half of it; {@link invertedNameHalves} reads it. */
+export const BUNDLED_WORDS_BESIDE_A_NAME: ReadonlySet<string> = loadLexicon(WORDS_BESIDE_A_NAME_LIST);
 
 /**
  * Words whose capital at a sentence start is the sentence's, not a name's: the
@@ -3735,6 +3738,7 @@ export function candidatesToMask(
   const {
     notable: notableOracle,
     keep = new Set<string>(),
+    givenName,
     settlement,
     corroborate = true,
     notabilityTier,
@@ -3915,7 +3919,282 @@ export function candidatesToMask(
     );
     kept = joinCandidates(text, kept, contributedMasked);
   }
+  if (!skipKinds.has("NAME")) {
+    const listKeeps = (name: string): boolean =>
+      loweredKeep.has(name.toLowerCase()) ||
+      (fromSources?.keeps(name) ?? false) ||
+      (literary !== undefined && notabilityTier!(name) === "literary" && literary.vouchesFor(name));
+    kept = kept.concat(coordinatedListMembers(text, kept, candidates, settlement, listKeeps));
+    kept = kept.concat(
+      invertedNameHalves(text, kept, candidates, { settlement, givenName, notable, keeps: listKeeps }),
+    );
+  }
   return kept.sort((a, b) => b.start - a.start);
+}
+
+/** What separates the members of a coordinated list: a comma or semicolon, either
+ * with a conjunction, or a conjunction alone ("Maya, Jordan, and Ines"). */
+const LIST_SEPARATOR = /[,;] *(?:(?:and|or|&) +)?| +(?:and|or|&) +/gi;
+/** Where a list stops: a sentence end, a line, or a clause mark ("Teammates: Maya, ..."). */
+const LIST_CLAUSE = /[^.!?\n:;()[\]"“”]+/g;
+/** The same, read across semicolons, for a list a semicolon separates. */
+const LIST_SEMICOLON_CLAUSE = /[^.!?\n:()[\]"“”]+/g;
+const LIST_TOKEN = new RegExp(`[${LETTER}][${LETTER}'’-]*`, "g");
+const LIST_CAPITAL = new RegExp(`[${UPPER}]`);
+/** The pronoun "I" (and "I'm"): a writer who capitalises nothing else still writes it. */
+const LIST_PRONOUN_I = new RegExp(`(?<![${LETTER}'’-])I(?![${LETTER}])`, "g");
+/** The longest member a list rule reads as one name ("Maria de la Cruz" is four). */
+const LIST_MEMBER_MAX_TOKENS = 4;
+
+/** Whether `token` can be part of a person's name in a list: capitalised, or, where
+ * the writer does not capitalise at all, a word that is neither a stop word nor common. */
+function listNameShaped(token: string, lowerClause: boolean): boolean {
+  if (isStop(token)) return false;
+  if (LIST_CAPITAL.test(token[0]!)) return true;
+  return lowerClause && !COMMON_LOWER_CASE.has(fold(token));
+}
+
+/**
+ * The other members of a list one of whose members is masked as a person.
+ *
+ * "Teammates: Maya, Jordan, and Maria Martinez" names three people the writer
+ * knows; once Maya is masked, the fame keep on "Maria Martinez" and the place keep
+ * on "Jordan" say nothing about them. A list is three or more members joined by
+ * commas and ending in "and", "or" or "&", inside one clause. A seed is a masked
+ * `NAME` the settlement table does not read as a place, so "Paris, Rome, and
+ * Jordan" does not spread from a city masked as a name. In text with capitals
+ * every member must hold a name a generator proposed; in a clause with none a
+ * member of name-shaped words is proposed outright ("harshil wason"). The keep
+ * list, the document's sources and a vouched literary name still keep.
+ *
+ * Commas are read first, inside semicolons; a second pass reads across them, for
+ * "Maya; Jordan and Ines". It only adds, so a semicolon that joins two sentences
+ * never costs the comma list on either side of it.
+ */
+export function coordinatedListMembers(
+  text: string,
+  masked: readonly Candidate[],
+  candidates: readonly Candidate[],
+  settlement?: SettlementOracle,
+  keeps: (name: string) => boolean = () => false,
+): Candidate[] {
+  if (masked.length === 0 || !/[,;]/.test(text)) return [];
+  const seeds = masked.filter((c) => c.kind === "NAME" && !(settlement?.(c.text) ?? false));
+  if (seeds.length === 0) return [];
+  const added: Candidate[] = [];
+  const taken: Candidate[] = [...masked];
+  const within = (s: number, e: number, list: readonly Candidate[]): boolean =>
+    list.some((c) => s <= c.start && c.end <= e);
+  const clauses = [...text.matchAll(LIST_CLAUSE)].filter((c) => c[0].includes(","));
+  if (text.includes(";")) {
+    clauses.push(...[...text.matchAll(LIST_SEMICOLON_CLAUSE)].filter((c) => c[0].includes(";")));
+  }
+  for (const clause of clauses) {
+    const body = clause[0];
+    const base = clause.index!;
+    // A clause no seed is in has nothing to spread from; skipping it only saves time.
+    if (!within(base, base + body.length, seeds)) continue;
+    const lowerClause = !LIST_CAPITAL.test(body.replace(LIST_PRONOUN_I, "i"));
+    // Segments between separators, with the separator that ends each one.
+    const segments: [number, number, string][] = [];
+    let at = 0;
+    for (const sep of body.matchAll(LIST_SEPARATOR)) {
+      segments.push([at, sep.index!, sep[0]]);
+      at = sep.index! + sep[0].length;
+    }
+    segments.push([at, body.length, ""]);
+
+    type Token = [number, number];
+    const shapedTokens = (s: number, e: number): [Token[], boolean[]] => {
+      const tokens: Token[] = [];
+      const shaped: boolean[] = [];
+      for (const m of body.slice(s, e).matchAll(LIST_TOKEN)) {
+        tokens.push([s + m.index!, s + m.index! + m[0].length]);
+        shaped.push(listNameShaped(m[0], lowerClause));
+      }
+      return [tokens, shaped];
+    };
+    const span = (tokens: Token[]): [number, number] | null =>
+      tokens.length === 0 || tokens.length > LIST_MEMBER_MAX_TOKENS
+        ? null
+        : [base + tokens[0]![0], base + tokens[tokens.length - 1]![1]];
+    const spread = (spans: [number, number][]): void => {
+      if (!spans.some(([s, e]) => within(s, e, seeds))) return;
+      // With capitals, every member must hold a name a generator proposed: a
+      // capitalised member none did ("Earth, Venus, and Mars") says the list is
+      // not of people, so nothing spreads.
+      if (!lowerClause && !spans.every(([s, e]) => within(s, e, candidates))) return;
+      for (const [s, e] of spans) {
+        if (taken.some((c) => s < c.end && c.start < e)) continue;
+        const name = text.slice(s, e);
+        // A lowercase member no generator proposed needs a given name and a
+        // surname's shape: "chocolate chip, bacon, and sausage" names no one.
+        if (!name.includes(" ") && !within(s, e, candidates)) continue;
+        if (keeps(name)) continue;
+        const member: Candidate = { text: name, start: s, end: e, kind: "NAME" };
+        added.push(member);
+        taken.push(member);
+      }
+    };
+
+    let i = 0;
+    while (i < segments.length - 2) {
+      let [tokens, shaped] = shapedTokens(segments[i]![0], segments[i]![1]);
+      let k = tokens.length;
+      while (k > 0 && shaped[k - 1]) k -= 1;
+      // The first member is the name-shaped tail of its segment ("with Maya").
+      const run: ([number, number] | null)[] = [span(tokens.slice(k))];
+      const opens = i === 0 && k === 0;
+      let j = i + 1;
+      while (run[run.length - 1] !== null && j < segments.length) {
+        const sep = segments[j - 1]![2];
+        [tokens, shaped] = shapedTokens(segments[j]![0], segments[j]![1]);
+        if (["and", "or", "&"].includes(sep.replace(/[,; ]/g, "").toLowerCase())) {
+          // The last member is the name-shaped head of its segment.
+          k = 0;
+          while (k < tokens.length && shaped[k]) k += 1;
+          run.push(span(tokens.slice(0, k)));
+          break;
+        }
+        // A middle member is a whole segment of name-shaped words.
+        run.push(shaped.every(Boolean) ? span(tokens) : null);
+        j += 1;
+      }
+      if (run.length >= 3 && !run.includes(null) && j < segments.length) {
+        // A lone semicolon more often joins two sentences ("We visited Paris; Maya and
+        // Jordan came"), so a run with exactly one opens or closes the clause.
+        const closes = j === segments.length - 1 && k === tokens.length;
+        const semicolons = segments.slice(i, j).filter((s) => s[2].includes(";")).length;
+        if (opens || closes || semicolons !== 1) spread(run as [number, number][]);
+        i = j + 1;
+      } else {
+        // Every start before the segment that failed reaches it the same way and
+        // fails there too; resuming at it keeps a long clause linear.
+        i = Math.max(i + 1, i + run.length - 1);
+      }
+    }
+  }
+  return added;
+}
+
+/** After the given half: no verb ("According to Smith, Hamlet is") and no citation year. */
+const INVERTED_NAME_END = new RegExp(
+  `(?: [${LETTER}](?![${LETTER}])\\.?)?(?: *(?:$|[.!?\\r\\n\\t:;)|"”]|\\((?!\\d{4})|[-–—] |, *\\d)` +
+    "| +(?:for|in|at|on|from|to|with|about|who|because|during|after|before|as|when|while" +
+    `|and +(?:i|we|he|she|they))(?![${LETTER}'’]))`,
+  "iy",
+);
+/** What comes right before a person and not before a place or a plain noun. */
+const INVERTED_PERSON_BEFORE = new RegExp(
+  `(?<![${LETTER}])(?:with|named|asked|told|texted|invited|helped|thanked` +
+    "|(?:talked|spoke|(?:sat|sits?|sitting) +next) +to|(?:partner|teammate|classmate|friend|buddy)s? +(?:is|was|are|were))(?: +| *\\r?\\n *)$",
+  "i",
+);
+/** Where a "Surname, Given" entry opens: a sentence, a line, a label or a list item. */
+const INVERTED_ENTRY_OPENS = /(?:^|[.!?\n:;(|•*–—-]|\d[.)])[ \t]*$/;
+/** Where an entry that holds one name ends, a period, grade or status included. */
+const INVERTED_ENTRY_ENDS = new RegExp(`(?: [${UPPER}])?\\.? *(?:[;\\r\\n\\t(|]|[-–—] |, *\\d|$)`, "y");
+const INVERTED_WORD_AFTER = new RegExp(`[${LETTER}][${LETTER}'’-]*`, "y");
+const INVERTED_WORD_BEFORE = new RegExp(`(?<![${LETTER}'’-])[${LETTER}][${LETTER}'’-]*$`);
+/** How far either side of the comma a half and its context are read, in characters. */
+const INVERTED_REACH = 60;
+
+/** `pattern`, which must be sticky, matched at `at`. */
+function matchAt(pattern: RegExp, text: string, at: number): RegExpExecArray | null {
+  pattern.lastIndex = at;
+  return pattern.exec(text);
+}
+
+/** The unmasked half of a "Surname, Given" name whose other half is masked. */
+export function invertedNameHalves(
+  text: string,
+  masked: readonly Candidate[],
+  candidates: readonly Candidate[],
+  oracles: {
+    settlement?: SettlementOracle | undefined;
+    givenName?: GivenNameOracle | undefined;
+    notable?: NotabilityOracle | undefined;
+    keeps?: (name: string) => boolean;
+  } = {},
+): Candidate[] {
+  if (masked.length === 0 || !text.includes(", ")) return [];
+  const { settlement, givenName, notable, keeps = () => false } = oracles;
+  const added: Candidate[] = [];
+  const noHalf = activeLists()?.wordsBesideAName ?? BUNDLED_WORDS_BESIDE_A_NAME;
+  const isGiven = (name: string): boolean => givenName?.(name.split(" ")[0]!.toLowerCase()) ?? false;
+  const isPlace = (name: string): boolean =>
+    (settlement?.(name) ?? false) || firstLevelDivisions().has(placeKeepKey(name)) ||
+    placeKeepNames("country").has(placeKeepKey(name));
+  const overlaps = (half: Candidate) => (c: Candidate): boolean => half.start < c.end && c.start < half.end;
+  for (const seed of masked) {
+    if (seed.kind !== "NAME" && seed.kind !== "LOCATION") continue;
+    // `leads`: the masked half is the surname, before the comma.
+    for (const leads of [true, false]) {
+      const comma = leads ? text.slice(seed.end, seed.end + 2) : text.slice(Math.max(0, seed.start - 2), seed.start);
+      if (comma !== ", ") continue;
+      const half = invertedHalf(text, seed, candidates, leads);
+      if (half === null || masked.some(overlaps(half)) || added.some(overlaps(half))) continue;
+      if (noHalf.has(fold(half.text)) || FRAME_WORDS.has(fold(half.text)) || FRAME_WORDS.has(fold(seed.text))) continue;
+      const [surname, given] = leads ? [seed, half] : [half, seed];
+      const capital = LIST_CAPITAL.test(half.text[0]!);
+      // "with rough, quiet kids": a common word is a surname only beside one given name.
+      if (
+        !capital && isACommonLowerCaseWord(half.text) &&
+        (leads || given.text.includes(" ") || isACommonLowerCaseWord(given.text))
+      ) continue;
+      if (matchAt(INVERTED_NAME_END, text, given.end) === null) continue;
+      const before = text.slice(Math.max(0, surname.start - INVERTED_REACH), surname.start);
+      if (INVERTED_PERSON_BEFORE.test(before)) {
+        if (
+          isNeverCapitalised(half.text) ||
+          (isPlace(given.text) && !isGiven(given.text))
+        ) continue;
+      } else if (
+        !INVERTED_ENTRY_OPENS.test(before) || !isGiven(given.text) || isPlace(given.text)
+      ) {
+        continue;
+      } else if (
+        // "Luckily, Kevin for once": a half no generator proposed needs its own entry.
+        !candidates.some((c) => half.start === c.start && half.end === c.end) &&
+        (isACommonLowerCaseWord(half.text) || matchAt(INVERTED_ENTRY_ENDS, text, given.end) === null)
+      ) {
+        continue;
+      }
+      const whole = `${given.text} ${surname.text}`;
+      const famous = notable?.(whole) ?? false;
+      // "with Kevin, goalie" is a noun about them; "jack, badou" is a famous person.
+      if (
+        isGiven(surname.text) && !isGiven(given.text) && !famous &&
+        (!LIST_CAPITAL.test(given.text[0]!) || isACommonLowerCaseWord(given.text))
+      ) continue;
+      if (keeps(half.text) || keeps(whole)) continue;
+      if (famous && !putsTheWriterBesideAnUncuedName(text, surname.start, given.end)) continue;
+      added.push(half);
+    }
+  }
+  return added;
+}
+
+/** The widest name proposed across `seed`'s comma, else one word cased as the seed is. */
+function invertedHalf(
+  text: string,
+  seed: Candidate,
+  candidates: readonly Candidate[],
+  leads: boolean,
+): Candidate | null {
+  const at = leads ? seed.end + 2 : seed.start - 2;
+  let half: Candidate | null = null;
+  for (const c of candidates) {
+    if ((leads ? c.start : c.end) !== at) continue;
+    if (half === null || c.end - c.start > half.end - half.start) half = c;
+  }
+  if (half !== null) return { text: half.text, start: half.start, end: half.end, kind: "NAME" };
+  const word = leads
+    ? matchAt(INVERTED_WORD_AFTER, text, at)
+    : INVERTED_WORD_BEFORE.exec(text.slice(Math.max(0, at - INVERTED_REACH), at));
+  if (word === null || LIST_CAPITAL.test(word[0][0]!) !== LIST_CAPITAL.test(seed.text[0]!)) return null;
+  const start = leads ? at : at - word[0].length;
+  return { text: word[0], start, end: start + word[0].length, kind: "NAME" };
 }
 
 /**

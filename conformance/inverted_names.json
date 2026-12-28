@@ -1,0 +1,120 @@
+{
+ "rule": "\"Surname, Given\": the masked half masks the other. {} in a case stands for each of its \"each\" entries; a string there names a bundled word list.",
+ "groups": [
+  {
+   "why": "After a word that takes a person, the other half masks past the fame and place keeps.",
+   "cases": [
+    {"text": "I got paired with Garcia, Virginia for the project.", "masked": ["Garcia", "Virginia"], "kept": []},
+    {"text": "My partner is Lincoln, Kevin.", "masked": ["Lincoln", "Kevin"], "kept": []},
+    {"text": "My partner is\nZedd, Kevin)", "masked": ["Zedd", "Kevin"], "kept": []},
+    {"text": "My partners {} Zedd, Kevin", "each": ["are", "were"], "masked": ["Zedd", "Kevin"], "kept": []},
+    {"text": "I {} Lincoln, Virginia.", "each": ["sat with", "asked", "told", "texted", "invited", "thanked", "talked to"], "masked": ["Lincoln", "Virginia"], "kept": []},
+    {"text": "I {} Lincoln, Kevin for the fair.", "each": ["met a boy named", "helped", "spoke to", "sat next to", "sit next to"], "masked": ["Lincoln", "Kevin"], "kept": []},
+    {"text": "My {} was Lincoln, Kevin.", "each": ["partner", "teammate", "classmate", "friend", "buddy"], "masked": ["Lincoln", "Kevin"], "kept": []}
+   ]
+  },
+  {
+   "why": "A half written like the seed counts, even a common word beside one given name.",
+   "cases": [
+    {"text": "i got paired with kidd, kevin for the science fair.", "masked": ["kidd", "kevin"], "kept": []},
+    {"text": "i got paired with king, kevin for the project.", "masked": ["king", "kevin"], "kept": []},
+    {"text": "i sat with garcia, them for lunch.", "masked": ["garcia"], "kept": ["them"]}
+   ]
+  },
+  {
+   "why": "With no such word, the pair opens its sentence, line or list item.",
+   "cases": [
+    {"text": "Kidd, Kevin", "masked": ["Kidd", "Kevin"], "kept": []},
+    {"text": "1. Lincoln, Kevin\n2. Kidd, Maya", "masked": ["Lincoln", "Kidd", "Kevin", "Maya"], "kept": []},
+    {"text": "Team: Lincoln, Maya; Kidd, Kevin", "masked": ["Lincoln", "Kidd", "Maya", "Kevin"], "kept": []},
+    {"text": "{}Lincoln, Kevin\nmore", "each": ["We won. ", "We won! ", "We won? ", "We won; ", "Team: ", "(", "• ", "* ", "– ", "— ", "- ", "1. ", "1) "], "masked": ["Lincoln", "Kevin"], "kept": []},
+    {"text": "After Shakespeare, Kevin and I read Austen.", "masked": ["Kevin"], "kept": ["Shakespeare"]},
+    {"text": "Sincerely, Kevin", "masked": ["Kevin"], "kept": ["Sincerely"]},
+    {"text": "Luckily, Kevin for once was early.", "masked": ["Kevin"], "kept": ["Luckily"]}
+   ]
+  },
+  {
+   "why": "A word that carries on past a noun may follow the pair; a verb or a noun about the person may not.",
+   "cases": [
+    {"text": "1. Lincoln, Kevin {} the end.", "each": ["for", "in", "at", "on", "from", "to", "with", "about", "who", "because", "during", "after", "before", "as", "when", "while"], "masked": ["Lincoln", "Kevin"], "kept": []},
+    {"text": "1. Lincoln, Kevin and {} won.", "each": ["I", "we", "he", "she", "they"], "masked": ["Lincoln", "Kevin"], "kept": []},
+    {"text": "Shakespeare, Kevin says, is hard to read.", "masked": ["Kevin"], "kept": ["Shakespeare"]},
+    {"text": "i went to the game with kevin, goalie for the team.", "masked": ["kevin"], "kept": ["goalie"]}
+   ]
+  },
+  {
+   "why": "A famous name the right way round keeps in a works-cited line.",
+   "cases": [
+    {"text": "Steinbeck, John. Of Mice and Men. Penguin, 1937.", "masked": [], "kept": ["Steinbeck"]},
+    {"text": "1. Steinbeck, John", "masked": ["John"], "kept": ["Steinbeck"]},
+    {"text": "I got paired with Steinbeck, John for the science fair.", "masked": ["Steinbeck", "John"], "kept": []}
+   ]
+  },
+  {
+   "why": "The second half need not be a given name when the whole is famous, or is no noun.",
+   "cases": [
+    {"text": "i got paired with jack, badou for the science fair.", "masked": ["jack", "badou"], "kept": []},
+    {"text": "I got paired with Young, Darsh on Friday.", "masked": ["Young", "Darsh"], "kept": []}
+   ]
+  },
+  {
+   "why": "A clause that opens, a pronoun or a label is no half.",
+   "cases": [
+    {"text": "With Maya, Byron is fun to read.", "masked": ["Maya"], "kept": ["Byron"]},
+    {"text": "i sat with them, grant and i talked.", "masked": ["grant"], "kept": ["them"]},
+    {"text": "Jordan, Author.", "masked": [], "kept": ["Jordan"]},
+    {"text": "Earth, Maya and I read about it.", "masked": ["Maya"], "kept": ["Earth"]},
+    {"text": "My partner is rough, Kevin and I read.", "masked": ["Kevin"], "kept": ["rough"]},
+    {"text": "I sat with Mom, Kevin at lunch.", "masked": ["Kevin"], "kept": ["Mom"]}
+   ]
+  },
+  {
+   "why": "A place is no half, unless a word that takes a person comes first and it is also a given name.",
+   "cases": [
+    {"text": "We moved to Salem, Virginia in 2019.", "masked": [], "kept": ["Virginia"]},
+    {"text": "We drove next to {}, Virginia.", "each": ["Salem", "Durham"], "masked": [], "kept": ["Virginia"]},
+    {"text": "I stayed with Darsh, Texas in May.", "masked": ["Darsh"], "kept": ["Texas"]},
+    {"text": "Grant, Virginia.", "masked": ["Grant"], "kept": ["Virginia"]},
+    {"text": "{}, Kevin.", "each": ["Texas", "Mexico", "Japan", "Ohio", "Alaska"], "masked": ["Kevin"], "kept": ["{}"]},
+    {"text": "Japan, Maya and I visited it.", "masked": ["Maya"], "kept": ["Japan"]},
+    {"text": "{}, Kevin.", "each": ["Washington", "Lincoln", "France"], "masked": ["{}", "Kevin"], "kept": []},
+    {"text": "For example: Vauban, Germany.", "masked": ["Vauban"], "kept": ["Germany"]},
+    {"text": "I traveled with Maria, France.", "masked": ["Maria"], "kept": ["France"]},
+    {"text": "Maya, {}.", "each": ["India", "Israel", "Chad", "Jordan"], "masked": ["Maya"], "kept": ["{}"]},
+    {"text": "Partners: Nayak, Chad; Okafor, Maya", "masked": ["Nayak", "Okafor", "Maya"], "kept": ["Chad"]},
+    {"text": "I sat with Nayak, Chad.", "masked": ["Nayak", "Chad"], "kept": []}
+   ]
+  },
+  {
+   "why": "The marks that end an entry.",
+   "cases": [
+    {"text": "Lincoln, Kevin{}", "each": [" A.", "\t10th", " (Period 3)", " - present", ", 10th grade"], "masked": ["Lincoln", "Kevin"], "kept": []},
+    {"text": "1. Lincoln, Kevin\r\n2. Lincoln, Maya\r\n", "masked": ["Lincoln", "Kevin", "Maya"], "kept": []},
+    {"text": "Lincoln, Kevin; Garcia, Maya", "masked": ["Lincoln", "Kevin", "Garcia", "Maya"], "kept": []},
+    {"text": "| 1 | Lincoln, Kevin | A |", "masked": ["Lincoln", "Kevin"], "kept": []},
+    {"text": "I got paired with\nLincoln, Kevin for the fair.", "masked": ["Lincoln", "Kevin"], "kept": []},
+    {"text": "zedd, kevin", "masked": ["zedd", "kevin"], "kept": []},
+    {"text": "Zedd, Kevin A.", "masked": ["Zedd", "Kevin"], "kept": []},
+    {"text": "Lincoln, Kevin{}", "each": [")", "\""], "masked": ["Lincoln", "Kevin"], "kept": []},
+    {"text": "Lincoln, Kevin, ١٠", "masked": ["Kevin"], "kept": ["Lincoln"]},
+    {"text": "We won\nLincoln, Kevin", "masked": ["Lincoln", "Kevin"], "kept": []},
+    {"text": "Lincoln, Kevin asked.", "masked": ["Kevin"], "kept": ["Lincoln"]},
+    {"text": "Lincoln, Kevin (2017)", "masked": ["Kevin"], "kept": ["Lincoln"]}
+   ]
+  },
+  {
+   "why": "A greeting, subject, holiday, date or suffix beside a name is no half; April, May, June and August are names.",
+   "cases": [
+    {"text": "{}, kevin", "each": "words_beside_a_name", "masked": ["kevin"], "kept": ["{}"]},
+    {"text": "homework, kevin", "masked": ["kevin"], "kept": ["homework"]},
+    {"text": "{}, Kevin", "each": ["Cheers", "Warmly", "Dearest", "Howdy", "Greetings", "Gracias", "Congrats", "Yay", "Oops", "Bro", "Lol", "OMG", "Great", "Biology", "Spanish", "School", "Band", "Christmas"], "masked": ["Kevin"], "kept": ["{}"]},
+    {"text": "I talked to Kevin, {}.", "each": ["Monday", "October", "BTW", "TBH"], "masked": ["Kevin"], "kept": ["{}"]},
+    {"text": "I talked with John Smith, {}.", "each": ["Jr", "III", "IV", "VIII", "PhD"], "masked": ["John", "Smith"], "kept": ["{}"]},
+    {"text": "I sat with {}, Kevin.", "each": ["April", "May", "June", "August"], "masked": ["{}", "Kevin"], "kept": []},
+    {"text": "I sat with Nayak, August.", "masked": ["Nayak", "August"], "kept": []},
+    {"text": "I sat with {}, Kevin.", "each": ["January", "September", "Sunday", "Tuesday"], "masked": ["Kevin"], "kept": ["{}"]},
+    {"text": "{}, Maya", "each": ["Gratefully", "President", "Ma'am", "Ma’am"], "masked": ["Maya"], "kept": ["{}"]}
+   ]
+  }
+ ]
+}

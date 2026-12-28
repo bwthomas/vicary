@@ -270,6 +270,8 @@ _LANDMARK_SUFFIXES: frozenset[str] = frozenset(
 #: that shipped as one file.
 _NEVER_CAPITALISED: frozenset[str] = lexicon.load(lexicon.NEVER_CAPITALISED)
 _SOMETIMES_CAPITALISED: frozenset[str] = lexicon.load(lexicon.SOMETIMES_CAPITALISED)
+#: Words beside a name that are no half of it; :func:`inverted_name_halves` reads it.
+_WORDS_BESIDE_A_NAME: frozenset[str] = lexicon.load(lexicon.WORDS_BESIDE_A_NAME)
 _STOP_WORDS: frozenset[str] = lexicon.stop_words()
 #: Words whose capital at a sentence start is the sentence's, not a name's: the
 #: measured lexicon :func:`_subject_of_a_clause` exempts ("Laughter played").
@@ -3799,8 +3801,31 @@ def candidates_to_mask(
                   if not any(k.start <= c.start and c.end <= k.end for k in kept_spans)]
         absorbing.extend(kept_spans)
         masked.extend(c for c in cued if c not in kept_spans)
+
+    # A list member keeps on what keeps a bare name: the keep list, the sources, a vouched
+    # literary name.
+    def list_keeps(name: str) -> bool:
+        return (
+            name.lower() in lowered_keep
+            or (from_sources is not None and from_sources.keeps(name))
+            or (literary is not None and notability_tier is not None
+                and notability_tier(name) == "literary" and literary.vouches_for(name))
+        )
+
+    def with_list_members(joined: list[Candidate]) -> list[Candidate]:
+        if "NAME" in skip_kinds:
+            return joined
+        added = coordinated_list_members(
+            text, joined, candidates, settlement=settlement, keeps=list_keeps,
+        )
+        added += inverted_name_halves(
+            text, joined + added, candidates, settlement=settlement,
+            given_name=given_name, notable=notable, keeps=list_keeps,
+        )
+        return sorted(joined + added, key=lambda c: c.start, reverse=True)
+
     if not from_source:
-        return _widest_first(masked)
+        return with_list_members(_widest_first(masked))
     native = _widest_first([c for c in masked if id(c) not in from_source])
     # A kept name absorbs its fragments: a source that split "John Steinbeck" must
     # not mask "John" where native kept the whole name. A span reaching past the
@@ -3810,8 +3835,285 @@ def candidates_to_mask(
         if id(c) in from_source
         and not any(k.start <= c.start and c.end <= k.end for k in absorbing)
     ]
-    joined = join_candidates(text, native, contributed_masked)
-    return sorted(joined, key=lambda c: c.start, reverse=True)
+    return with_list_members(join_candidates(text, native, contributed_masked))
+
+
+#: What separates the members of a coordinated list: a comma or semicolon, either with a
+#: conjunction, or a conjunction alone ("Maya, Jordan, and Ines", "Maya; Jordan & Ines").
+_LIST_SEPARATOR = re.compile(r"[,;] *(?:(?:and|or|&) +)?| +(?:and|or|&) +", re.IGNORECASE)
+#: Where a list stops: a sentence end, a line, or a clause mark ("Teammates: Maya, ...").
+_LIST_CLAUSE = re.compile(r"[^.!?\n:;()\[\]\"“”]+")
+#: The same, read across semicolons, for a list a semicolon separates.
+_LIST_SEMICOLON_CLAUSE = re.compile(r"[^.!?\n:()\[\]\"“”]+")
+_LIST_TOKEN = re.compile(r"[" + _LETTER + r"][" + _LETTER + r"'’-]*")
+#: The longest member a list rule reads as one name ("Maria de la Cruz" is four).
+_LIST_MEMBER_MAX_TOKENS = 4
+_LIST_CAPITAL = re.compile(r"[" + _UPPER + r"]")
+#: The pronoun "I" (and "I'm"): a writer who capitalises nothing else still writes it.
+_LIST_PRONOUN_I = re.compile(r"(?<![" + _LETTER + r"'’-])I(?![" + _LETTER + r"])")
+
+
+def _list_name_shaped(token: str, lower_clause: bool) -> bool:
+    """Whether ``token`` can be part of a person's name in a list: capitalised, or, where
+    the writer does not capitalise at all, a word that is neither a stop word nor common."""
+    folded = _fold(token)
+    if folded in _stop_words():
+        return False
+    if _LIST_CAPITAL.match(token):
+        return True
+    return lower_clause and folded not in _COMMON_LOWER_CASE
+
+
+def coordinated_list_members(
+    text: str,
+    masked: list[Candidate],
+    candidates: list[Candidate],
+    *,
+    settlement: SettlementOracle | None = None,
+    keeps=lambda name: False,
+) -> list[Candidate]:
+    """The other members of a list one of whose members is masked as a person.
+
+    "Teammates: Maya, Jordan, and Maria Martinez" names three people the writer knows;
+    once Maya is masked, the fame keep on "Maria Martinez" and the place keep on
+    "Jordan" say nothing about them. A list is three or more members joined by commas
+    and ending in "and", "or" or "&", inside one clause. A seed is a masked ``NAME``
+    the settlement table does not read as a place, so "Paris, Rome, and Jordan" does
+    not spread from a city masked as a name. In written-with-capitals text a member is
+    masked only where a generator already proposed a name in it; in a clause with no
+    capitals a member of name-shaped words is proposed outright ("harshil wason"). The
+    keep list, the document's sources and a vouched literary name still keep.
+
+    Commas are read first, inside semicolons; a second pass reads across them, for
+    "Maya; Jordan and Ines". It only adds, so a semicolon that joins two sentences
+    never costs the comma list on either side of it.
+    """
+    if not masked or ("," not in text and ";" not in text):
+        return []
+    seeds = [
+        c for c in masked
+        if c.kind == "NAME" and not (settlement is not None and settlement(c.text))
+    ]
+    if not seeds:
+        return []
+    added: list[Candidate] = []
+    taken = list(masked)
+
+    def within(s: int, e: int, found: list[Candidate]) -> bool:
+        return any(s <= c.start and c.end <= e for c in found)
+
+    clauses = [c for c in _LIST_CLAUSE.finditer(text) if "," in c.group()]
+    if ";" in text:
+        clauses += [c for c in _LIST_SEMICOLON_CLAUSE.finditer(text) if ";" in c.group()]
+    for clause in clauses:
+        # A clause no seed is in has nothing to spread from; skipping it only saves time.
+        if not within(clause.start(), clause.end(), seeds):
+            continue
+        body = clause.group()
+        lower_clause = not _LIST_CAPITAL.search(_LIST_PRONOUN_I.sub("i", body))
+        for spans in _list_runs(body, clause.start(), lower_clause):
+            if not any(within(s, e, seeds) for s, e in spans):
+                continue
+            # With capitals, every member must hold a name a generator proposed: a
+            # capitalised member none did ("Earth, Venus, and Mars") says the list is
+            # not of people, so nothing spreads.
+            if not lower_clause and not all(within(s, e, candidates) for s, e in spans):
+                continue
+            for s, e in spans:
+                if any(s < c.end and c.start < e for c in taken):
+                    continue
+                name = text[s:e]
+                # A lowercase member no generator proposed needs a given name and a
+                # surname's shape: "chocolate chip, bacon, and sausage" names no one.
+                if " " not in name and not within(s, e, candidates):
+                    continue
+                if keeps(name):
+                    continue
+                member = Candidate(name, s, e, "NAME")
+                added.append(member)
+                taken.append(member)
+    return added
+
+
+def _list_runs(body: str, base: int, lower_clause: bool):
+    """The coordinated lists in one clause, each as its members' ``(start, end)`` in
+    the document: three or more, the last after "and", "or" or "&". A lone semicolon
+    more often joins two sentences ("We visited Paris; Maya and Jordan came"), so a run
+    with exactly one must open or close the clause."""
+    # Segments between separators, with the separator that ends each one.
+    segments: list[tuple[int, int, str]] = []
+    at = 0
+    for sep in _LIST_SEPARATOR.finditer(body):
+        segments.append((at, sep.start(), sep.group()))
+        at = sep.end()
+    segments.append((at, len(body), ""))
+
+    def shaped_tokens(s: int, e: int):
+        tokens = list(_LIST_TOKEN.finditer(body, s, e))
+        return tokens, [_list_name_shaped(t.group(), lower_clause) for t in tokens]
+
+    def span(tokens) -> tuple[int, int] | None:
+        if not tokens or len(tokens) > _LIST_MEMBER_MAX_TOKENS:
+            return None
+        return base + tokens[0].start(), base + tokens[-1].end()
+
+    i = 0
+    while i < len(segments) - 2:
+        tokens, shaped = shaped_tokens(segments[i][0], segments[i][1])
+        k = len(tokens)
+        while k > 0 and shaped[k - 1]:
+            k -= 1
+        # The first member is the name-shaped tail of its segment ("with Maya").
+        run = [span(tokens[k:])]
+        opens = i == 0 and k == 0
+        j = i + 1
+        while run[-1] is not None and j < len(segments):
+            sep = segments[j - 1][2]
+            tokens, shaped = shaped_tokens(segments[j][0], segments[j][1])
+            if sep.strip(",; ").lower() in ("and", "or", "&"):
+                # The last member is the name-shaped head of its segment.
+                k = 0
+                while k < len(tokens) and shaped[k]:
+                    k += 1
+                run.append(span(tokens[:k]))
+                break
+            # A middle member is a whole segment of name-shaped words.
+            run.append(span(tokens) if all(shaped) else None)
+            j += 1
+        if len(run) >= 3 and None not in run and j < len(segments):
+            closes = j == len(segments) - 1 and k == len(tokens)
+            if opens or closes or sum(";" in s[2] for s in segments[i:j]) != 1:
+                yield run
+            i = j + 1
+        else:
+            # Every start before the segment that failed reaches it the same way and
+            # fails there too; resuming at it keeps a long clause linear.
+            i = max(i + 1, i + len(run) - 1)
+
+
+#: After the given half: no verb ("According to Smith, Hamlet is") and no citation year.
+_INVERTED_NAME_END = re.compile(
+    r"(?: [" + _LETTER + r"](?![" + _LETTER + r"])\.?)?"
+    r"(?: *(?:$|[.!?\r\n\t:;)|\"”]|\((?![0-9]{4})|[-–—] |, *[0-9])"
+    r"| +(?:for|in|at|on|from|to|with|about|who|because|during|after|before|as|when|while"
+    r"|and +(?:i|we|he|she|they))(?![" + _LETTER + r"'’]))",
+    re.IGNORECASE,
+)
+#: What comes right before a person and not before a place or a plain noun.
+_INVERTED_PERSON_BEFORE = re.compile(
+    r"(?<![" + _LETTER + r"])(?:with|named|asked|told|texted|invited|helped|thanked"
+    r"|(?:talked|spoke|(?:sat|sits?|sitting) +next) +to"
+    r"|(?:partner|teammate|classmate|friend|buddy)s? +(?:is|was|are|were)"
+    r")(?: +| *\r?\n *)\Z",
+    re.IGNORECASE,
+)
+#: Where a "Surname, Given" entry opens: a sentence, a line, a label or a list item.
+_INVERTED_ENTRY_OPENS = re.compile(r"(?:^|[.!?\n:;(|•*–—-]|[0-9][.)])[ \t]*\Z")
+#: Where an entry that holds one name ends, a period, grade or status included.
+_INVERTED_ENTRY_ENDS = re.compile(
+    r"(?: [" + _UPPER + r"])?\.? *(?:[;\r\n\t(|]|[-–—] |, *[0-9]|\Z)")
+_INVERTED_WORD_BEFORE = re.compile(
+    r"(?<![" + _LETTER + r"'’-])[" + _LETTER + r"][" + _LETTER + r"'’-]*\Z")
+#: How far either side of the comma a half and its context are read, in characters.
+_INVERTED_REACH = 60
+
+
+def inverted_name_halves(
+    text: str,
+    masked: list[Candidate],
+    candidates: list[Candidate],
+    *,
+    settlement: SettlementOracle | None = None,
+    given_name: GivenNameOracle | None = None,
+    notable: NotabilityOracle | None = None,
+    keeps=lambda name: False,
+) -> list[Candidate]:
+    """The unmasked half of a "Surname, Given" name whose other half is masked."""
+    if not masked or ", " not in text:
+        return []
+    added: list[Candidate] = []
+    swapped = _lists.active()
+    no_half = _FRAME_WORDS | (
+        _WORDS_BESIDE_A_NAME if swapped is None else swapped.words_beside_a_name)
+
+    def is_given(name: str) -> bool:
+        return given_name is not None and given_name(name.split(" ")[0].lower())
+
+    def is_place(name: str) -> bool:
+        return (settlement is not None and settlement(name)) or (
+            place_keep_key(name) in _first_level_divisions()
+            or place_keep_key(name) in place_keep_names("country"))
+
+    for seed in masked:
+        if seed.kind not in ("NAME", "LOCATION"):
+            continue
+        for leads in (True, False):
+            # ``leads``: the masked half is the surname, before the comma.
+            if (text[seed.end:seed.end + 2] if leads
+                    else text[max(0, seed.start - 2):seed.start]) != ", ":
+                continue
+            half = _inverted_half(text, seed, candidates, leads)
+            if half is None or any(half.start < c.end and c.start < half.end
+                                   for c in masked + added):
+                continue
+            if _fold(half.text) in no_half or _fold(seed.text) in _FRAME_WORDS:
+                continue
+            surname, given = (seed, half) if leads else (half, seed)
+            # "with rough, quiet kids": a common word is a surname only beside one given name.
+            if not _LIST_CAPITAL.match(half.text) and is_a_common_lower_case_word(half.text) and (
+                    leads or " " in given.text or is_a_common_lower_case_word(given.text)):
+                continue
+            if not _INVERTED_NAME_END.match(text, given.end):
+                continue
+            before = text[max(0, surname.start - _INVERTED_REACH):surname.start]
+            if _INVERTED_PERSON_BEFORE.search(before):
+                if _is_never_capitalised(half.text) or (
+                        is_place(given.text) and not is_given(given.text)):
+                    continue
+            elif (
+                not _INVERTED_ENTRY_OPENS.search(before)
+                or not is_given(given.text)
+                or is_place(given.text)
+            ):
+                continue
+            elif not any(half.start == c.start and half.end == c.end for c in candidates) and (
+                # "Luckily, Kevin for once": a half no generator proposed needs its own entry.
+                is_a_common_lower_case_word(half.text)
+                or not _INVERTED_ENTRY_ENDS.match(text, given.end)
+            ):
+                continue
+            whole = given.text + " " + surname.text
+            famous = notable is not None and notable(whole)
+            # "with Kevin, goalie" is a noun about them; "jack, badou" is a famous person.
+            if is_given(surname.text) and not is_given(given.text) and not famous and (
+                    not _LIST_CAPITAL.match(given.text)
+                    or is_a_common_lower_case_word(given.text)):
+                continue
+            if keeps(half.text) or keeps(whole):
+                continue
+            if famous and not puts_the_writer_beside_an_uncued_name(
+                    text, surname.start, given.end):
+                continue
+            added.append(half)
+    return added
+
+
+def _inverted_half(
+    text: str, seed: Candidate, candidates: list[Candidate], leads: bool,
+) -> Candidate | None:
+    """The widest name proposed across ``seed``'s comma, else one word cased as the seed is."""
+    at = seed.end + 2 if leads else seed.start - 2
+    proposed = [c for c in candidates if (c.start if leads else c.end) == at]
+    if proposed:
+        widest = max(proposed, key=lambda c: c.end - c.start)
+        return Candidate(widest.text, widest.start, widest.end, "NAME")
+    word = (_LIST_TOKEN.match(text, at) if leads
+            else _INVERTED_WORD_BEFORE.search(text[max(0, at - _INVERTED_REACH):at]))
+    if word is None or bool(_LIST_CAPITAL.match(word.group())) != bool(
+            _LIST_CAPITAL.match(seed.text)):
+        return None
+    start = at if leads else at - len(word.group())
+    return Candidate(word.group(), start, start + len(word.group()), "NAME")
 
 
 #: A surname the sentence itself declares to be one: "my mom's maiden name was

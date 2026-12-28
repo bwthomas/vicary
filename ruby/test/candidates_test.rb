@@ -24,6 +24,7 @@
 # The declared gap this closes is recorded in `conformance/coverage.json`, and
 # `tools/tests/test_coverage_parity.py` fails if its entry outlives it.
 
+require "json"
 require "minitest/autorun"
 require "set"
 
@@ -1254,5 +1255,153 @@ class FirstPersonTieTest < Minitest::Test
       end
     end
   end
-end
 
+  # One member of a list masked as a person masks the rest: the fame keep ("Maria
+  # Martinez") and the place keep ("Jordan") say nothing about a teammate.
+  def test_a_list_with_one_person_in_it_masks_its_other_members
+    [
+      ["Teammates: Maya, Jordan, and Maria Martinez. We are presenting on Friday.",
+       ["Maya", "Jordan", "Maria Martinez"], []],
+      ["My friends Maya, Jordan and Ines came over.", %w[Maya Jordan Ines], []],
+      # With no capitals anywhere in the clause, a member of uncommon words is a name.
+      ["teammates: maya, jordan, and harshil wason. we are presenting on friday.",
+       %w[maya jordan harshil wason], []],
+      # A capitalised member no generator proposed says the list is not of people.
+      ["Pizza, Maya, and Jordan came over.", ["Maya"], %w[Pizza Jordan]],
+      # Common words stay, and a pair is not a list.
+      ["i like pizza, tacos, and maya.", ["maya"], %w[pizza tacos]],
+      ["we bought apples, bananas, and kiwis for maya.", ["maya"], %w[apples bananas kiwis]],
+      # ASAP 12809: an unproposed lowercase member must be two words, a given name and a surname.
+      ["breakfast was chocolate chip pancakes with maya, bacon, and sausage.", ["maya"], %w[bacon sausage]],
+      ["Maya and Jordan came over.", ["Maya"], ["Jordan"]],
+      # A comma pair is still a pair: the fame keep stands.
+      ["Then Maya, and Maria Martinez, walked in, late.", ["Maya"], ["Maria Martinez"]],
+      # The conjunction is matched whatever its case.
+      ["Teammates: Maya, Jordan, And Maria Martinez.", ["Maya", "Jordan", "Maria Martinez"], []],
+      # A writer who capitalises only "I" still writes a lowercase clause.
+      ["my best friend is maya. I hung out with maya, jordan, and harshil wason.", %w[maya harshil wason], []],
+      # A literary name the document vouches for keeps inside a list.
+      ["We read The Great Gatsby. My friends Maya, Gatsby, and Ines Delgado came over.",
+       %w[Maya Ines Delgado], ["Gatsby, and"]],
+      # A semicolon separates members too, alone or mixed with commas.
+      ["Teammates: Maya; Jordan and Maria Martinez came late.",
+       ["Maya", "Jordan", "Maria Martinez"], []],
+      ["My friends are Maya; Jordan and Maria Martinez.",
+       ["Maya", "Jordan", "Maria Martinez"], []],
+      ["Teammates: Maya, Jordan; and Maria Martinez.",
+       ["Maya", "Jordan", "Maria Martinez"], []],
+      ["I worked with Maya; Jordan; and Maria Martinez on Friday.",
+       ["Maya", "Jordan", "Maria Martinez"], []],
+      # A lone semicolon mid-clause joins two sentences, so the place keep stands.
+      ["We visited Jordan; Maya and Ines came.",
+       %w[Maya Ines], ["Jordan"]],
+      # A sentence before the semicolon does not cost the comma list after it.
+      ["Pizza; Maya, Jordan, and Maria Martinez came over.",
+       ["Maya", "Jordan", "Maria Martinez"], ["Pizza"]],
+    ].each do |text, masked, kept|
+      out = Vicary.redact(text, {})
+      assert_equal [], masked.select { |w| out.include?(w) }, out
+      assert_equal [], kept.reject { |w| out.include?(w) }, out
+    end
+  end
+
+  def test_a_list_member_the_keep_list_or_the_sources_keep_stays
+    text = "Teammates: Maya, Jordan, and Ines Delgado."
+    refute_includes Vicary.redact(text, {}), "Jordan"
+    assert_includes Vicary.redact(text, {}, keep: Set["Jordan"]), "Jordan"
+    assert_includes Vicary.redact(text, {}, sources: ["Jordan, A. (2019). The farm."]), "Jordan"
+  end
+
+  def list_cands(text, *words)
+    words.map { |w| Vicary::Candidates::Candidate.new(w, text.index(w), text.index(w) + w.length, "NAME") }
+  end
+
+  def test_a_place_masked_as_a_name_seeds_no_list
+    text = "Paris, Rome, and Jordan are lovely."
+    proposed = list_cands(text, "Paris", "Rome", "Jordan")
+    seed = proposed.take(1)
+    assert_equal %w[Rome Jordan], Vicary::Candidates.coordinated_list_members(text, seed, proposed).map(&:text)
+    assert_equal [], Vicary::Candidates.coordinated_list_members(
+      text, seed, proposed, settlement: ->(name) { name == "Paris" }
+    )
+  end
+
+  def test_a_list_with_no_masked_person_in_it_spreads_nothing
+    # Maya seeds, but not the list she stands outside.
+    text = "We ate Pizza, Tacos, and Burgers. Maya came."
+    proposed = list_cands(text, "Pizza", "Tacos", "Burgers", "Maya")
+    assert_equal [], Vicary::Candidates.coordinated_list_members(text, proposed.drop(3), proposed)
+  end
+
+  def test_a_list_member_already_masked_is_not_added_again
+    text = "Teammates: Maya, Jordan, and Ines."
+    proposed = list_cands(text, "Maya", "Jordan", "Ines")
+    assert_equal ["Ines"], Vicary::Candidates.coordinated_list_members(text, proposed.take(2), proposed).map(&:text)
+  end
+
+  def test_a_long_comma_run_is_read_in_linear_time
+    # 5,000 commas took seconds when each failed run restarted one segment on.
+    text = "My friend Maya, #{(['Apple'] * 5000).join(', ')}."
+    started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    Vicary::Candidates.coordinated_list_members(text, list_cands(text, "Maya"), list_cands(text, "Maya"))
+    assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - started, :<, 1.0
+  end
+
+  def test_an_inverted_name_with_one_half_masked_masks_the_other
+    data = JSON.parse(File.read(File.expand_path("../../conformance/inverted_names.json", __dir__)))
+    data["groups"].flat_map { |g| g["cases"] }.each do |c|
+      each = c.fetch("each", [""])
+      (each.is_a?(String) ? Vicary::Lexicon.load(each) : each).each do |word|
+        masked, kept = c.values_at("masked", "kept").map { |ws| ws.map { |w| w.gsub("{}", word) } }
+        out = Vicary.redact(c["text"].gsub("{}", word), {})
+        assert_equal [], masked.select { |w| out.include?(w) }, out
+        assert_equal [], kept.reject { |w| out.include?(w) }, out
+      end
+    end
+  end
+
+  def test_an_inverted_half_the_keep_list_or_the_sources_keep_stays
+    text = "My partner is Lincoln, Kevin."
+    refute_includes Vicary.redact(text, {}), "Lincoln"
+    assert_includes Vicary.redact(text, {}, keep: Set["Lincoln"]), "Lincoln"
+    assert_includes Vicary.redact(text, {}, keep: Set["Kevin Lincoln"]), "Lincoln"
+    assert_includes Vicary.redact(text, {}, sources: ["Lincoln, A. (2019). The farm."]), "Lincoln"
+  end
+
+  def test_an_inverted_half_needs_a_masked_person_or_place_beside_it
+    text = "I got paired with Zedd, Kevin for the fair."
+    given = ->(name) { name == "kevin" }
+    halves = ->(seed) { Vicary::Candidates.inverted_name_halves(text, seed, seed, given_name: given).map(&:text) }
+    assert_equal ["Zedd"], halves.call(list_cands(text, "Kevin"))
+    # A place masked as a surname still seeds after "with"; another kind of mask does not.
+    [["LOCATION", ["Kevin"]], ["ORGANIZATION", []]].each do |kind, spread|
+      at = text.index("Zedd")
+      assert_equal spread, halves.call([Vicary::Candidates::Candidate.new("Zedd", at, at + 4, kind)])
+    end
+    # A half already masked is not added again.
+    assert_equal [], halves.call(list_cands(text, "Zedd", "Kevin"))
+  end
+
+  def test_an_inverted_half_is_the_widest_proposed_and_not_two_common_words
+    text = "I got paired with Garcia Lopez, Kevin for the fair."
+    halves = Vicary::Candidates.inverted_name_halves(
+      text, list_cands(text, "Kevin"), list_cands(text, "Lopez", "Garcia Lopez", "Kevin")
+    )
+    assert_equal ["Garcia Lopez"], halves.map(&:text)
+    # A place proposed as the given name comes out as a person.
+    text = "I got paired with Garcia, Virginia for the fair."
+    at = text.index("Virginia")
+    place = Vicary::Candidates::Candidate.new("Virginia", at, at + 8, "LOCATION")
+    halves = Vicary::Candidates.inverted_name_halves(
+      text, list_cands(text, "Garcia"), [place], given_name: ->(n) { n == "virginia" }
+    )
+    assert_equal([%w[Virginia NAME]], halves.map { |c| [c.text, c.kind] })
+    # A common word written with a capital is a word about them, not their surname's other half.
+    text = "I sat with Kevin, Quiet for it."
+    seed = list_cands(text, "Kevin")
+    assert_equal [], Vicary::Candidates.inverted_name_halves(text, seed, seed, given_name: ->(n) { n == "kevin" })
+    text = "i rode with rough, quiet for a mile."
+    seed = list_cands(text, "quiet")
+    assert_equal [], Vicary::Candidates.inverted_name_halves(text, seed, seed, given_name: ->(n) { n == "quiet" })
+  end
+end
