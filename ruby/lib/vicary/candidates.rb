@@ -150,6 +150,11 @@ module Vicary
       @words_beside_a_name ||= Lexicon.load(Lexicon::WORDS_BESIDE_A_NAME)
     end
 
+    # Words right before a landmark in US places ("Memorial Park"); {.landmark_shaped_person?} reads it.
+    def self.words_before_a_landmark
+      @words_before_a_landmark ||= Lexicon.load(Lexicon::WORDS_BEFORE_A_LANDMARK)
+    end
+
     # Words whose capital at a sentence start is the sentence's, not a name's: the
     # measured lexicon {.subject_of_a_clause?} exempts ("Laughter played").
     def self.common_lower_case
@@ -1519,6 +1524,25 @@ module Vicary
     # The longest member a list rule reads as one name ("Maria de la Cruz" is four).
     LIST_MEMBER_MAX_TOKENS = 4
 
+    # Landmark words over 900 people bear as a surname (2010 census); "Library" is not one.
+    SURNAME_LANDMARKS = Set.new(%w[
+      park wall lake temple castle falls arena bridge valley tower trail mountain island river sea
+    ]).freeze
+    # Right before a place and hardly ever before a person: "talked to" and "yelled at" take a person, so "to" and "at" need a verb.
+    LANDMARK_PLACE_BEFORE = /(?<![#{LETTER}'’-])(?:the|an?|every|each|another|any|local|nearby|nearest|in|inside|across|explor(?:e|es|ed|ing)|(?:go|goes|going|went|gone|drive|drives|drove|driving|trips?|hik(?:e|es|ed|ing)|bik(?:e|es|ed|ing)|travel(?:s|ed|led|ing|ling)?)#{WS}+to|(?:camp(?:s|ed|ing)?|fish(?:ed|ing)?|swim(?:s|ming)?|swam|hik(?:e|es|ed|ing)|picnic(?:s|ked|king)?|vacation(?:s|ed|ing)?|part(?:y|ies)|day|weekend)#{WS}+(?:at|on|by|near)|walk(?:s|ed|ing)?#{WS}+(?:around|along)|(?:lives?|lived|living|house|home|school|town)(?:#{WS}+(?:is|was))?#{WS}+(?:near|around|by|along))#{WS}+\z/i
+    # Right after a place: "was crowded", "is my favorite place", but not "is a park ranger".
+    LANDMARK_PLACE_AFTER = /\G(?:#{WS}+(?:is|was)#{WS}+(?:(?:so|very|really|too)#{WS}+)?(?:crowded|closed|(?:an?|the|my|our|one#{WS}+of#{WS}+(?:the|my|our))#{WS}+(?:(?!(?:from|at|by|near|in|on|with|of|who|that)#{WS})[#{LOWER}]+#{WS}+){0,3}(?:places?|parks?|lakes?|rivers?|bridges?|falls|waterfalls?|mountains?|islands?|valleys?|trails?|towers?|castles?|spots?))(?![#{LETTER}'’-])(?!#{WS}+(?!(?:in|on|near|by|at|to|for|with|because|where|that|which|and|but|or|of|when|if|since|so|ever|around|from|I|we|you)(?![#{LETTER}'’-]))[#{LETTER}]))/i
+    # Words that only a person fits, for a first name no list knows ("Minjun Park").
+    LANDMARK_PERSON_BEFORE = /(?<![#{LETTER}'’-])(?:asked|told|texted|invited|thanked|hugged|(?:talk(?:s|ed|ing)?|spoke|speak(?:s|ing)?)#{WS}+(?:to|with)|(?:believed?|believes|faith|trust|confidence)#{WS}+in|(?:ran|run|running|bump(?:s|ed|ing)?)#{WS}+into|(?:partner|teammate|classmate|roommate|friend|buddy|neighbou?r|cousin|brother|sister|teacher|coach)s?(?:#{WS}+(?:is|was|are|were|named|called))?)#{WS}+\z/i
+    # The same, right after the name.
+    LANDMARK_PERSON_AFTER = /\G(?:#{WS}+(?:told|tells|asked|asks|replied|laughed|smiled|cried|yelled|shouted|whispered|texted|hugged)(?![#{LETTER}'’-]))/i
+    # Before a name that is not who acts: "the sign at Memorial Park told us".
+    LANDMARK_OBJECT_BEFORE = /(?<![#{LETTER}'’-])(?:at|in|on|of|near|by|from|to|around|along|into|through|inside|across|the|visit(?:s|ed|ing)?)#{WS}+\z/i
+    # After a place that only describes the next word: "Memorial Park rangers".
+    LANDMARK_STAFF_AFTER = /\G(?:#{WS}+(?:staff|rangers?|workers?|officials|employees|visitors|regulars|security|police)(?![#{LETTER}'’-]))/i
+    # How far before a name the frames above read, in characters.
+    LANDMARK_BEFORE_REACH = 40
+
     # After the given half: no verb ("According to Smith, Hamlet is") and no citation year.
     INVERTED_NAME_END = /\G(?: [#{LETTER}](?![#{LETTER}])\.?)?(?: *(?:\z|[.!?\r\n\t:;)|"”]|\((?!\d{4})|[-–—] |, *\d)| +(?:for|in|at|on|from|to|with|about|who|because|during|after|before|as|when|while|and +(?:i|we|he|she|they))(?![#{LETTER}'’]))/i
     # What comes right before a person and not before a place or a plain noun.
@@ -2792,6 +2816,43 @@ module Vicary
         false
       end
 
+      # Whether the words around this mention say it is a place, and it owns nothing.
+      def in_a_place_frame?(text, candidate)
+        return false if candidate.text.end_with?("'s", "’s") ||
+                        ["'s", "’s"].include?(text[candidate.end, 2])
+
+        before = text[[0, candidate.start - LANDMARK_BEFORE_REACH].max...candidate.start]
+        LANDMARK_PLACE_BEFORE.match?(before) || LANDMARK_PLACE_AFTER.match?(text, candidate.end)
+      end
+
+      # Whether the words around this mention fit only a person.
+      def in_a_person_frame?(text, candidate)
+        return false if LANDMARK_STAFF_AFTER.match?(text, candidate.end)
+
+        before = text[[0, candidate.start - LANDMARK_BEFORE_REACH].max...candidate.start]
+        LANDMARK_PERSON_BEFORE.match?(before) ||
+          (LANDMARK_PERSON_AFTER.match?(text, candidate.end) && !LANDMARK_OBJECT_BEFORE.match?(before))
+      end
+
+      # Whether a landmark-shaped `name` ("Priya Park", "Mr. Lake") is a person here.
+      def landmark_shaped_person?(text, name, mentions, given_name = nil, known = nil)
+        parts = surname_tokens(name)
+        return false if parts.length < 2 || !SURNAME_LANDMARKS.include?(parts.last)
+        listed = Lists.active&.words_before_a_landmark || words_before_a_landmark
+        heads = parts[0...-1]
+        if (Lists.active&.honorific_set || HONORIFIC_SET).include?(parts.first)
+          # "Chief Mountain", "Sister Falls": some titles name places too.
+          return !listed.include?(heads.last) || mentions.none? { |c| in_a_place_frame?(text, c) }
+        end
+        return true if mentions.any? { |c| in_a_person_frame?(text, c) }
+        return false if given_name.nil? || listed.include?(heads.last)
+        # "Yosemite Park": a first word that is famous, a town or an ordinary word names the place.
+        return false if !heads.all? { |w| w.length == 1 || given_name.call(w) } &&
+                        heads.any? { |w| common_lower_case_word?(w) || stop?(w) || known&.call(w) }
+
+        mentions.none? { |c| in_a_place_frame?(text, c) }
+      end
+
       # ---------------------------------------------------------------------
       # Corroboration
       # ---------------------------------------------------------------------
@@ -3959,6 +4020,18 @@ module Vicary
         uncued_namesake = lambda do |c|
           !publicly_cued.call(c.text.downcase) && puts_the_writer_beside_an_uncued_name?(text, c.start, c.end)
         end
+        landmark_memo = {}
+        landmark_mentions = nil
+        landmark_person = lambda do |name|
+          key = surname_tokens(name).join(" ")
+          landmark_memo.fetch(key) do
+            landmark_mentions ||= cue_pool.group_by { |c| surname_tokens(c.text).join(" ") }
+            landmark_memo[key] = landmark_shaped_person?(
+              text, name, landmark_mentions.fetch(key, []), options[:given_name],
+              ->(w) { notable&.call(w) || settlement&.call(w) },
+            )
+          end
+        end
         established =
           if corroborate && !notable.nil?
             corroborated_surnames(
@@ -4002,7 +4075,8 @@ module Vicary
           # bare landmark-suffix test here kept 383 real settlements — a
           # student's hometown leaked whenever it was named after a park, lake,
           # valley or falls.
-          unless resolve(classify_tags(words(name), settlement)).mask
+          row = resolve(classify_tags(words(name), settlement))
+          unless row.mask || (row.tag == "LANDMARK" && landmark_person.call(name))
             absorbing << candidate if native_span
             next
           end

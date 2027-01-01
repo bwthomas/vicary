@@ -35,6 +35,7 @@ export const REQUIRED_ASSET_FILES = [
   "assets/stop_words_never_capitalised.txt",
   "assets/stop_words_sometimes_capitalised.txt",
   "assets/words_beside_a_name.txt",
+  "assets/words_before_a_landmark.txt",
   "assets/common_lower_case_words.txt",
 ];
 

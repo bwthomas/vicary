@@ -71,6 +71,8 @@ export const COMMON_LOWER_CASE = "common_lower_case_words";
 export const NAME_WORDS_LOWER_CASE = "name_words_written_lower_case";
 /** Words written beside a name with a comma that are no half of it ("Cheers, Kevin"). */
 export const WORDS_BESIDE_A_NAME = "words_beside_a_name";
+/** Words US places put right before a landmark word ("Memorial Park"), measured. */
+export const WORDS_BEFORE_A_LANDMARK = "words_before_a_landmark";
 /** Countries and first-level divisions, multi-word names joined with `_`. */
 export const PLACE_COUNTRIES = "place_countries";
 export const PLACE_FIRST_LEVEL = "place_first_level_divisions";

@@ -1,4 +1,4 @@
-"""Swappable word lists: extend or replace any of the eleven bundled lists, per Redactor.
+"""Swappable word lists: extend or replace any of the twelve bundled lists, per Redactor.
 
 Every bundled list the name detector reads has a name here. A host passes
 ``Redactor(lists={...})``, or else sets ``VICARY_LISTS`` to a JSON file holding
@@ -41,7 +41,7 @@ from vicary._items import string_items
 if TYPE_CHECKING:
     from vicary.gazetteer import Gazetteer
 
-#: The eleven list names, one per bundled list.
+#: The twelve list names, one per bundled list.
 GIVEN_NAMES = "given_names"
 HONORIFICS = "honorifics"
 WORKS = "works"
@@ -53,10 +53,11 @@ SETTLEMENTS = "settlements"
 STOP_WORDS_NEVER_CAPITALISED = "stop_words_never_capitalised"
 STOP_WORDS_SOMETIMES_CAPITALISED = "stop_words_sometimes_capitalised"
 WORDS_BESIDE_A_NAME = "words_beside_a_name"
+WORDS_BEFORE_A_LANDMARK = "words_before_a_landmark"
 NAMES: tuple[str, ...] = (
     GIVEN_NAMES, HONORIFICS, WORKS, NOTABLE_PEOPLE, LITERARY, PLACES, DEMONYMS,
     SETTLEMENTS, STOP_WORDS_NEVER_CAPITALISED, STOP_WORDS_SOMETIMES_CAPITALISED,
-    WORDS_BESIDE_A_NAME,
+    WORDS_BESIDE_A_NAME, WORDS_BEFORE_A_LANDMARK,
 )
 
 EXTEND = "extend"
@@ -67,6 +68,7 @@ OPERATIONS: tuple[str, ...] = (EXTEND, REPLACE)
 SINGLE_WORD: frozenset[str] = frozenset({
     GIVEN_NAMES, HONORIFICS, LITERARY, DEMONYMS,
     STOP_WORDS_NEVER_CAPITALISED, STOP_WORDS_SOMETIMES_CAPITALISED, WORDS_BESIDE_A_NAME,
+    WORDS_BEFORE_A_LANDMARK,
 })
 
 _ACTIVE: ContextVar[ListSet | None] = ContextVar("vicary_lists", default=None)
@@ -95,7 +97,7 @@ def _fold(name: str, entry: str) -> str:
         one_case = word in (word.lower(), word.upper())
         return word[:1].upper() + word[1:].lower() if one_case else word
     if name in (STOP_WORDS_NEVER_CAPITALISED, STOP_WORDS_SOMETIMES_CAPITALISED,
-                WORDS_BESIDE_A_NAME):
+                WORDS_BESIDE_A_NAME, WORDS_BEFORE_A_LANDMARK):
         key = _ws.strip(entry).lower()
         if not key or len(_ws.split(key)) != 1 or name_candidates._fold(key) != key:
             raise ValueError(
@@ -170,7 +172,7 @@ def parse(settings: Mapping[str, Any], *, base: Path | None = None) -> tuple:
 
 @dataclass(frozen=True)
 class ListSet:
-    """The eleven lists after a host's settings, compiled once per distinct setting."""
+    """The twelve lists after a host's settings, compiled once per distinct setting."""
 
     key: tuple
     _built: dict = field(default_factory=dict, compare=False, repr=False)
@@ -249,6 +251,12 @@ class ListSet:
         from vicary import name_candidates
         return self._memo("beside", lambda: self._apply(
             WORDS_BESIDE_A_NAME, name_candidates._WORDS_BESIDE_A_NAME))
+
+    @property
+    def words_before_a_landmark(self) -> frozenset[str]:
+        from vicary import name_candidates
+        return self._memo("before_landmark", lambda: self._apply(
+            WORDS_BEFORE_A_LANDMARK, name_candidates._WORDS_BEFORE_A_LANDMARK))
 
     @property
     def honorifics(self) -> tuple[str, ...]:

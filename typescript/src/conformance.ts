@@ -243,7 +243,7 @@ export interface Primitives {
    * Carried because the token lists exercise only a handful of each, so a port
    * that transliterated one of them short passes every case in `cases` anyway.
    */
-  suffixes: { organization: string[]; landmark: string[] };
+  suffixes: { organization: string[]; landmark: string[]; surname_landmark: string[] };
   /**
    * Inputs for the relation predicates, which take `(text, start, end)` rather
    * than a whole text or a token list. Offsets are resolved by the generator, so
@@ -359,7 +359,7 @@ export function loadPrimitives(directory?: string): Primitives {
       phonetic: raw.oracles.phonetic as string[],
     },
     precedence: raw.precedence as PrecedenceRow[],
-    suffixes: raw.suffixes as { organization: string[]; landmark: string[] },
+    suffixes: raw.suffixes as { organization: string[]; landmark: string[]; surname_landmark: string[] },
     spanCases: raw.span_cases as Record<
       string,
       { text: string; start: number; end: number }

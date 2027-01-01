@@ -35,9 +35,10 @@ class ListsTest < Minitest::Test
     Vicary.redact_with_report(text, JANE, lists: settings)
   end
 
-  def test_the_eleven_names_are_the_approved_ones
+  def test_the_twelve_names_are_the_approved_ones
     expected = %w[given_names honorifics works notable_people literary places demonyms settlements
-                  stop_words_never_capitalised stop_words_sometimes_capitalised words_beside_a_name]
+                  stop_words_never_capitalised stop_words_sometimes_capitalised words_beside_a_name
+                  words_before_a_landmark]
     assert_equal expected.sort, L::NAMES.sort
     assert_equal SPEC["names"], L::NAMES
     assert_equal SPEC["operations"], L::OPERATIONS

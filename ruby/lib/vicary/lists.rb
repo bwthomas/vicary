@@ -9,7 +9,7 @@ module Vicary
   # Path to a JSON file of word-list settings (extend or replace a bundled list).
   LISTS_ENV_VAR = "VICARY_LISTS"
 
-  # Swappable word lists: extend or replace any of the eleven bundled lists, per call.
+  # Swappable word lists: extend or replace any of the twelve bundled lists, per call.
   #
   # A host passes `lists:` to {Vicary.redact} (or sets `VICARY_LISTS` to a JSON file
   # holding the same mapping), or else gets the bundled lists unchanged:
@@ -39,10 +39,12 @@ module Vicary
     STOP_WORDS_NEVER_CAPITALISED = "stop_words_never_capitalised"
     STOP_WORDS_SOMETIMES_CAPITALISED = "stop_words_sometimes_capitalised"
     WORDS_BESIDE_A_NAME = "words_beside_a_name"
-    # The eleven list names, one per bundled list.
+    WORDS_BEFORE_A_LANDMARK = "words_before_a_landmark"
+    # The twelve list names, one per bundled list.
     NAMES = [
       GIVEN_NAMES, HONORIFICS, WORKS, NOTABLE_PEOPLE, LITERARY, PLACES, DEMONYMS,
-      SETTLEMENTS, STOP_WORDS_NEVER_CAPITALISED, STOP_WORDS_SOMETIMES_CAPITALISED, WORDS_BESIDE_A_NAME
+      SETTLEMENTS, STOP_WORDS_NEVER_CAPITALISED, STOP_WORDS_SOMETIMES_CAPITALISED, WORDS_BESIDE_A_NAME,
+      WORDS_BEFORE_A_LANDMARK
     ].freeze
 
     EXTEND = "extend"
@@ -51,7 +53,8 @@ module Vicary
 
     # Lists whose every entry is one word; a longer entry could never match.
     SINGLE_WORD = [GIVEN_NAMES, HONORIFICS, LITERARY, DEMONYMS,
-                   STOP_WORDS_NEVER_CAPITALISED, STOP_WORDS_SOMETIMES_CAPITALISED, WORDS_BESIDE_A_NAME].freeze
+                   STOP_WORDS_NEVER_CAPITALISED, STOP_WORDS_SOMETIMES_CAPITALISED, WORDS_BESIDE_A_NAME,
+                   WORDS_BEFORE_A_LANDMARK].freeze
 
     # Fiber-local (Thread#[]), so threads and fibers never see each other's set.
     ACTIVE_KEY = :vicary_active_lists
@@ -68,7 +71,7 @@ module Vicary
     TierSource = Struct.new(:tiers, :meta)
     private_constant :TierSource
 
-    # The eleven lists after a host's settings, compiled once per distinct setting.
+    # The twelve lists after a host's settings, compiled once per distinct setting.
     class ListSet
       attr_reader :key
 
@@ -97,6 +100,10 @@ module Vicary
 
       def words_beside_a_name
         memo(:beside) { apply(WORDS_BESIDE_A_NAME, Candidates.words_beside_a_name) }
+      end
+
+      def words_before_a_landmark
+        memo(:before_landmark) { apply(WORDS_BEFORE_A_LANDMARK, Candidates.words_before_a_landmark) }
       end
 
       def honorifics
@@ -373,7 +380,8 @@ module Vicary
           # A one-case entry ("hon", "HON") reads as the title is written; a mixed one ("PhD") is kept.
           one_case = [word.downcase, word.upcase].include?(word)
           one_case ? word[0].upcase + word[1..].downcase : word
-        when STOP_WORDS_NEVER_CAPITALISED, STOP_WORDS_SOMETIMES_CAPITALISED, WORDS_BESIDE_A_NAME
+        when STOP_WORDS_NEVER_CAPITALISED, STOP_WORDS_SOMETIMES_CAPITALISED, WORDS_BESIDE_A_NAME,
+             WORDS_BEFORE_A_LANDMARK
           key = Whitespace.strip(entry).downcase
           if key.empty? || Whitespace.split(key).length != 1 || Candidates.fold(key) != key
             raise ArgumentError, "list #{name.inspect}: #{entry.inspect} can never match; a stop word " \

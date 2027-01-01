@@ -184,7 +184,8 @@ def test_every_lexicon_in_the_directory_is_discovered() -> None:
     """The sync step vendors what this returns, so a new file must appear here."""
     assert lexicon.names() == sorted(
         (*lexicon.STOP_WORD_LISTS, lexicon.COMMON_LOWER_CASE,
-         lexicon.NAME_WORDS_LOWER_CASE, *lexicon.PLACE_LISTS, lexicon.WORDS_BESIDE_A_NAME)
+         lexicon.NAME_WORDS_LOWER_CASE, *lexicon.PLACE_LISTS,
+         lexicon.WORDS_BESIDE_A_NAME, lexicon.WORDS_BEFORE_A_LANDMARK)
     )
     assert set(lexicon.names()) == {
         path.stem for path in config.LEXICON_DIR.glob("*.txt")

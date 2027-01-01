@@ -101,6 +101,7 @@ REQUIRED_PACKAGE_DATA = (
     "data/stop_words_never_capitalised.txt",
     "data/stop_words_sometimes_capitalised.txt",
     "data/words_beside_a_name.txt",
+    "data/words_before_a_landmark.txt",
     "data/common_lower_case_words.txt",
     "pools/given.txt",
     "pools/surname.txt",

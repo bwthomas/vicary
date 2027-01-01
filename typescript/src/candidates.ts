@@ -46,6 +46,7 @@ import {
   NEVER_CAPITALISED as NEVER_CAPITALISED_LIST,
   SOMETIMES_CAPITALISED as SOMETIMES_CAPITALISED_LIST,
   WORDS_BESIDE_A_NAME as WORDS_BESIDE_A_NAME_LIST,
+  WORDS_BEFORE_A_LANDMARK as WORDS_BEFORE_A_LANDMARK_LIST,
   COMMON_LOWER_CASE as COMMON_LOWER_CASE_LIST,
   NAME_WORDS_LOWER_CASE as NAME_WORDS_LOWER_CASE_LIST,
   PLACE_COUNTRIES as PLACE_COUNTRIES_LIST,
@@ -154,6 +155,8 @@ export const NEVER_CAPITALISED: ReadonlySet<string> = loadLexicon(NEVER_CAPITALI
 export const SOMETIMES_CAPITALISED: ReadonlySet<string> = loadLexicon(SOMETIMES_CAPITALISED_LIST);
 /** Words beside a name that are no half of it; {@link invertedNameHalves} reads it. */
 export const BUNDLED_WORDS_BESIDE_A_NAME: ReadonlySet<string> = loadLexicon(WORDS_BESIDE_A_NAME_LIST);
+/** Words right before a landmark in US places ("Memorial Park"); {@link landmarkShapedPerson} reads it. */
+export const BUNDLED_WORDS_BEFORE_A_LANDMARK: ReadonlySet<string> = loadLexicon(WORDS_BEFORE_A_LANDMARK_LIST);
 
 /**
  * Words whose capital at a sentence start is the sentence's, not a name's: the
@@ -2667,6 +2670,91 @@ export const CORROBORATING_TIER = "full_name";
 /** `PARTICLES` as a set, for the membership tests the surname folding does. */
 const PARTICLE_SET: ReadonlySet<string> = new Set(PARTICLES);
 
+/** Landmark words over 900 people bear as a surname (2010 census); "Library" is not one. */
+export const SURNAME_LANDMARKS: ReadonlySet<string> = new Set([
+  "park", "wall", "lake", "temple", "castle", "falls", "arena", "bridge",
+  "valley", "tower", "trail", "mountain", "island", "river", "sea",
+]);
+/** Right before a place and hardly ever before a person: "talked to" and "yelled at" take a person, so "to" and "at" need a verb. */
+const LANDMARK_PLACE_BEFORE = rx(
+  `(?<![${LETTER}'’-])(?:the|an?|every|each|another|any|local|nearby|nearest|in|inside|across|explor(?:e|es|ed|ing)|(?:go|goes|going|went|gone|drive|drives|drove|driving|trips?|hik(?:e|es|ed|ing)|bik(?:e|es|ed|ing)|travel(?:s|ed|led|ing|ling)?)\\s+to|(?:camp(?:s|ed|ing)?|fish(?:ed|ing)?|swim(?:s|ming)?|swam|hik(?:e|es|ed|ing)|picnic(?:s|ked|king)?|vacation(?:s|ed|ing)?|part(?:y|ies)|day|weekend)\\s+(?:at|on|by|near)|walk(?:s|ed|ing)?\\s+(?:around|along)|(?:lives?|lived|living|house|home|school|town)(?:\\s+(?:is|was))?\\s+(?:near|around|by|along))\\s+$`,
+  "i",
+);
+/** Right after a place: "was crowded", "is my favorite place", but not "is a park ranger". */
+const LANDMARK_PLACE_AFTER = rx(
+  `\\s+(?:is|was)\\s+(?:(?:so|very|really|too)\\s+)?(?:crowded|closed|(?:an?|the|my|our|one\\s+of\\s+(?:the|my|our))\\s+(?:(?!(?:from|at|by|near|in|on|with|of|who|that)\\s)[${LOWER}]+\\s+){0,3}(?:places?|parks?|lakes?|rivers?|bridges?|falls|waterfalls?|mountains?|islands?|valleys?|trails?|towers?|castles?|spots?))(?![${LETTER}'’-])(?!\\s+(?!(?:in|on|near|by|at|to|for|with|because|where|that|which|and|but|or|of|when|if|since|so|ever|around|from|I|we|you)(?![${LETTER}'’-]))[${LETTER}])`,
+  "iy",
+);
+/** Words that only a person fits, for a first name no list knows ("Minjun Park"). */
+const LANDMARK_PERSON_BEFORE = rx(
+  `(?<![${LETTER}'’-])(?:asked|told|texted|invited|thanked|hugged|(?:talk(?:s|ed|ing)?|spoke|speak(?:s|ing)?)\\s+(?:to|with)|(?:believed?|believes|faith|trust|confidence)\\s+in|(?:ran|run|running|bump(?:s|ed|ing)?)\\s+into|(?:partner|teammate|classmate|roommate|friend|buddy|neighbou?r|cousin|brother|sister|teacher|coach)s?(?:\\s+(?:is|was|are|were|named|called))?)\\s+$`,
+  "i",
+);
+/** The same, right after the name. */
+const LANDMARK_PERSON_AFTER = rx(
+  `\\s+(?:told|tells|asked|asks|replied|laughed|smiled|cried|yelled|shouted|whispered|texted|hugged)(?![${LETTER}'’-])`,
+  "iy",
+);
+/** Before a name that is not who acts: "the sign at Memorial Park told us". */
+const LANDMARK_OBJECT_BEFORE = rx(
+  `(?<![${LETTER}'’-])(?:at|in|on|of|near|by|from|to|around|along|into|through|inside|across|the|visit(?:s|ed|ing)?)\\s+$`,
+  "i",
+);
+/** After a place that only describes the next word: "Memorial Park rangers". */
+const LANDMARK_STAFF_AFTER = rx(
+  `\\s+(?:staff|rangers?|workers?|officials|employees|visitors|regulars|security|police)(?![${LETTER}'’-])`,
+  "iy",
+);
+/** How far before a name the frames above read, in characters. */
+const LANDMARK_BEFORE_REACH = 40;
+
+/** Whether the words around this mention say it is a place, and it owns nothing. */
+function inAPlaceFrame(text: string, c: Candidate): boolean {
+  const next = text.slice(c.end, c.end + 2);
+  if (/['’]s$/.test(c.text) || next === "'s" || next === "’s") return false;
+  if (LANDMARK_PLACE_BEFORE.test(text.slice(Math.max(0, c.start - LANDMARK_BEFORE_REACH), c.start))) return true;
+  LANDMARK_PLACE_AFTER.lastIndex = c.end;
+  return LANDMARK_PLACE_AFTER.test(text);
+}
+
+/** Whether the words around this mention fit only a person. */
+function inAPersonFrame(text: string, c: Candidate): boolean {
+  LANDMARK_STAFF_AFTER.lastIndex = c.end;
+  if (LANDMARK_STAFF_AFTER.test(text)) return false;
+  const before = text.slice(Math.max(0, c.start - LANDMARK_BEFORE_REACH), c.start);
+  LANDMARK_PERSON_AFTER.lastIndex = c.end;
+  return LANDMARK_PERSON_BEFORE.test(before) ||
+    (LANDMARK_PERSON_AFTER.test(text) && !LANDMARK_OBJECT_BEFORE.test(before));
+}
+
+/** Whether a landmark-shaped `name` ("Priya Park", "Mr. Lake") is a person here. */
+export function landmarkShapedPerson(
+  text: string,
+  name: string,
+  mentions: readonly Candidate[],
+  givenName?: GivenNameOracle,
+  known?: NotabilityOracle,
+): boolean {
+  const words = surnameTokens(name);
+  if (words.length < 2 || !SURNAME_LANDMARKS.has(words.at(-1)!)) return false;
+  const listed = activeLists()?.wordsBeforeALandmark ?? BUNDLED_WORDS_BEFORE_A_LANDMARK;
+  const heads = words.slice(0, -1);
+  if ((activeLists()?.honorificSet ?? HONORIFIC_SET).has(words[0]!)) {
+    // "Chief Mountain", "Sister Falls": some titles name places too.
+    return !listed.has(heads.at(-1)!) || !mentions.some((c) => inAPlaceFrame(text, c));
+  }
+  if (mentions.some((c) => inAPersonFrame(text, c))) return true;
+  if (givenName === undefined || listed.has(heads.at(-1)!)) return false;
+  // "Yosemite Park": a first word that is famous, a town or an ordinary word names the place.
+  if (
+    !heads.every((w) => [...w].length === 1 || givenName(w)) &&
+    heads.some((w) => isACommonLowerCaseWord(w) || isStop(w) || known?.(w) === true)
+  ) {
+    return false;
+  }
+  return !mentions.some((c) => inAPlaceFrame(text, c));
+}
+
 /**
  * Lower-cased tokens of `name` with the possessive tail removed.
  *
@@ -3859,6 +3947,24 @@ export function candidatesToMask(
   const ordered = [...candidates].sort((a, b) => b.start - a.start);
   const fromSources =
     sources && new DocumentSources(sources, text, namesSomeoneTheWriterKnows, isACommonLowerCaseWord);
+  const landmarkMemo = new Map<string, boolean>();
+  const landmarkMentions = new Map<string, Candidate[]>();
+  const landmarkPerson = (name: string): boolean => {
+    const key = surnameTokens(name).join(" ");
+    let person = landmarkMemo.get(key);
+    if (person === undefined) {
+      if (landmarkMentions.size === 0) {
+        for (const c of ordered) {
+          const own = surnameTokens(c.text).join(" ");
+          landmarkMentions.set(own, [...(landmarkMentions.get(own) ?? []), c]);
+        }
+      }
+      person = landmarkShapedPerson(text, name, landmarkMentions.get(key) ?? [], givenName, (w) =>
+        notable?.(w) === true || settlement?.(w) === true);
+      landmarkMemo.set(key, person);
+    }
+    return person;
+  };
   // Native spans the keep list, the document's sources, the landmark/settlement
   // table, notability or surname corroboration kept; a source span wholly inside
   // one is a fragment of a kept name and is dropped.
@@ -3884,7 +3990,8 @@ export function candidatesToMask(
     // The table decides keep-or-mask, and it is the only thing that does. A bare
     // landmark-suffix test here kept 383 real settlements — a student's hometown
     // leaked whenever it was named after a park, lake, valley or falls.
-    if (!resolve(classifyTags(splitWs(name), settlement)).mask) {
+    const row = resolve(classifyTags(splitWs(name), settlement));
+    if (!row.mask && !(row.tag === "LANDMARK" && landmarkPerson(name))) {
       if (nativeSpan) absorbing.push(candidate);
       continue;
     }

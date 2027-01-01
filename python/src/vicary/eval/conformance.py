@@ -215,6 +215,79 @@ def _golden_for(frames: tuple[fx.Frame, ...]) -> dict[str, dict[str, Any]]:
 # nothing; the frames are still what says a port works. This layer only says which
 # brick is crooked.
 
+#: Coined first names no list has, one per clue word below.
+_COINED = [a + b for a in ("Zorv", "Quib", "Plex", "Vrun", "Drosk", "Jub", "Kwist", "Trob")
+           for b in ("ath", "ild", "omar", "esk", "undi", "arl", "ixo", "ebb", "onk", "ushi")]
+#: Words places are named with, one per clue word below.
+_PLACE_WORDS = ("Memorial Yellowstone Riverside Prairie Granite Beaver Buffalo Eagle "
+                "Turkey Coyote Cottonwood Sandstone Pinewood Hillside Riverview Lakeview "
+                "Oakwood Maplewood Sycamore Hickory Boulder Pebble Copper Quarry Veterans "
+                "Centennial Pioneer Heritage Municipal Community Orchard Canyon Badger "
+                "Bison Antelope").split()
+
+
+def _clue_essay(clues: str, sentence: str, names: list[str]) -> str:
+    """One ``sentence`` per clue, each about its own name, so no clue covers for another."""
+    words = clues.split("|")
+    return " ".join(sentence.format(clue=clue, name=name)
+                    for clue, name in zip(words, names[:len(words)], strict=True))
+
+
+#: Every word the landmark-surname frames read, by the sentence it decides.
+_LANDMARK_CLUES = {
+    "landmark_place_before": _clue_essay(
+        "the|a|an|every|each|another|any|local|nearby|nearest|in|inside|"
+        "across|explore|explores|explored|exploring|go to|goes to|going to|"
+        "went to|gone to|drive to|drives to|drove to|driving to|trip to|trips to|"
+        "hike to|biked to|travel to|travels to|traveled to|travelling to|camp at|"
+        "camps on|camped by|camping near|fished at|fishing at|swims at|swimming at|"
+        "swam at|hikes near|picnic at|picnics at|picnicked at|picnicking at|"
+        "vacation at|vacationed at|party at|parties at|day at|weekend at|"
+        "walk around|walks along|walked along|walking along|hiked to|hikes to|"
+        "hiking to|bike to|bikes to|biking to|travelled to|traveling to|hike near|"
+        "hiked by|hiking on|vacations at|vacationing at|live near|lives by|"
+        "lived along|living around|house is near|home was by|school near|town near",
+        "They {clue} {name} Park.", _COINED),
+    "landmark_place_after": _clue_essay(
+        "was crowded|is so closed|is very crowded|is really crowded|was too crowded|is a place|"
+        "is an old park|is the big lake|is my river|is our bridge|is one of the falls|"
+        "is one of my waterfalls|is one of our mountains|is a green island|is a valley|"
+        "is a trail|is a tower|is a castle|is a spot|is the best place in Ohio|"
+        "is a place where we play",
+        "{name} Lake {clue}.", _COINED),
+    "landmark_place_after_link": _clue_essay(
+        "in|on|near|by|at|to|for|with|because|where|that|which|and|but|or|of|when|if|since|so|"
+        "ever|around|from|I|we|you",
+        "{name} Lake is a place {clue} others.", _COINED),
+    "landmark_noun_not_place": _clue_essay(
+        "a park ranger|the best trail runner|my mountain biking partner|a spot kicker|"
+        "a girl from the lake|a boy at the park|a kid by the river|a kid near the bridge|"
+        "a kid in the tower|a kid on the trail|a kid with the castle|a fan of the falls|"
+        "a kid who the place|a kid that the park",
+        "{name} Park is {clue}.", _COINED),
+    "landmark_person_before": _clue_essay(
+        "asked|told|texted|invited|thanked|hugged|talk to|talks with|talked to|talking to|"
+        "spoke to|speak with|speaks to|speaking to|believe in|believed in|believes in|"
+        "had faith in|had trust in|had confidence in|ran into|run into|running into|bump into|"
+        "bumps into|bumped into|bumping into|partner|teammates are|classmate is|roommate was|"
+        "friends were|buddy named|neighbor|neighbour called",
+        "They {clue} {name} Park.", _PLACE_WORDS),
+    "landmark_person_before_family": _clue_essay(
+        "brother|sister|cousin|teacher|coach", "My {clue} {name} Park.", _PLACE_WORDS),
+    "landmark_person_after": _clue_essay(
+        "told|tells|asked|asks|replied|laughed|smiled|cried|yelled|shouted|whispered|texted|"
+        "hugged", "{name} Park {clue} again.", _PLACE_WORDS),
+    "landmark_object_before": _clue_essay(
+        "at|in|on|of|near|by|from|to|around|along|into|through|inside|across|the|visit|visits|"
+        "visited|visiting", "A sign {clue} {name} Park told us.", _PLACE_WORDS),
+    "landmark_staff_after": _clue_essay(
+        "staff|ranger|rangers|worker|workers|officials|employees|visitors|regulars|security|"
+        "police", "They asked {name} Park {clue}.", _PLACE_WORDS),
+    # Some titles name places too, but only a place frame says so.
+    "landmark_title": "We hiked to Chief Mountain. We went to Coach Park. Sister Falls won.",
+}
+
+
 #: Texts every primitive is evaluated over. Chosen to exercise a named behaviour
 #: each, not for coverage of English: an all-caps sentence, a shout inside
 #: mixed-case prose, an opening quote, a hard-wrapped line that is not a heading,
@@ -371,6 +444,35 @@ PRIMITIVE_CORPUS: dict[str, str] = {
         "Mi mama sai no an mi brother sai it to. yestedei jeni sai mi hair is "
         "greasi. Maria de Cruz sai sorri."
     ),
+    # A person whose surname is a landmark word: a first name, an initial, an
+    # unknown first name and a title each outrank the word ending.
+    "landmark_surname_person": (
+        "Marisol Park is my best friend. Zorblatt Castle hugged me. M. Lake won. "
+        "Mr. Bridge and Coach Wall clapped. Marisol Park’s dog barked."
+    ),
+    # ...and the control: a place frame, an ordinary first word and a town each
+    # keep the landmark, and one framed mention answers for the whole essay.
+    "landmark_surname_place": (
+        "We hiked through Marisol Park. Marisol Park has swings. Zorblatt Castle "
+        "was my favorite place. Memorial Park is big. We love Akron Lake."
+    ),
+    # A possessor is a person whatever stands before the name.
+    "landmark_surname_possessor": (
+        "We camped at Hope Lake. My friends live near Marisol Falls's house. "
+        "My family loves Marisol Lake. We drove to Marisol Lake's dock."
+    ),
+    # Words only a person fits outrank an ordinary or listed first word, before the
+    # name and after it...
+    "landmark_surname_person_words": (
+        "My teammate is Sunny Park. Memorial Wall told me a joke."
+    ),
+    # ...while "said" and "and I" fit a place too, the word right before the landmark
+    # is the one looked up, and a line break is a space.
+    "landmark_surname_place_words": (
+        "We went to Yellowstone Park and I loved it. The sign on the way to visit Memorial "
+        "Park told us to stop. I love Marisol Creek State Park. We camped at\nMarisol Lake."
+    ),
+    **_LANDMARK_CLUES,
     # ...and the control: one spelling is a coincidence, not a register, so the
     # lowercase "mai nguyen" in otherwise lowercase prose is reached as before.
     "phonetic_one_spelling": (
@@ -1238,6 +1340,8 @@ PRIMITIVE_LIST_QUESTIONS: tuple[tuple[str, dict[str, Any]], ...] = (
     ("I saw Monday Bob.", {"stop_words_sometimes_capitalised": {"replace": []}}),
     ("Zedd, Kevin", {"words_beside_a_name": ["Zedd"]}),
     ("Cheers, Kevin", {"words_beside_a_name": {"replace": []}}),
+    ("We love Zorvath Park.", {"words_before_a_landmark": ["Zorvath"]}),
+    ("We love Memorial Park.", {"words_before_a_landmark": {"replace": []}}),
     # Two lists at once, and an extension that is already bundled.
     ("My Zorbian friend Zorblax came over.",
      {"demonyms": ["Zorbian"], "notable_people": ["Zorblax"]}),
@@ -1299,6 +1403,7 @@ PRIMITIVE_LIST_REFUSALS: tuple[Any, ...] = (
     {"stop_words_never_capitalised": ["zorblax's"]},
     {"stop_words_sometimes_capitalised": ["two words"]},
     {"words_beside_a_name": ["two words"]},
+    {"words_before_a_landmark": ["two words"]},
     ["works"],
 )
 
@@ -1504,6 +1609,7 @@ def build_primitives_document() -> dict[str, Any]:
         "suffixes": {
             "organization": sorted(nc._ORG_SUFFIXES),
             "landmark": sorted(nc._LANDMARK_SUFFIXES),
+            "surname_landmark": sorted(nc._SURNAME_LANDMARKS),
         },
         # The three remaining hand-typed lists, and the last data in candidate
         # generation a port could get wrong while staying green. Measured on this

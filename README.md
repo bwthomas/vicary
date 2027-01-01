@@ -557,7 +557,7 @@ construction.
 
 ### Word lists
 
-Each of the eleven word lists the name detector reads can be extended or replaced,
+Each of the twelve word lists the name detector reads can be extended or replaced,
 per redactor (`lists=` in Python and Ruby, the `lists` option in TypeScript, or
 `VICARY_LISTS`, the path to a JSON file holding the same mapping). Unset, every
 list is the bundled one.
@@ -575,6 +575,7 @@ list is the bundled one.
 | `stop_words_never_capitalised` | a word that is never a name, and whose capital mid-sentence is a mistake |
 | `stop_words_sometimes_capitalised` | a word that is never a name but may be capitalised (months, nationalities) |
 | `words_beside_a_name` | a greeting, subject, date or suffix that is no half of the name beside it (`Cheers, Kevin`) |
+| `words_before_a_landmark` | the word right before a landmark word in a place's name, so it stays a place (`Memorial Park`) |
 
 A list of entries, or a path to a file of them (one per line, `#` lines
 skipped), **extends** the bundled list: `{"works": ["Crimson Zorblax"]}`. To

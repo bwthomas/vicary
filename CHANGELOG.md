@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### People whose surname is a landmark word
+
+- "Priya Park", "Mr. Lake" and "Minjun Park" are now masked, in all three ports. Before, any capitalised name ending in a landmark word was kept as a place. Kept: places on the bundled lists, a name in a place's position ("drove to Jackson Lake"), and a word that US places are often named with right before the landmark ("Memorial Park", "Yellowstone Park").
+- `words_before_a_landmark`, a twelfth word list a host can extend or replace through `lists`: 10,923 words that at least two US places put right before a landmark word, measured from GeoNames (geonames.org, CC BY 4.0).
+- The cost: a place no list has can now be masked when nothing around it says it is a place. "I love Zilker Park" is masked and "We went to Zilker Park" is not. A first name that is also a word places are named with ("Min Park", "Sun Park") stays readable unless the sentence says it is a person ("Min Park told me"). Of 32,814 real essays, 6 gained a mask, all on misspelled places ("Niagra Falls").
+
 ## 0.6.0 — 2026-12-28
 
 ### Identifiers and names masked by the words around them, in any case

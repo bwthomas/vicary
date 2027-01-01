@@ -1471,7 +1471,7 @@ def build_redactor_if_enabled(
     elsewhere.
 
     ``lists`` (``VICARY_LISTS``, a path to a JSON file) extends or replaces any of
-    the eleven bundled word lists for this Redactor — see :mod:`vicary.lists`. Like
+    the twelve bundled word lists for this Redactor — see :mod:`vicary.lists`. Like
     ``categories``, it needs ``guard-native`` mode.
 
     ``candidate_source`` lets a host's own detector contribute name, place or

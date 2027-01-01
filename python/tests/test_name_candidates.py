@@ -1469,6 +1469,80 @@ def test_a_landmark_the_settlement_tier_does_not_claim_is_kept() -> None:
     assert n == 0
 
 
+def _known_first(token: str) -> bool:
+    return token.lower() in {"priya", "jackson", "hope"}
+
+
+@pytest.mark.parametrize("text, name", [
+    ("My best friend is Priya Park.", "Priya Park"),
+    ("We gave Priya Lake a card.", "Priya Lake"),
+    ("I sat next to Minjun Park at lunch.", "Minjun Park"),
+    ("P. Wall won the race.", "P. Wall"),
+    ("Mr. Lake yelled at us.", "Lake"),
+    ("Coach Bridge made us run.", "Bridge"),
+    ("We hiked through Priya Park's yard.", "Priya Park"),
+    ("We drove to Jackson Lake. Jackson Lake told me to sit.", "Jackson Lake"),
+    ("My family loves Jackson Lake. We drove to Jackson Lake's dock.", "Jackson Lake"),
+    ("I ran into Minjun Park.", "Minjun Park"),
+    ("We went to visit Priya Park after her surgery.", "Priya Park"),
+    ("Priya Park is my best friend. Yesterday I bumped into Priya Park.", "Priya Park"),
+    ("Priya Park is a park ranger.", "Priya Park"),
+    ("Priya Park was packed and ready to go.", "Priya Park"),
+    ("My sister Min Park won.", "Min Park"),
+    ("My teammate is Sunny Park.", "Sunny Park"),
+    ("She talks to Memorial Park.", "Memorial Park"),
+    ("Memorial Wall told me a joke.", "Memorial Wall"),
+    ("My family loves Hope Park.", "Hope Park"),
+    ("I sit by Priya Park. Priya Park is a girl from the lake.", "Priya Park"),
+])
+def test_a_person_whose_surname_is_a_landmark_word_is_masked(text: str, name: str) -> None:
+    masked, _ = mask_candidates(text, given_name=_known_first, settlement=lambda n: False)
+    assert name not in masked, masked
+
+
+@pytest.mark.parametrize("text", [
+    "We camped at Jackson Lake. Jackson Lake was cold.",
+    "We went to Jackson Falls.",
+    "Okafor Park is my favorite place.",
+    "We love Memorial Park.",
+    "They rode to a Zorvath Park.",
+    "The Emma Library burned down.",
+    "Priya Library burned down.",
+    "My family loves Sunny Park.",
+    "Jackson Lake was cold. We drove to Jackson Lake.",
+    "We asked Yellowstone Park rangers for help.",
+    "My friends are Memorial Park regulars.",
+    "We camped at Jackson Lake. The ranger at Jackson Lake told us to leave.",
+    "We hiked to Chief Mountain.",
+    "She lives near Okafor Park.",
+    "We camped at\nJackson Lake.",
+    "We went to Yellowstone Park and I loved it.",
+    "The sign at Memorial Park said to stay back.",
+    "The sign on the way to visit Memorial Park told us to stop.",
+    "I love Priya Creek State Park.",
+])
+def test_a_place_whose_first_word_is_a_first_name_is_kept(text: str) -> None:
+    masked, _ = mask_candidates(text, given_name=_known_first, settlement=lambda n: False)
+    assert masked == text
+
+
+def test_a_famous_or_settled_first_word_keeps_its_landmark() -> None:
+    text = "My family loves Zorvath Falls and Akron Lake."
+    masked, _ = mask_candidates(
+        text, given_name=_known_first, notable=lambda n: n.lower() == "zorvath",
+        settlement=lambda n: n.lower() == "akron")
+    assert masked == text
+
+
+def test_a_hosts_own_title_makes_a_landmark_surname_a_person() -> None:
+    text = "We camped at Zorblax Lake."
+    bundled = build_redactor_if_enabled("guard-native")
+    swapped = build_redactor_if_enabled("guard-native", lists={"honorifics": ["zorblax"]})
+    assert bundled is not None and swapped is not None
+    assert bundled.redact_inbound(text).text == text
+    assert "Lake" not in swapped.redact_inbound(text).text
+
+
 def test_a_settlement_beats_the_landmark_suffix() -> None:
     """The redact-wins row, and the regression test for a real leak.
 

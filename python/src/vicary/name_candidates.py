@@ -244,6 +244,14 @@ _LANDMARK_SUFFIXES: frozenset[str] = frozenset(
     }
 )
 
+#: Landmark words over 900 people bear as a surname (2010 census); "Library" is not one.
+_SURNAME_LANDMARKS: frozenset[str] = frozenset(
+    {
+        "park", "wall", "lake", "temple", "castle", "falls", "arena", "bridge",
+        "valley", "tower", "trail", "mountain", "island", "river", "sea",
+    }
+)
+
 #: Capitalised words that are not names, read from the vendored lexicon.
 #:
 #: Deliberately broad: this list is the only thing standing between candidate
@@ -272,6 +280,9 @@ _NEVER_CAPITALISED: frozenset[str] = lexicon.load(lexicon.NEVER_CAPITALISED)
 _SOMETIMES_CAPITALISED: frozenset[str] = lexicon.load(lexicon.SOMETIMES_CAPITALISED)
 #: Words beside a name that are no half of it; :func:`inverted_name_halves` reads it.
 _WORDS_BESIDE_A_NAME: frozenset[str] = lexicon.load(lexicon.WORDS_BESIDE_A_NAME)
+#: Words right before a landmark in US places ("Memorial Park");
+#: :func:`landmark_shaped_person` reads it.
+_WORDS_BEFORE_A_LANDMARK: frozenset[str] = lexicon.load(lexicon.WORDS_BEFORE_A_LANDMARK)
 _STOP_WORDS: frozenset[str] = lexicon.stop_words()
 #: Words whose capital at a sentence start is the sentence's, not a name's: the
 #: measured lexicon :func:`_subject_of_a_clause` exempts ("Laughter played").
@@ -2716,6 +2727,108 @@ def is_public_landmark(name: str) -> bool:
     return LANDMARK in classify_tags(_ws.split(name))
 
 
+#: Right before a place and hardly ever before a person: "talked to" and "yelled at" take a
+#: person, so "to" and "at" need a verb.
+_PLACE_BEFORE = re.compile(
+    r"(?<![" + _LETTER + r"'’-])(?:the|an?|every|each|another|any|local|nearby|nearest|in|inside"
+    r"|across|explor(?:e|es|ed|ing)|(?:go|goes|going|went|gone|drive|drives|drove"
+    r"|driving|trips?|hik(?:e|es|ed|ing)|bik(?:e|es|ed|ing)|travel(?:s|ed|led|ing"
+    r"|ling)?)\s+to|(?:camp(?:s|ed|ing)?|fish(?:ed|ing)?|swim(?:s|ming)?|swam"
+    r"|hik(?:e|es|ed|ing)|picnic(?:s|ked|king)?|vacation(?:s|ed|ing)?|part(?:y|ies)"
+    r"|day|weekend)\s+(?:at|on|by|near)|walk(?:s|ed|ing)?\s+(?:around|along)"
+    r"|(?:lives?|lived|living|house|home|school|town)(?:\s+(?:is|was))?\s+(?:near"
+    r"|around|by|along))\s+\Z",
+    re.IGNORECASE,
+)
+#: Right after a place: "was crowded", "is my favorite place", but not "is a park ranger".
+_PLACE_AFTER = re.compile(
+    r"\s+(?:is|was)\s+(?:(?:so|very|really|too)\s+)?(?:crowded|closed|(?:an?|the|my"
+    r"|our|one\s+of\s+(?:the|my|our))\s+(?:(?!(?:from|at|by|near|in|on|with|of|who"
+    r"|that)\s)[" + _LOWER + r"]+\s+){0,3}(?:places?|parks?|lakes?|rivers?|bridges?|falls"
+    r"|waterfalls?|mountains?|islands?|valleys?|trails?|towers?|castles?"
+    r"|spots?))(?![" + _LETTER + r"'’-])(?!\s+(?!(?:in|on|near|by|at|to|for|with|because|where"
+    r"|that|which|and|but|or|of|when|if|since|so|ever|around|from|I|we"
+    r"|you)(?![" + _LETTER + r"'’-]))[" + _LETTER + r"])",
+    re.IGNORECASE,
+)
+#: Words that only a person fits, for a first name no list knows ("Minjun Park").
+_PERSON_BEFORE = re.compile(
+    r"(?<![" + _LETTER + r"'’-])(?:asked|told|texted|invited|thanked|hugged|(?:talk(?:s|ed|ing)?"
+    r"|spoke|speak(?:s|ing)?)\s+(?:to|with)|(?:believed?|believes|faith|trust"
+    r"|confidence)\s+in|(?:ran|run|running|bump(?:s|ed|ing)?)\s+into|(?:partner"
+    r"|teammate|classmate|roommate|friend|buddy|neighbou?r|cousin|brother|sister"
+    r"|teacher|coach)s?(?:\s+(?:is|was|are|were|named|called))?)\s+\Z",
+    re.IGNORECASE,
+)
+#: The same, right after the name.
+_PERSON_AFTER = re.compile(
+    r"\s+(?:told|tells|asked|asks|replied|laughed|smiled|cried|yelled|shouted"
+    r"|whispered|texted|hugged)(?![" + _LETTER + r"'’-])",
+    re.IGNORECASE,
+)
+#: Before a name that is not who acts: "the sign at Memorial Park told us".
+_OBJECT_BEFORE = re.compile(
+    r"(?<![" + _LETTER + r"'’-])(?:at|in|on|of|near|by|from|to|around|along|into|through|inside"
+    r"|across|the|visit(?:s|ed|ing)?)\s+\Z",
+    re.IGNORECASE,
+)
+#: After a place that only describes the next word: "Memorial Park rangers".
+_STAFF_AFTER = re.compile(
+    r"\s+(?:staff|rangers?|workers?|officials|employees|visitors|regulars|security"
+    r"|police)(?![" + _LETTER + r"'’-])",
+    re.IGNORECASE,
+)
+#: How far before a name the frames above read, in characters.
+_LANDMARK_BEFORE_REACH = 40
+
+
+def _in_a_person_frame(text: str, c: Candidate) -> bool:
+    """Whether the words around this mention fit only a person."""
+    if _STAFF_AFTER.match(text, c.end):
+        return False
+    before = text[max(0, c.start - _LANDMARK_BEFORE_REACH):c.start]
+    return (_PERSON_BEFORE.search(before) is not None
+            or (_PERSON_AFTER.match(text, c.end) is not None
+                and _OBJECT_BEFORE.search(before) is None))
+
+
+def _in_a_place_frame(text: str, c: Candidate) -> bool:
+    """Whether the words around this mention say it is a place, and it owns nothing."""
+    if c.text.endswith(("'s", "’s")) or text[c.end:c.end + 2] in ("'s", "’s"):
+        return False
+    before = text[max(0, c.start - _LANDMARK_BEFORE_REACH):c.start]
+    return (_PLACE_BEFORE.search(before) is not None
+            or _PLACE_AFTER.match(text, c.end) is not None)
+
+
+def landmark_shaped_person(
+    text: str, name: str, mentions: list[Candidate],
+    given_name: GivenNameOracle | None = None,
+    known: NotabilityOracle | None = None,
+) -> bool:
+    """Whether a landmark-shaped ``name`` ("Priya Park", "Mr. Lake") is a person here."""
+    words = _surname_tokens(name)
+    if len(words) < 2 or words[-1] not in _SURNAME_LANDMARKS:
+        return False
+    swapped = _lists.active()
+    listed = (_WORDS_BEFORE_A_LANDMARK if swapped is None
+              else swapped.words_before_a_landmark)
+    heads = words[:-1]
+    if words[0] in (_HONORIFIC_SET if swapped is None else swapped.honorific_set):
+        # "Chief Mountain", "Sister Falls": some titles name places too.
+        return heads[-1] not in listed or not any(_in_a_place_frame(text, c) for c in mentions)
+    if any(_in_a_person_frame(text, c) for c in mentions):
+        return True
+    if given_name is None or heads[-1] in listed:
+        return False
+    # "Yosemite Park": a first word that is famous, a town or an ordinary word names the place.
+    if not all(len(w) == 1 or given_name(w) for w in heads) and any(
+            is_a_common_lower_case_word(w) or _is_stop(w) or (known is not None and known(w))
+            for w in heads):
+        return False
+    return not any(_in_a_place_frame(text, c) for c in mentions)
+
+
 def _surname_tokens(name: str) -> list[str]:
     """Lower-cased tokens of ``name`` with the possessive tail removed.
 
@@ -3744,6 +3857,22 @@ def candidates_to_mask(
             text, c.start, c.end
         )
 
+    landmark_memo: dict[str, bool] = {}
+    landmark_mentions: dict[str, list[Candidate]] = {}
+
+    def landmark_person(name: str) -> bool:
+        key = " ".join(_surname_tokens(name))
+        if key not in landmark_memo:
+            if not landmark_mentions:
+                for c in cue_pool:
+                    own = " ".join(_surname_tokens(c.text))
+                    landmark_mentions.setdefault(own, []).append(c)
+            landmark_memo[key] = landmark_shaped_person(text, name, landmark_mentions.get(
+                key, []), given_name, lambda w: bool(
+                (notable is not None and notable(w)) or (settlement is not None and settlement(w))
+            ))
+        return landmark_memo[key]
+
     established: frozenset[str] = frozenset()
     if corroborate and notable is not None:
         established = corroborated_surnames(
@@ -3788,7 +3917,8 @@ def candidates_to_mask(
         # a student's hometown leaked whenever it was named after a park, lake,
         # valley or falls. The settlement tier now outranks the suffix; see
         # :data:`_PRECEDENCE` for why that row sits where it does.
-        if not _resolve(classify_tags(_ws.split(name), settlement)).mask:
+        row = _resolve(classify_tags(_ws.split(name), settlement))
+        if not row.mask and not (row.tag == LANDMARK and landmark_person(name)):
             if native_span:
                 absorbing.append(candidate)
             continue

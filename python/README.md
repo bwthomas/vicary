@@ -88,7 +88,7 @@ sets each detector category, or a type inside it, to `on` (mask, the default),
 passes). `guard-native` only; see the repository README's "Detector categories".
 
 `lists={"works": ["Crimson Zorblax"]}` (`VICARY_LISTS=/path/to/lists.json`) extends
-any of the eleven bundled word lists for this redactor, and `{"works": {"replace": [...]}}`
+any of the twelve bundled word lists for this redactor, and `{"works": {"replace": [...]}}`
 replaces one. `guard-native` only; see the repository README's "Word lists".
 
 `render="adlib"` (`VICARY_RENDER=adlib`, seed `adlib_seed` / `VICARY_ADLIB_SEED`)

@@ -50,6 +50,7 @@ import {
   HEADING_MAX_CHARS,
   HONORIFICS,
   LANDMARK_SUFFIXES,
+  SURNAME_LANDMARKS,
   LITERARY_CUES,
   LiteraryEvidence,
   LOWERCASE_MIN_TOKENS,
@@ -282,6 +283,7 @@ test("the spec's suffix lists are this build's suffix lists", () => {
   // fixture happens not to contain.
   assert.deepEqual([...ORG_SUFFIXES].sort(), spec.suffixes.organization);
   assert.deepEqual([...LANDMARK_SUFFIXES].sort(), spec.suffixes.landmark);
+  assert.deepEqual([...SURNAME_LANDMARKS].sort(), spec.suffixes.surname_landmark);
 });
 
 test("the spec's hand-typed word lists are this build's, in order", () => {

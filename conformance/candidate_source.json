@@ -66,7 +66,7 @@
           "word": "Okafor"
         }
       ],
-      "masked": "We hiked through Okafor Park last summer.",
+      "masked": "We hiked through {NAME_1} last summer.",
       "text": "We hiked through Okafor Park last summer."
     },
     {
@@ -77,7 +77,7 @@
           "word": "Okafor Park last"
         }
       ],
-      "masked": "We hiked through {NAME_1} summer.",
+      "masked": "We hiked through {NAME_1} last summer.",
       "text": "We hiked through Okafor Park last summer."
     },
     {

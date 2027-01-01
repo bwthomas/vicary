@@ -83,6 +83,13 @@
       "min_package_version": "0.2.10",
       "sha256": "d6c842a9eeaaa74d739a9daea2439d2f69f8b97e7e87157caafd685fd11a32c8"
     },
+    "words_before_a_landmark.txt": {
+      "bytes": 86704,
+      "entries": 10923,
+      "format": 1,
+      "min_package_version": "0.6.0",
+      "sha256": "eb204fff78b0f7ec7b80e10ee7dabbab65cf0e95b979c5e1f838c96f76ea4ae9"
+    },
     "words_beside_a_name.txt": {
       "bytes": 3761,
       "entries": 428,
@@ -92,5 +99,5 @@
     }
   },
   "manifest_version": 1,
-  "written_by": "vicary 0.5.1"
+  "written_by": "vicary 0.6.0"
 }

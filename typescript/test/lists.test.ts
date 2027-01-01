@@ -47,11 +47,11 @@ const spec = JSON.parse(
   readFileSync(join(conformanceDir(), "primitives.json"), "utf8"),
 ).swappable_lists as Spec;
 
-test("the eleven names are the approved ones", () => {
+test("the twelve names are the approved ones", () => {
   // Literal on purpose: primitives.json is generated from the reference's list of names.
   assert.deepEqual([...NAMES].sort(), [
     "demonyms", "given_names", "honorifics", "literary", "notable_people", "places",
-    "settlements", "stop_words_never_capitalised", "stop_words_sometimes_capitalised", "words_beside_a_name", "works",
+    "settlements", "stop_words_never_capitalised", "stop_words_sometimes_capitalised", "words_before_a_landmark", "words_beside_a_name", "works",
   ]);
   assert.deepEqual([...NAMES], spec.names);
   assert.deepEqual([...OPERATIONS], spec.operations);
