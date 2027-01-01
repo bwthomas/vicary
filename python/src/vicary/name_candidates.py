@@ -3988,31 +3988,41 @@ def candidates_to_mask(
     # "a research paper on Walt Disney" vouches for "Walt Disney died before…".
     # Read a spelling at a time, only for the names ``uncued_namesake`` is asked about.
     cue_pool = candidates
+    mentions: dict[str, list[Candidate]] = {}
+
+    def mentions_of(key: str) -> list[Candidate]:
+        if not mentions:
+            for c in cue_pool:
+                mentions.setdefault(" ".join(_surname_tokens(c.text)), []).append(c)
+        return mentions.get(key, [])
+
     public_cue_memo: dict[str, bool] = {}
 
     def publicly_cued(name: str) -> bool:
-        if name not in public_cue_memo:
-            public_cue_memo[name] = any(has_public_cue(text, c.start, c.end)
-                                        for c in cue_pool if c.text.lower() == name)
-        return public_cue_memo[name]
+        key = " ".join(_surname_tokens(name))
+        if key not in public_cue_memo:
+            public_cue_memo[key] = any(has_public_cue(text, c.start, c.end)
+                                       for c in mentions_of(key))
+        return public_cue_memo[key]
+
+    # One mention beside the writer masks them all: a name left readable once hides nobody.
+    namesake_memo: dict[str, bool] = {}
 
     def uncued_namesake(c: Candidate) -> bool:
-        return not publicly_cued(c.text.lower()) and puts_the_writer_beside_an_uncued_name(
-            text, c.start, c.end
-        )
+        key = " ".join(_surname_tokens(c.text))
+        if key not in namesake_memo:
+            namesake_memo[key] = not publicly_cued(c.text) and any(
+                puts_the_writer_beside_an_uncued_name(text, other.start, other.end)
+                for other in mentions_of(key))
+        return namesake_memo[key]
 
     landmark_memo: dict[str, bool] = {}
-    landmark_mentions: dict[str, list[Candidate]] = {}
 
     def landmark_person(name: str) -> bool:
         key = " ".join(_surname_tokens(name))
         if key not in landmark_memo:
-            if not landmark_mentions:
-                for c in cue_pool:
-                    own = " ".join(_surname_tokens(c.text))
-                    landmark_mentions.setdefault(own, []).append(c)
-            landmark_memo[key] = landmark_shaped_person(text, name, landmark_mentions.get(
-                key, []), given_name, lambda w: bool(
+            landmark_memo[key] = landmark_shaped_person(
+                text, name, mentions_of(key), given_name, lambda w: bool(
                 (notable is not None and notable(w)) or (settlement is not None and settlement(w))
             ))
         return landmark_memo[key]
@@ -4100,7 +4110,10 @@ def candidates_to_mask(
                 and puts_a_short_name_in_the_writers_life(
                     text, candidate.start, candidate.end, place=tier == "place",
                 )
-                and not publicly_cued(name.lower())
+                # As typed only: "Lincoln's speech" says nothing about a friend called Lincoln.
+                and not any(has_public_cue(text, c.start, c.end)
+                            for c in mentions_of(" ".join(_surname_tokens(name)))
+                            if c.text.lower() == name.lower())
                 and not any(k.split()[-1:] == [name.lower()] for k in lowered_keep)
                 and not (
                     tier == "iconic_short"

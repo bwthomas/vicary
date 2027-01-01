@@ -8,6 +8,14 @@
 - `words_before_a_landmark`, a twelfth word list a host can extend or replace through `lists`: 10,923 words that at least two US places put right before a landmark word, measured from GeoNames (geonames.org, CC BY 4.0).
 - The cost: a place no list has can now be masked when nothing around it says it is a place. "I love Zilker Park" is masked and "We went to Zilker Park" is not. A first name that is also a word places are named with ("Min Park", "Sun Park") stays readable unless the sentence says it is a person ("Min Park told me"). Of 32,814 real essays, 6 gained a mask, all on misspelled places ("Niagra Falls").
 
+### One answer per essay for a famous name
+
+- A famous name that one sentence masks is now masked at every mention, in all three ports. Before, "The best thinker was Albert Einstein. I like Albert Einstein." masked only the second, so the first still named the person.
+- "Albert Einstein's" counts as the same name. Once the full name is masked, its surname alone ("Parks" after "Rosa Parks") is masked too.
+- Still missed: a name broken across two lines or typed with two spaces, and a name with a title or heading word in front ("Professor Albert Einstein"), which counts as a different name.
+- A famous name the essay introduces as public once ("a research paper on Albert Einstein") is still kept at every mention.
+- The cost: of 28,570 real essays read without their sources, 48 change, nearly all a public figure now masked throughout. On 4,000 held-out names, as typed and in lowercase, no miss is new.
+
 ### People whose surname is an everyday word
 
 - "Emma Young", "Mr. Long" and "Emma's friend Zorvath Day" are now masked whole, in all three ports. Before, the first name was masked and the surname stayed: "{NAME} Young". 41 words count as surnames here, such as Young, Long, Day, May, Small, Best and Good.

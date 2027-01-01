@@ -68,6 +68,23 @@ class FameTest < Minitest::Test
     end
   end
 
+  def test_a_famous_name_masked_once_is_masked_at_every_mention
+    name = "Albert Einstein"
+    refute_includes redact("The best thinker was #{name}. I like #{name}. Many people admire #{name}."), name
+    # The first sentence alone never mentions the writer, so it keeps the name.
+    assert_includes redact("The best thinker was #{name}."), name
+    # A possessive is the same name, whichever form sits beside the writer.
+    refute_includes redact("My mom likes #{name}’s work. The best thinker was #{name}."), name
+    refute_includes redact("The best thinker was #{name}'s son. I like #{name}."), name
+    refute_includes redact("The best thinker was #{name.upcase}. I like #{name}."), "EINSTEIN"
+    # Once masked, the full name no longer vouches for its bare surname.
+    refute_includes redact("The speaker was Rosa Parks. I like Rosa Parks. The words of Parks matter."), "Parks"
+    cued = "I read a research paper on #{name}. I like #{name}'s hair."
+    assert_equal cued, redact(cued)
+    # A one-word name matches as typed: "Lincoln's speech" doesn't make the friend public.
+    refute_includes redact("My mom drove Lincoln to practice. Lincoln's speech was long."), "drove Lincoln"
+  end
+
   def test_a_one_word_famous_name_in_the_writers_life_masks_unless_cued
     [
       ["My mom drove Lincoln to practice.", ["Lincoln"], []],

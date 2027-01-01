@@ -64,3 +64,25 @@ test("a famous full name in the writer's life masks unless cued", () => {
     assert.ok(out.includes(kept ?? "{NAME_"), `${text} -> ${out}`);
   }
 });
+
+test("a famous name masked once is masked at every mention", () => {
+  const name = "Albert Einstein";
+  const essay = `The best thinker was ${name}. I like ${name}. Many people admire ${name}.`;
+  assert.ok(!redact(essay).includes(name), redact(essay));
+  // The first sentence alone never mentions the writer, so it keeps the name.
+  assert.ok(redact(`The best thinker was ${name}.`).includes(name));
+  // A possessive is the same name, whichever form sits beside the writer.
+  for (const split of [
+    `My mom likes ${name}’s work. The best thinker was ${name}.`,
+    `The best thinker was ${name}'s son. I like ${name}.`,
+  ]) assert.ok(!redact(split).includes(name), redact(split));
+  assert.ok(!redact(`The best thinker was ${name.toUpperCase()}. I like ${name}.`).includes("EINSTEIN"));
+  // Once masked, the full name no longer vouches for its bare surname.
+  const parks = "The speaker was Rosa Parks. I like Rosa Parks. The words of Parks matter.";
+  assert.ok(!redact(parks).includes("Parks"), redact(parks));
+  const cued = `I read a research paper on ${name}. I like ${name}'s hair.`;
+  assert.equal(redact(cued), cued);
+  // A one-word name matches as typed: "Lincoln's speech" doesn't make the friend public.
+  const friend = "My mom drove Lincoln to practice. Lincoln's speech was long.";
+  assert.ok(!redact(friend).includes("drove Lincoln"), redact(friend));
+});

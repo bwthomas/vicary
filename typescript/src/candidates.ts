@@ -4072,9 +4072,22 @@ export function candidatesToMask(
   // By identity: a source span can equal a native one and must still lose to it.
   const fromSource: ReadonlySet<Candidate> = new Set(contributed);
   // A full name the document cues as public once is the public one everywhere in it.
+  const mentionKey = (name: string): string => surnameTokens(name).join(" ");
   const publiclyCued = new Set(
-    candidates.filter((c) => hasPublicCue(text, c.start, c.end)).map((c) => c.text.toLowerCase()),
+    candidates.filter((c) => hasPublicCue(text, c.start, c.end)).map((c) => mentionKey(c.text)),
   );
+  const mentions = new Map<string, Candidate[]>();
+  const mentionsOf = (key: string): readonly Candidate[] => {
+    if (mentions.size === 0) {
+      for (const c of candidates) {
+        const own = mentionKey(c.text);
+        const same = mentions.get(own);
+        if (same === undefined) mentions.set(own, [c]);
+        else same.push(c);
+      }
+    }
+    return mentions.get(key) ?? [];
+  };
   // A relative's praise keeps, unless the name is someone in the writer's life elsewhere.
   const onlyPraised = (candidate: Candidate): boolean =>
     isARelativesPraise(text, candidate.start, candidate.end) &&
@@ -4082,8 +4095,18 @@ export function candidatesToMask(
       c.text.toLowerCase() === candidate.text.toLowerCase() &&
       putsAShortNameInTheWritersLife(text, c.start, c.end) &&
       !isARelativesPraise(text, c.start, c.end));
-  const uncuedNamesake = (c: Candidate): boolean =>
-    !publiclyCued.has(c.text.toLowerCase()) && putsTheWriterBesideAnUncuedName(text, c.start, c.end);
+  // One mention beside the writer masks them all: a name left readable once hides nobody.
+  const namesakeMemo = new Map<string, boolean>();
+  const uncuedNamesake = (c: Candidate): boolean => {
+    const key = mentionKey(c.text);
+    let uncued = namesakeMemo.get(key);
+    if (uncued === undefined) {
+      uncued = !publiclyCued.has(key) && mentionsOf(key).some((other) =>
+        putsTheWriterBesideAnUncuedName(text, other.start, other.end));
+      namesakeMemo.set(key, uncued);
+    }
+    return uncued;
+  };
   const established =
     corroborate && notable !== undefined
       ? corroboratedSurnames(candidates, notable, keep, notabilityTier, uncuedNamesake)
@@ -4095,18 +4118,11 @@ export function candidatesToMask(
   // out the same indices as the reference.
   const ordered = [...candidates].sort((a, b) => b.start - a.start);
   const landmarkMemo = new Map<string, boolean>();
-  const landmarkMentions = new Map<string, Candidate[]>();
   const landmarkPerson = (name: string): boolean => {
-    const key = surnameTokens(name).join(" ");
+    const key = mentionKey(name);
     let person = landmarkMemo.get(key);
     if (person === undefined) {
-      if (landmarkMentions.size === 0) {
-        for (const c of ordered) {
-          const own = surnameTokens(c.text).join(" ");
-          landmarkMentions.set(own, [...(landmarkMentions.get(own) ?? []), c]);
-        }
-      }
-      person = landmarkShapedPerson(text, name, landmarkMentions.get(key) ?? [], givenName, (w) =>
+      person = landmarkShapedPerson(text, name, mentionsOf(key), givenName, (w) =>
         notable?.(w) === true || settlement?.(w) === true);
       landmarkMemo.set(key, person);
     }
@@ -4166,7 +4182,9 @@ export function candidatesToMask(
       const uncuedShort =
         (tier === "iconic_short" || (tier === "place" && givenName?.(name) === true)) &&
         putsAShortNameInTheWritersLife(text, candidate.start, candidate.end, tier === "place") &&
-        !publiclyCued.has(name.toLowerCase()) &&
+        // As typed only: "Lincoln's speech" says nothing about a friend called Lincoln.
+        !mentionsOf(mentionKey(name)).some((c) =>
+          c.text.toLowerCase() === name.toLowerCase() && hasPublicCue(text, c.start, c.end)) &&
         ![...loweredKeep].some((k) => splitWs(k).at(-1) === name.toLowerCase()) &&
         !(tier === "iconic_short" && onlyPraised(candidate));
       if (

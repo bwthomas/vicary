@@ -4108,10 +4108,16 @@ module Vicary
         # A full name the document cues as public once is the public one everywhere in it.
         # Read a spelling at a time, only for the names uncued_namesake is asked about.
         cue_pool = candidates
+        mentions = nil
+        mentions_of = lambda do |key|
+          mentions ||= cue_pool.group_by { |c| surname_tokens(c.text).join(" ") }
+          mentions.fetch(key, [])
+        end
         public_cue_memo = {}
         publicly_cued = lambda do |name|
-          public_cue_memo.fetch(name) do
-            public_cue_memo[name] = cue_pool.any? { |c| c.text.downcase == name && public_cue?(text, c.start, c.end) }
+          key = surname_tokens(name).join(" ")
+          public_cue_memo.fetch(key) do
+            public_cue_memo[key] = mentions_of.call(key).any? { |c| public_cue?(text, c.start, c.end) }
           end
         end
         # A relative's praise keeps, unless the name is someone in the writer's life elsewhere.
@@ -4122,17 +4128,22 @@ module Vicary
               !relatives_praise?(text, c.start, c.end)
           end
         end
+        # One mention beside the writer masks them all: a name left readable once hides nobody.
+        namesake_memo = {}
         uncued_namesake = lambda do |c|
-          !publicly_cued.call(c.text.downcase) && puts_the_writer_beside_an_uncued_name?(text, c.start, c.end)
+          key = surname_tokens(c.text).join(" ")
+          namesake_memo.fetch(key) do
+            namesake_memo[key] = !publicly_cued.call(c.text) && mentions_of.call(key).any? do |other|
+              puts_the_writer_beside_an_uncued_name?(text, other.start, other.end)
+            end
+          end
         end
         landmark_memo = {}
-        landmark_mentions = nil
         landmark_person = lambda do |name|
           key = surname_tokens(name).join(" ")
           landmark_memo.fetch(key) do
-            landmark_mentions ||= cue_pool.group_by { |c| surname_tokens(c.text).join(" ") }
             landmark_memo[key] = landmark_shaped_person?(
-              text, name, landmark_mentions.fetch(key, []), options[:given_name],
+              text, name, mentions_of.call(key), options[:given_name],
               ->(w) { notable&.call(w) || settlement&.call(w) },
             )
           end
@@ -4209,7 +4220,10 @@ module Vicary
                            puts_a_short_name_in_the_writers_life?(
                              text, candidate.start, candidate.end, place: tier == "place",
                            ) &&
-                           !publicly_cued.call(name.downcase) &&
+                           # As typed only: "Lincoln's speech" says nothing about a friend called Lincoln.
+                           mentions_of.call(surname_tokens(name).join(" ")).none? { |c|
+                             c.text.downcase == name.downcase && public_cue?(text, c.start, c.end)
+                           } &&
                            lowered_keep.none? { |k| k.split.last == name.downcase } &&
                            !(tier == "iconic_short" && only_praised.call(name.downcase, candidate))
             unless uncued_literary || uncued_full || uncued_short || overridden

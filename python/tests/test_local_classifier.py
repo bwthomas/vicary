@@ -702,6 +702,28 @@ def test_a_famous_full_name_in_the_writers_life_masks_unless_cued(
         assert kept in out, out
 
 
+def test_a_famous_name_masked_once_is_masked_at_every_mention() -> None:
+    from vicary import build_redactor_if_enabled
+    name = "Albert Einstein"
+    redact = build_redactor_if_enabled("guard-native").redact_inbound
+    essay = f"The best thinker was {name}. I like {name}. Many people admire {name}."
+    assert name not in redact(essay).text
+    # The first sentence alone never mentions the writer, so it keeps the name.
+    assert name in redact(f"The best thinker was {name}.").text
+    # A possessive is the same name, whichever form sits beside the writer.
+    assert name not in redact(f"My mom likes {name}’s work. The best thinker was {name}.").text
+    assert name not in redact(f"The best thinker was {name}'s son. I like {name}.").text
+    assert "EINSTEIN" not in redact(f"The best thinker was {name.upper()}. I like {name}.").text
+    # Once masked, the full name no longer vouches for its bare surname.
+    parks = "The speaker was Rosa Parks. I like Rosa Parks. The words of Parks matter."
+    assert "Parks" not in redact(parks).text
+    cued = f"I read a research paper on {name}. I like {name}'s hair."
+    assert redact(cued).text == cued
+    # A one-word name matches as typed: "Lincoln's speech" doesn't make the friend public.
+    friend = "My mom drove Lincoln to practice. Lincoln's speech was long."
+    assert "drove Lincoln" not in redact(friend).text
+
+
 def test_a_recent_full_date_masks_unless_the_sources_print_it() -> None:
     """Any full date from the last 64 years may be a birth date; a source's is not."""
     from vicary.redaction import build_redactor_if_enabled
