@@ -1175,6 +1175,11 @@ def test_a_given_name_word_in_a_heading_the_writer_writes_lower_case_is_kept(
     assert _redact(doc).splitlines()[0] == heading
 
 
+def test_a_trimmed_heading_does_not_take_the_word_after_the_trimmed_part() -> None:
+    doc = f"Zorvath Kayaking Day\n\n{_ESSAY.format(w='kayaking')} I saw Zorvath there.\n"
+    assert _redact(doc).splitlines()[0].endswith("} Kayaking Day")
+
+
 def test_a_heading_that_names_a_relation_is_still_masked() -> None:
     doc = f"My Sister Hope\n\n{_ESSAY.format(w='hope')}\n"
     assert "Hope" not in _redact(doc).splitlines()[0]
@@ -1541,6 +1546,100 @@ def test_a_hosts_own_title_makes_a_landmark_surname_a_person() -> None:
     assert bundled is not None and swapped is not None
     assert bundled.redact_inbound(text).text == text
     assert "Lake" not in swapped.redact_inbound(text).text
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("I sat near Priya Young.", "I sat near {NAME}."),
+    ("I saw Priya Young's dog.", "I saw {NAME} dog."),
+    ("She said 'Priya Best' won.", "She said '{NAME}' won."),
+    ("I sat near Zorvath Long.", "I sat near {NAME}."),
+    ("Zorvath Young won.", "{NAME} won."),
+    ("Zorvath Day told me.", "{NAME} told me."),
+    ("I sat near Priya Do.", "I sat near {NAME}."),
+    ("I sat near Zorvath Do.", "I sat near {NAME} Do."),
+    ("Mr. Long yelled.", "{NAME} yelled."),
+    ("Coach Young yelled.", "{NAME} yelled."),
+    ("Uncle Will came.", "{NAME} came."),
+    ("we saw mr. long today.", "we saw {NAME} today."),
+    # Not a surname: another sentence, another line, an ordinary word before it.
+    ("I saw Priya. Young kids ran.", "I saw {NAME}. Young kids ran."),
+    ("I saw Priya\nLong ago it rained.", "I saw {NAME}\nLong ago it rained."),
+    ("Car-Free Day is fun.", "Car-Free Day is fun."),
+    ("They Best eat now.", "They Best eat now."),
+    ("we saw mr. will today.", "we saw mr. will today."),
+    ("I saw Priya Long-Smith.", "I saw {NAME}."),
+    ("I saw Priya Good-hearted folk.", "I saw {NAME} Good-hearted folk."),
+    ("I saw Priya’s Good dog.", "I saw {NAME} Good dog."),
+    ("I saw James' Best friend.", "I saw {NAME}' Best friend."),
+    ("I saw Priya LONG.", "I saw {NAME} LONG."),
+    ("I saw PRIYA Long.", "I saw {NAME} Long."),
+    ("The Laughter Way is fun.", "The {NAME} Way is fun."),
+    ("I saw Priya Good https://a.co today.", "I saw {NAME} https://a.co today."),
+])
+def test_an_everyday_word_is_a_surname_after_a_name_or_a_title(
+    text: str, expected: str,
+) -> None:
+    assert mask_candidates(text, given_name=_known_first)[0] == expected
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("I like Jackson Day.", "I like Jackson Day."),
+    ("We go to Jackson High.", "We go to Jackson High."),
+    ("We go to Springfield High.", "We go to {LOCATION} High."),
+    ("I told Jackson High.", "I told {NAME}."),
+    ("I sat near Jackson Young.", "I sat near {NAME}."),
+    ("I met Coach High.", "I met {NAME}."),
+])
+def test_a_famous_or_settled_head_gives_back_a_place_word(text: str, expected: str) -> None:
+    famous = {"jackson", "jackson day", "coach"}
+    assert mask_candidates(
+        text, notable=lambda n: n.lower() in famous, given_name=_known_first,
+        settlement=lambda n: n.lower() == "springfield",
+    )[0] == expected
+
+
+@pytest.mark.parametrize("text,masked", [
+    ("I want to be a Coach. Long days are normal.", "I want to be a {NAME} Long days are normal."),
+    ("We talked to the Officer. Her car was blue.", "We talked to the {NAME} Her car was blue."),
+    ("I went to see the Dr. He was nice.", "I went to see the Dr. He was nice."),
+    ("I asked the Dr. Will you come?", "I asked the Dr. Will you come?"),
+    ("I saw Dr. Long and Mr. Will and Mx. Best.", "I saw {NAME} and {NAME} and {NAME}."),
+    ("I emailed Deshawn March 3 about it.", "I emailed {NAME} March 3 about it."),
+    ("I saw Deshawn May 12th.", "I saw {NAME} May 12th."),
+    ("I saw Deshawn March on Friday.", "I saw {NAME} on Friday."),
+    ("I asked Deshawn He's coming.", "I asked {NAME} He's coming."),
+    ("He is a Dr. Young people trust him.", "He is a Dr. Young people trust him."),
+    ("I saw the Prof. He was nice.", "I saw the {NAME} He was nice."),
+    ("We met the Capt. So we left.", "We met the {NAME} So we left."),
+    ("He is on Maple Dr. Back then it was new.", "He is on {NAME} Dr. Back then it was new."),
+    ("Yesterday Dr. Long came.", "Yesterday {NAME} came."),
+    ("Dr. Will Smith and Dr. An Tran came.", "{NAME} and {NAME} came."),
+    ("We saw my Dr. He Zhang today.", "We saw my {NAME} today."),
+    ("I saw the Rev. Long today.", "I saw the {NAME} today."),
+    ("I saw Deshawn March, 2024.", "I saw {NAME} March, 2024."),
+    ("I saw Deshawn May, 12, on Friday.", "I saw {NAME}, 12, on Friday."),
+    ("the dr. may let us in and my dr. call was short.",
+     "the dr. may let us in and my dr. call was short."),
+    ("we like dr. long and mr. best.", "we like {NAME} and {NAME}."),
+    ("I sat near JD Long.", "I sat near {NAME}."),
+    ("I asked Deshawn He’s coming.", "I asked {NAME} He’s coming."),
+])
+def test_a_sentence_end_a_date_or_a_contraction_ends_the_name(text: str, masked: str) -> None:
+    redacted = build_redactor_if_enabled("guard-native").redact_inbound(text).text
+    assert re.sub(r"_\d+", "", redacted) == masked
+
+
+def test_a_kept_name_with_an_everyday_ending_is_kept_whole() -> None:
+    from vicary.sources import SourceAllowlist
+
+    text = "I like Priya Young and Jackson High."
+    keep = {"Priya Young", "Jackson"}
+    assert mask_candidates(text, given_name=_known_first, keep=keep)[0] == text
+    sources = SourceAllowlist(["Priya Young", "Jackson"])
+    assert mask_candidates(text, given_name=_known_first, sources=sources)[0] == text
+    text = "We go to Akron High."
+    assert mask_candidates(text, given_name=_known_first, settlement=lambda n: n == "Akron",
+                           keep={"Akron High"})[0] == text
 
 
 def test_a_settlement_beats_the_landmark_suffix() -> None:

@@ -1404,4 +1404,27 @@ class FirstPersonTieTest < Minitest::Test
     seed = list_cands(text, "quiet")
     assert_equal [], Vicary::Candidates.inverted_name_halves(text, seed, seed, given_name: ->(n) { n == "quiet" })
   end
+
+  def test_an_everyday_word_after_a_name_is_its_surname_and_a_kept_or_place_name_keeps_its_ending
+    masked = lambda do |text, **options|
+      Vicary.redact(text, {}, **options).gsub(/\{([A-Z]+)_\d+\}/, '{\1}')
+    end
+    essay = "In the novel by Charles Dickens, set in London, the story is full of kayaking, " \
+            "and the kayaking lasts. I saw Zorvath there."
+    {
+      "I met Priya Young and Zorvath Long at camp." => "I met {NAME} and {NAME} at camp.",
+      "I met Priya’s Good dog and James' Best friend." => "I met {NAME} Good dog and {NAME}' Best friend.",
+      "I met Priya Good-hearted folk." => "I met {NAME} Good-hearted folk.",
+      "I told Coach High." => "I told {NAME}.",
+      "The Laughter Way is fun." => "The {NAME} Way is fun.",
+      "We go to Akron High." => "We go to {LOCATION} High."
+    }.each { |text, expected| assert_equal expected, masked.call(text) }
+    assert_equal "{NAME} Kayaking Day", masked.call("Zorvath Kayaking Day\n\n#{essay}").lines.first.chomp
+    kept = "I like Priya Young and Jackson High."
+    assert_equal kept, masked.call(kept, keep: Set["Priya Young", "Jackson"])
+    assert_equal kept, masked.call(kept, sources: ["Priya Young", "Jackson"])
+    coach = { notable: ->(name) { name.downcase == "coach" }, given_name: ->(_) { false } }
+    assert_equal "I met {NAME}.", Vicary::Candidates.mask_candidates("I met Coach High.", coach).first
+    assert_equal "We go to Akron High.", masked.call("We go to Akron High.", keep: Set["Akron High"])
+  end
 end

@@ -8,6 +8,16 @@
 - `words_before_a_landmark`, a twelfth word list a host can extend or replace through `lists`: 10,923 words that at least two US places put right before a landmark word, measured from GeoNames (geonames.org, CC BY 4.0).
 - The cost: a place no list has can now be masked when nothing around it says it is a place. "I love Zilker Park" is masked and "We went to Zilker Park" is not. A first name that is also a word places are named with ("Min Park", "Sun Park") stays readable unless the sentence says it is a person ("Min Park told me"). Of 32,814 real essays, 6 gained a mask, all on misspelled places ("Niagra Falls").
 
+### People whose surname is an everyday word
+
+- "Emma Young", "Mr. Long" and "Emma's friend Zorvath Day" are now masked whole, in all three ports. Before, the first name was masked and the surname stayed: "{NAME} Young". 41 words count as surnames here, such as Young, Long, Day, May, Small, Best and Good.
+- How much it takes depends on the word. Young, Long or Best joins any name before it. A place or date word (Day, May, House, High) joins a name from the first-name list, or a name the sentence already gives away, by itself or by what follows ("Zorvath Day told me"). "Pajama Day was fun" stays. Do, He, Her and other small words join only a first name on the list.
+- A famous name or a town keeps its ending readable: "Lincoln High", "Robinson August".
+- A sentence end, a date and "He's" end the name before the word: "my Coach. Long days", "the Dr. He was nice", "Maple Dr. Back then", "Sarah March 3". So "Dr. Will" and other small words alone after "Dr." stay readable; "Dr. Will Smith" is masked whole.
+- Of 800 made-up names per row, drawn by how common the surname is, the surname stayed readable in 85 after a listed first name (was 800), 206 after an unlisted one (was 800) and 108 after a title (was 755). Most of the rest are words left out on purpose because they are rarely surnames in essays, such as New and Christmas.
+- The cost: of 32,814 real essays, 65 change. Most lose a stray surname, and "{NAME} High School" can become "{NAME} School". On 20,580 held-out identifiers, misses as typed go from 595 to 579 and none is new.
+- Still missed: surnames in all capitals beside a mixed-case first name, and lowercase "emma young".
+
 ## 0.6.0 — 2026-12-28
 
 ### Identifiers and names masked by the words around them, in any case

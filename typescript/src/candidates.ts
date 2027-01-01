@@ -346,7 +346,7 @@ export const SENTENCE_BREAK = rx(
  * wider list costs precision everywhere for no recall.
  */
 export const TITLE_ABBREVIATIONS: ReadonlySet<string> = new Set([
-  "mr", "mrs", "ms", "dr", "prof", "rev", "fr", "sr", "jr", "st",
+  "mr", "mrs", "ms", "mx", "dr", "prof", "rev", "fr", "sr", "jr", "st",
   "sgt", "capt", "lt", "col", "gen", "gov", "sen", "rep", "hon",
 ]);
 
@@ -874,6 +874,74 @@ export function isPublicLandmark(name: string): boolean {
   return classifyTags(splitWs(name)).has("LANDMARK");
 }
 
+/** Whether `token` is a capitalised everyday word many people bear as a surname. */
+function isAnEverydaySurname(token: string, small = true): boolean {
+  const word = fold(token);
+  const first = token.slice(0, 1);
+  return (
+    isUpper(first) && !isUpper(token) &&
+    (EVERYDAY_SURNAMES.has(word) || EVERYDAY_PLACE_SURNAMES.has(word) ||
+      (small && SMALL_WORD_SURNAMES.has(word)))
+  );
+}
+
+/** One space and the word after it: a line break or a full stop never joins a surname. */
+const NEXT_WORD_RE = new RegExp(` (?!(?:March|May|June|August)(?: [0-9]|, [0-9]{4})|He['’]s)([${LETTER}]+(?:['’]s)?)(?!['’]?[${LETTER}-])`, "y");
+
+/** The everyday-word surname right after `run`: "Young" in "Emma Young won". */
+function everydaySurnameAfter(
+  text: string,
+  end: number,
+  run: readonly string[],
+  givenName: GivenNameOracle | undefined,
+): string | undefined {
+  NEXT_WORD_RE.lastIndex = end;
+  const word = NEXT_WORD_RE.exec(text)?.[1];
+  const last = run.at(-1)!;
+  if (word === undefined || (isUpper(last) && last.length > 2) || /['’]s?$/.test(last)) return undefined;
+  const head = fold(last);
+  const listed = givenName?.(head) ?? false;
+  if (!isAnEverydaySurname(word, listed)) return undefined;
+  return listed || !isACommonLowerCaseWord(head) ? word : undefined;
+}
+
+/** Titles that are also nouns: after a determiner, "the Dr." is not the start of a name. */
+const NOUN_TITLES: ReadonlySet<string> = new Set(["dr", "prof", "sgt", "capt"]);
+const DETERMINER_BEFORE = new RegExp(
+  `(?<![${LETTER}'’-])(?:[Tt]he|[Aa]n?|[Mm]y|[Yy]our|[Hh]is|[Hh]er|[Oo]ur|[Tt]heir)[ \\t\\r\\n]+$`,
+);
+
+/** The capitalised word before "Dr.", and a preposition before that: "on Maple Dr.". */
+const STREET_BEFORE = new RegExp(
+  `(?<![${LETTER}'’-])((?:on|at|off|down|along|near)[ \\t\\r\\n]+)?([${UPPER}][${LETTER}'’-]*)[ \\t\\r\\n]+$`,
+);
+
+/**
+ * Whether `title` ends a phrase instead of opening a name: "the dr. may", or the street
+ * in "Oak Hill Dr. Young people" and "on Maple Dr. Back then".
+ */
+function titlesANoun(title: string, before: string): boolean {
+  const bare = strip(title.toLowerCase(), ".,");
+  if (NOUN_TITLES.has(bare) && DETERMINER_BEFORE.test(before)) return true;
+  const street = bare === "dr" ? STREET_BEFORE.exec(before) : null;
+  return street !== null && (street[1] !== undefined || !isStop(street[2]!));
+}
+
+/**
+ * Whether the title at `index` makes the word after it a surname: "Mr. Long", but not
+ * across a sentence end ("my Coach. Long days", "saw the Dr. He was nice"). A full name
+ * always counts: "Dr. Will Smith".
+ */
+function titlesAnEverydaySurname(tokens: readonly string[], index: number, before: string): boolean {
+  const title = tokens[index]!;
+  const word = tokens[index + 1]!;
+  const bare = strip(title.toLowerCase(), ".,");
+  if (title.endsWith(".") && !TITLE_ABBREVIATIONS.has(bare)) return false;
+  if (index + 2 < tokens.length && !isStop(tokens[index + 2]!)) return isAnEverydaySurname(word, true);
+  if (index === 0 && NOUN_TITLES.has(bare) && DETERMINER_BEFORE.test(before)) return false;
+  return isAnEverydaySurname(word, !title.endsWith(".") || bare !== "dr");
+}
+
 /**
  * Drop stoplisted tokens, splitting the span where one sits inside it.
  *
@@ -885,11 +953,13 @@ export function isPublicLandmark(name: string): boolean {
  * The exception is an honorific introducing a name. "Mrs" and "Dr" are in the
  * stoplist so that a bare "Mrs." cannot become a candidate on its own, but "Mrs.
  * Okonkwo" has to stay whole: masking only the surname leaves the relationship and
- * the surname's position in the text.
+ * the surname's position in the text. The word it introduces may be an everyday
+ * one: "Mr. Long", "Coach Young".
  */
 export function trim(
   tokens: readonly string[],
   phonetic: ReadonlySet<string> = new Set(),
+  before = "",
 ): string[][] {
   const runs: string[][] = [];
   let current: string[] = [];
@@ -900,14 +970,18 @@ export function trim(
     const introducesAName =
       honorificSet.has(strip(token.toLowerCase(), ".,")) &&
       index + 1 < tokens.length &&
-      !isStop(tokens[index + 1]!);
+      (!isStop(tokens[index + 1]!) || titlesAnEverydaySurname(tokens, index, before));
+    const introduced =
+      index > 0 &&
+      honorificSet.has(strip(tokens[index - 1]!.toLowerCase(), ".,")) &&
+      titlesAnEverydaySurname(tokens, index - 1, before);
     // A spelled stop word, except a particle INSIDE a run: "Maria de Cruz" keeps
     // its `de` however the rest of the document spells "the".
     const spelledStop =
       phonetic.size > 0 &&
       phonetic.has(fold(token)) &&
       !(index > 0 && index < tokens.length - 1 && PARTICLES.includes(token));
-    if ((isStop(token) || spelledStop) && !introducesAName) {
+    if ((isStop(token) || spelledStop) && !introducesAName && !introduced) {
       if (current.length > 0) {
         runs.push(current);
         current = [];
@@ -2675,6 +2749,23 @@ export const SURNAME_LANDMARKS: ReadonlySet<string> = new Set([
   "park", "wall", "lake", "temple", "castle", "falls", "arena", "bridge",
   "valley", "tower", "trail", "mountain", "island", "river", "sea",
 ]);
+/**
+ * Stop-listed words over 3,000 people bear as a surname (2010 census), read as the
+ * surname right after a first name ("Emma Young") or a title ("Mr. Long").
+ */
+export const EVERYDAY_SURNAMES: ReadonlySet<string> = new Set([
+  "young", "long", "short", "small", "best", "good", "low", "hard", "true", "back",
+  "read", "call", "parent", "friend", "person", "weeks", "million", "look",
+]);
+/** The same, for words that as often end a place, a date or a nationality ("Lincoln High"). */
+export const EVERYDAY_PLACE_SURNAMES: ReadonlySet<string> = new Set([
+  "day", "may", "house", "high", "way", "place", "french", "english",
+  "irish", "march", "june", "august",
+]);
+/** The same, for small words: a surname only after a listed first name or a title. */
+export const SMALL_WORD_SURNAMES: ReadonlySet<string> = new Set([
+  "do", "he", "her", "to", "see", "an", "so", "will", "still", "more", "just",
+]);
 /** Right before a place and hardly ever before a person: "talked to" and "yelled at" take a person, so "to" and "at" need a verb. */
 const LANDMARK_PLACE_BEFORE = rx(
   `(?<![${LETTER}'’-])(?:the|an?|every|each|another|any|local|nearby|nearest|in|inside|across|explor(?:e|es|ed|ing)|(?:go|goes|going|went|gone|drive|drives|drove|driving|trips?|hik(?:e|es|ed|ing)|bik(?:e|es|ed|ing)|travel(?:s|ed|led|ing|ling)?)\\s+to|(?:camp(?:s|ed|ing)?|fish(?:ed|ing)?|swim(?:s|ming)?|swam|hik(?:e|es|ed|ing)|picnic(?:s|ked|king)?|vacation(?:s|ed|ing)?|part(?:y|ies)|day|weekend)\\s+(?:at|on|by|near)|walk(?:s|ed|ing)?\\s+(?:around|along)|(?:lives?|lived|living|house|home|school|town)(?:\\s+(?:is|was))?\\s+(?:near|around|by|along))\\s+$`,
@@ -2725,6 +2816,33 @@ function inAPersonFrame(text: string, c: Candidate): boolean {
   LANDMARK_PERSON_AFTER.lastIndex = c.end;
   return LANDMARK_PERSON_BEFORE.test(before) ||
     (LANDMARK_PERSON_AFTER.test(text) && !LANDMARK_OBJECT_BEFORE.test(before));
+}
+
+/**
+ * `c`, or only its head where its last word is no surname: "Lincoln High", "China
+ * August". `keeps` says which names stay readable on their own.
+ */
+export function withoutAnEverydayEnding(
+  text: string,
+  c: Candidate,
+  keeps: (name: string) => boolean,
+  givenName?: GivenNameOracle,
+  settlement?: SettlementOracle,
+): Candidate {
+  const cut = c.text.lastIndexOf(" ");
+  const last = c.text.slice(cut + 1);
+  if (cut <= 0 || !isAnEverydaySurname(last) || keeps(c.text)) return c;
+  const head = c.text.slice(0, cut);
+  const words = surnameTokens(head);
+  if ((activeLists()?.honorificSet ?? HONORIFIC_SET).has(words[0]!)) return c;
+  if (!keeps(head) && settlement?.(head) !== true) return c;
+  if (
+    inAPersonFrame(text, c) ||
+    (EVERYDAY_SURNAMES.has(fold(last)) && givenName?.(words.at(-1)!) === true)
+  ) {
+    return c;
+  }
+  return { text: head, start: c.start, end: c.start + head.length, kind: classify(splitWs(head), settlement) };
 }
 
 /** Whether a landmark-shaped `name` ("Priya Park", "Mr. Lake") is a person here. */
@@ -3091,7 +3209,8 @@ const TITLED_WORD_RE = new RegExp(
  * route seeds on the given-name tier, so a surname alone never reaches it, and
  * the capitalised route needs the capital the writer left off. A title is the one
  * place the word after it is a name whatever its case, so the span is the title
- * and that one word. A stop word or a single letter after the title is skipped.
+ * and that one word. A stop word or a single letter after the title is skipped,
+ * unless many people bear it as a surname ("mr. long").
  */
 export function findTitledLowercaseCandidates(
   text: string,
@@ -3103,7 +3222,11 @@ export function findTitledLowercaseCandidates(
     const word = match[1]!;
     const start = match.index!;
     const end = start + match[0].length;
-    if (word.length < 2 || isStop(word.toLowerCase()) || isProtected(start, end)) {
+    const lowered = word.toLowerCase();
+    const everyday =
+      (EVERYDAY_SURNAMES.has(fold(lowered)) || EVERYDAY_PLACE_SURNAMES.has(fold(lowered))) &&
+      !titlesANoun(splitWs(match[0])[0]!, text.slice(Math.max(0, start - 40), start));
+    if (word.length < 2 || (isStop(lowered) && !everyday) || isProtected(start, end)) {
       continue;
     }
     out.push({
@@ -3582,7 +3705,7 @@ export function findCandidates(
     // A long all-caps run means the capitalisation told us nothing, so the
     // stoplist is carrying the whole decision. Recorded here rather than
     // silently: this is where the allcaps frame's misses come from.
-    for (let run of trim(tokens, phonetic)) {
+    for (let run of trim(tokens, phonetic, text.slice(Math.max(0, match.index - 8), match.index))) {
       if (run.length === 0) continue;
       let joined = run.join(" ");
       // Locate the run inside the original span so offsets stay exact.
@@ -3591,6 +3714,18 @@ export function findCandidates(
       let start = match.index + offset;
       if (isProtected(start, start + joined.length)) continue;
       if (isALetterNotAName(text, start, start + joined.length)) continue;
+      let surname = everydaySurnameAfter(text, start + joined.length, run, givenName);
+      // "Milky Way", "Car-Free Day": a place or date word is no evidence of a name,
+      // so an unlisted head is judged alone and takes the word after.
+      if (
+        surname !== undefined &&
+        (EVERYDAY_SURNAMES.has(fold(surname)) || givenName?.(fold(run.at(-1)!)) === true)
+      ) {
+        run = [...run, surname];
+        joined = `${joined} ${surname}`;
+        surname = undefined;
+      }
+      const headEnd = start + joined.length;
       const inAHeading =
         lowerCased.size > 0 && inAHeadingUnrelated(text, start, start + joined.length, headings);
       // Title case capitalises every word of a heading, so "Love Conquers"
@@ -3625,7 +3760,10 @@ export function findCandidates(
         ) &&
         // ...except a sentence-initial subject of a verb a person does, which is
         // masked unless a title, a genre word or the sources vouch for it.
-        !subjectOfAClause(run, start, start + joined.length, text, starts, emphasis)
+        !subjectOfAClause(
+          run, start, start + joined.length + (surname === undefined ? 0 : surname.length + 1),
+          text, starts, emphasis,
+        )
       ) {
         continue;
       }
@@ -3642,6 +3780,10 @@ export function findCandidates(
         )
       ) {
         continue;
+      }
+      if (surname !== undefined && start + joined.length === headEnd) {
+        run = [...run, surname];
+        joined = `${joined} ${surname}`;
       }
       // A *trailing* apostrophe is the closing quote, not part of the name. The
       // candidate pattern treats `'` as a name character so O'Brien survives,
@@ -3914,7 +4056,14 @@ export function candidatesToMask(
       ? undefined
       : new LiteraryEvidence(literaryText ?? text, notabilityTier, cueWindow);
   const loweredKeep = new Set([...keep].map((k) => k.toLowerCase()));
-  const generated = generate(text, options);
+  const fromSources =
+    sources && new DocumentSources(sources, text, namesSomeoneTheWriterKnows, isACommonLowerCaseWord);
+  const staysReadable = (name: string): boolean =>
+    loweredKeep.has(surnameTokens(name).join(" ")) ||
+    fromSources?.keeps(name) === true ||
+    notable?.(name) === true;
+  const generated = generate(text, options).map((c) =>
+    withoutAnEverydayEnding(text, c, staysReadable, givenName, settlement));
   const contributed =
     candidateSource === undefined
       ? []
@@ -3945,8 +4094,6 @@ export function candidatesToMask(
   // languages and ties are NOT reversed, which is what keeps the minter handing
   // out the same indices as the reference.
   const ordered = [...candidates].sort((a, b) => b.start - a.start);
-  const fromSources =
-    sources && new DocumentSources(sources, text, namesSomeoneTheWriterKnows, isACommonLowerCaseWord);
   const landmarkMemo = new Map<string, boolean>();
   const landmarkMentions = new Map<string, Candidate[]>();
   const landmarkPerson = (name: string): boolean => {

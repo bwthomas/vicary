@@ -252,6 +252,26 @@ _SURNAME_LANDMARKS: frozenset[str] = frozenset(
     }
 )
 
+#: Stop-listed words over 3,000 people bear as a surname (2010 census), read as the
+#: surname right after a first name ("Emma Young") or a title ("Mr. Long").
+_EVERYDAY_SURNAMES: frozenset[str] = frozenset(
+    {
+        "young", "long", "short", "small", "best", "good", "low", "hard", "true",
+        "back", "read", "call", "parent", "friend", "person", "weeks", "million", "look",
+    }
+)
+#: The same, for words that as often end a place, a date or a nationality ("Lincoln High").
+_EVERYDAY_PLACE_SURNAMES: frozenset[str] = frozenset(
+    {
+        "day", "may", "house", "high", "way", "place", "french", "english", "irish",
+        "march", "june", "august",
+    }
+)
+#: The same, for small words: a surname only after a listed first name or a title.
+_SMALL_WORD_SURNAMES: frozenset[str] = frozenset(
+    {"do", "he", "her", "to", "see", "an", "so", "will", "still", "more", "just"}
+)
+
 #: Capitalised words that are not names, read from the vendored lexicon.
 #:
 #: Deliberately broad: this list is the only thing standing between candidate
@@ -769,8 +789,74 @@ def _classify(
     return _resolve(classify_tags(tokens, settlement)).kind or "NAME"
 
 
+def _is_an_everyday_surname(token: str, *, small: bool = True) -> bool:
+    """Whether ``token`` is a capitalised everyday word many people bear as a surname."""
+    word = _fold(token)
+    return token[:1].isupper() and not token.isupper() and (
+        word in _EVERYDAY_SURNAMES or word in _EVERYDAY_PLACE_SURNAMES
+        or (small and word in _SMALL_WORD_SURNAMES))
+
+
+#: One space and the word after it: a line break or a full stop never joins a surname,
+#: and neither does a date ("Sarah March 3") or a contraction ("I asked Max He's in").
+_NEXT_WORD_RE = re.compile(
+    r" (?!(?:March|May|June|August)(?: [0-9]|, [0-9]{4})|He['’]s)"
+    rf"([{_LETTER}]+(?:['’]s)?)(?!['’]?[{_LETTER}-])")
+
+
+#: Titles that are also nouns: after a determiner, "the Dr." is not the start of a name.
+_NOUN_TITLES: frozenset[str] = frozenset({"dr", "prof", "sgt", "capt"})
+_DETERMINER_BEFORE = re.compile(
+    rf"(?<![{_LETTER}'’-])(?:[Tt]he|[Aa]n?|[Mm]y|[Yy]our|[Hh]is|[Hh]er|[Oo]ur|[Tt]heir)"
+    r"[ \t\r\n]+\Z")
+#: The capitalised word before "Dr.", and a preposition before that: "on Maple Dr.".
+_STREET_BEFORE = re.compile(
+    rf"(?<![{_LETTER}'’-])((?:on|at|off|down|along|near)[ \t\r\n]+)?"
+    rf"([{_UPPER}][{_LETTER}'’-]*)[ \t\r\n]+\Z")
+
+
+def _titles_a_noun(title: str, before: str) -> bool:
+    """Whether ``title`` ends a phrase instead of opening a name: "the dr. may", or the
+    street in "Oak Hill Dr. Young people" and "on Maple Dr. Back then"."""
+    bare = title.lower().strip(".,")
+    if bare in _NOUN_TITLES and _DETERMINER_BEFORE.search(before):
+        return True
+    street = _STREET_BEFORE.search(before) if bare == "dr" else None
+    return street is not None and bool(street.group(1) or not _is_stop(street.group(2)))
+
+
+def _titles_an_everyday_surname(tokens: list[str], index: int, before: str) -> bool:
+    """Whether the title at ``index`` makes the word after it a surname: "Mr. Long", but
+    not across a sentence end ("my Coach. Long days", "saw the Dr. He was nice"). A full
+    name always counts: "Dr. Will Smith"."""
+    title, word = tokens[index], tokens[index + 1]
+    bare = title.lower().strip(".,")
+    if title.endswith(".") and bare not in _TITLE_ABBREVIATIONS:
+        return False
+    if index + 2 < len(tokens) and not _is_stop(tokens[index + 2]):
+        return _is_an_everyday_surname(word)
+    if index == 0 and bare in _NOUN_TITLES and _DETERMINER_BEFORE.search(before):
+        return False
+    return _is_an_everyday_surname(word, small=not title.endswith(".") or bare != "dr")
+
+
+def _everyday_surname_after(
+    text: str, end: int, run: list[str], given_name: GivenNameOracle | None,
+) -> str | None:
+    """The everyday-word surname right after ``run``: "Young" in "Emma Young won"."""
+    found = _NEXT_WORD_RE.match(text, end)
+    if found is None or run[-1].isupper() and len(run[-1]) > 2 or (
+            run[-1].endswith(("'", "’", "'s", "’s"))):
+        return None
+    head = _fold(run[-1])
+    listed = given_name is not None and given_name(head)
+    if not _is_an_everyday_surname(found.group(1), small=listed):
+        return None
+    return found.group(1) if listed or not is_a_common_lower_case_word(head) else None
+
+
 def _trim(
-    tokens: list[str], phonetic: frozenset[str] = frozenset(),
+    tokens: list[str], phonetic: frozenset[str] = frozenset(), before: str = "",
 ) -> list[list[str]]:
     """Drop stoplisted tokens, splitting the span where one sits inside it.
 
@@ -782,11 +868,15 @@ def _trim(
     The exception is an honorific introducing a name. ``Mrs`` and ``Dr`` are in
     the stoplist so that a bare "Mrs." cannot become a candidate on its own, but
     "Mrs. Okonkwo" has to stay whole: masking only the surname leaves the
-    relationship and the surname's position in the text.
+    relationship and the surname's position in the text. The word it introduces may
+    be an everyday one: "Mr. Long", "Coach Young".
 
     ``phonetic`` is :func:`phonetic_function_words` for the document: spellings
     read as stop words here. Except a particle *inside* a run — "Maria de Cruz"
     keeps its ``de`` however the rest of the document spells "the".
+
+    ``before`` is the text right before the span, which tells "the Dr. He" from
+    "Dr. He".
     """
     runs: list[list[str]] = []
     current: list[str] = []
@@ -796,12 +886,17 @@ def _trim(
         introduces_a_name = (
             token.lower().strip(".,") in honorific_set
             and index + 1 < len(tokens)
-            and not _is_stop(tokens[index + 1])
+            and (not _is_stop(tokens[index + 1])
+                 or _titles_an_everyday_surname(tokens, index, before))
+        )
+        introduced = (
+            index > 0 and tokens[index - 1].lower().strip(".,") in honorific_set
+            and _titles_an_everyday_surname(tokens, index - 1, before)
         )
         spelled_stop = bool(phonetic) and _fold(token) in phonetic and not (
             0 < index < len(tokens) - 1 and token in _PARTICLES
         )
-        if (_is_stop(token) or spelled_stop) and not introduces_a_name:
+        if (_is_stop(token) or spelled_stop) and not (introduces_a_name or introduced):
             if current:
                 runs.append(current)
                 current = []
@@ -1054,7 +1149,7 @@ def capitalisation_habit(
 #: sentence ends, but nothing follows them that this set exists to protect, and a
 #: wider list costs precision everywhere for no recall.
 _TITLE_ABBREVIATIONS: frozenset[str] = frozenset({
-    "mr", "mrs", "ms", "dr", "prof", "rev", "fr", "sr", "jr", "st",
+    "mr", "mrs", "ms", "mx", "dr", "prof", "rev", "fr", "sr", "jr", "st",
     "sgt", "capt", "lt", "col", "gen", "gov", "sen", "rep", "hon",
 })
 
@@ -2093,12 +2188,16 @@ def _find_titled_lowercase_candidates(
     A title is the one place the word after it is a name whatever its case, so
     the title stands in for both: the span is the title and that one word, as the
     capitalised route masks "Mrs. Alvarez" whole. A stop word or a single letter
-    after the title ("mr. and mrs. smith") is not a name, and the scan moves on.
+    after the title ("mr. and mrs. smith") is not a name, and the scan moves on,
+    unless many people bear it as a surname ("mr. long").
     """
     out: list[Candidate] = []
     for match in _TITLED_WORD_RE.finditer(text):
         word = match.group(1)
-        if len(word) < 2 or _is_stop(word.lower()) or protected(match.start(), match.end()):
+        everyday = _is_an_everyday_surname(word.capitalize(), small=False) and not _titles_a_noun(
+            _ws.split(match.group(0))[0], text[max(0, match.start() - 40):match.start()])
+        if len(word) < 2 or (_is_stop(word.lower()) and not everyday) or protected(
+                match.start(), match.end()):
             continue
         joined = match.group(0)
         out.append(Candidate(text=joined, start=match.start(), end=match.end(),
@@ -2522,7 +2621,7 @@ def find_candidates(
         # A long all-caps run means the capitalisation told us nothing, so the
         # stoplist is carrying the whole decision. Recorded here rather than
         # silently: this is where the allcaps frame's misses come from.
-        for run in _trim(tokens, phonetic):
+        for run in _trim(tokens, phonetic, text[max(0, match.start() - 8):match.start()]):
             if not run:
                 continue
             joined = " ".join(run)
@@ -2535,6 +2634,13 @@ def find_candidates(
                 continue
             if is_a_letter_not_a_name(text, start, start + len(joined)):
                 continue
+            surname = _everyday_surname_after(text, start + len(joined), run, given_name)
+            # "Milky Way", "Car-Free Day": a place or date word is no evidence of a
+            # name, so an unlisted head is judged alone and takes the word after.
+            if surname is not None and (_fold(surname) in _EVERYDAY_SURNAMES or (
+                    given_name is not None and given_name(_fold(run[-1])))):
+                run, joined, surname = [*run, surname], f"{joined} {surname}", None
+            head_end = start + len(joined)
             in_a_heading = bool(lower_cased) and _in_a_heading_unrelated(
                 text, start, start + len(joined), headings)
             # Title case capitalises every word of a heading, so "Love Conquers"
@@ -2564,7 +2670,9 @@ def find_candidates(
                 run, start, starts, emphasis, headings,
                 written_as_a_capital, given_name, given_name_corroboration,
             ) and not _subject_of_a_clause(
-                run, start, start + len(joined), text, starts, emphasis,
+                run, start,
+                start + len(joined) + (len(surname) + 1 if surname is not None else 0),
+                text, starts, emphasis,
             ):
                 continue
             # ...and the other half of the same question, for the capital the
@@ -2578,6 +2686,8 @@ def find_candidates(
                         given_name,
                     )):
                 continue
+            if surname is not None and start + len(joined) == head_end:
+                run, joined = [*run, surname], f"{joined} {surname}"
             # A *trailing* apostrophe is the closing quote, not part of the name.
             # The candidate pattern treats `'` as a name character so O'Brien
             # survives, which also means "words like 'Terrence'" arrives as
@@ -2799,6 +2909,31 @@ def _in_a_place_frame(text: str, c: Candidate) -> bool:
     before = text[max(0, c.start - _LANDMARK_BEFORE_REACH):c.start]
     return (_PLACE_BEFORE.search(before) is not None
             or _PLACE_AFTER.match(text, c.end) is not None)
+
+
+def without_an_everyday_ending(
+    text: str, c: Candidate,
+    keeps: Callable[[str], bool],
+    given_name: GivenNameOracle | None = None,
+    settlement: SettlementOracle | None = None,
+) -> Candidate:
+    """``c``, or only its head where its last word is no surname: "Lincoln High",
+    "China August". ``keeps`` says which names stay readable on their own."""
+    head, _, last = c.text.rpartition(" ")
+    if not head or not _is_an_everyday_surname(last) or keeps(c.text):
+        return c
+    words = _surname_tokens(head)
+    swapped = _lists.active()
+    if words[0] in (_HONORIFIC_SET if swapped is None else swapped.honorific_set):
+        return c
+    if not (keeps(head) or (settlement is not None and settlement(head))):
+        return c
+    if _in_a_person_frame(text, c) or (
+            _fold(last) in _EVERYDAY_SURNAMES
+            and given_name is not None and given_name(words[-1])):
+        return c
+    return Candidate(text=head, start=c.start, end=c.start + len(head),
+                     kind=_classify(_ws.split(head), settlement))
 
 
 def landmark_shaped_person(
@@ -3834,6 +3969,15 @@ def candidates_to_mask(
         title_relation_refusal=title_relation_refusal,
         mid_sentence_corroboration=mid_sentence_corroboration,
     )
+    from_sources = DocumentSources(sources, text) if sources is not None else None
+
+    def stays_readable(name: str) -> bool:
+        return (" ".join(_surname_tokens(name)) in lowered_keep
+                or (from_sources is not None and from_sources.keeps(name))
+                or (notable is not None and notable(name)))
+
+    candidates = [without_an_everyday_ending(text, c, stays_readable, given_name, settlement)
+                  for c in candidates]
     contributed: list[Candidate] = []
     if candidate_source is not None:
         contributed = check_contributions(text, candidate_source(text), candidate_source)
@@ -3886,7 +4030,6 @@ def candidates_to_mask(
         )
         if notability_tier is not None else None
     )
-    from_sources = DocumentSources(sources, text) if sources is not None else None
     masked: list[Candidate] = []
     # Native spans the keep list, the document's sources, the landmark/settlement
     # table, notability or surname corroboration kept; a source span wholly inside

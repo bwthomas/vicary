@@ -328,7 +328,7 @@ module Vicary
     # not sentence ends, but nothing follows them that this set exists to protect,
     # and a wider list costs precision everywhere for no recall.
     TITLE_ABBREVIATIONS = Set.new(%w[
-      mr mrs ms dr prof rev fr sr jr st
+      mr mrs ms mx dr prof rev fr sr jr st
       sgt capt lt col gen gov sen rep hon
     ]).freeze
 
@@ -1528,6 +1528,24 @@ module Vicary
     SURNAME_LANDMARKS = Set.new(%w[
       park wall lake temple castle falls arena bridge valley tower trail mountain island river sea
     ]).freeze
+    # Stop-listed words over 3,000 people bear as a surname (2010 census), read as the
+    # surname right after a first name ("Emma Young") or a title ("Mr. Long").
+    EVERYDAY_SURNAMES = Set.new(%w[
+      young long short small best good low hard true back read call parent friend person weeks million look
+    ]).freeze
+    # The same, for words that as often end a place, a date or a nationality ("Lincoln High").
+    EVERYDAY_PLACE_SURNAMES = Set.new(%w[
+      day may house high way place french english irish march june august
+    ]).freeze
+    # The same, for small words: a surname only after a listed first name or a title.
+    SMALL_WORD_SURNAMES = Set.new(%w[do he her to see an so will still more just]).freeze
+    # One space and the word after it: a line break or a full stop never joins a surname.
+    NEXT_WORD_RE = /\G (?!(?:March|May|June|August)(?: [0-9]|, [0-9]{4})|He['’]s)([#{LETTER}]+(?:['’]s)?)(?!['’]?[#{LETTER}-])/
+    # Titles that are also nouns: after a determiner, "the Dr." is not the start of a name.
+    NOUN_TITLES = Set.new(%w[dr prof sgt capt]).freeze
+    DETERMINER_BEFORE = /(?<![#{LETTER}'’-])(?:[Tt]he|[Aa]n?|[Mm]y|[Yy]our|[Hh]is|[Hh]er|[Oo]ur|[Tt]heir)[ \t\r\n]+\z/
+    # The capitalised word before "Dr.", and a preposition before that: "on Maple Dr.".
+    STREET_BEFORE = /(?<![#{LETTER}'’-])((?:on|at|off|down|along|near)[ \t\r\n]+)?([#{UPPER}][#{LETTER}'’-]*)[ \t\r\n]+\z/
     # Right before a place and hardly ever before a person: "talked to" and "yelled at" take a person, so "to" and "at" need a verb.
     LANDMARK_PLACE_BEFORE = /(?<![#{LETTER}'’-])(?:the|an?|every|each|another|any|local|nearby|nearest|in|inside|across|explor(?:e|es|ed|ing)|(?:go|goes|going|went|gone|drive|drives|drove|driving|trips?|hik(?:e|es|ed|ing)|bik(?:e|es|ed|ing)|travel(?:s|ed|led|ing|ling)?)#{WS}+to|(?:camp(?:s|ed|ing)?|fish(?:ed|ing)?|swim(?:s|ming)?|swam|hik(?:e|es|ed|ing)|picnic(?:s|ked|king)?|vacation(?:s|ed|ing)?|part(?:y|ies)|day|weekend)#{WS}+(?:at|on|by|near)|walk(?:s|ed|ing)?#{WS}+(?:around|along)|(?:lives?|lived|living|house|home|school|town)(?:#{WS}+(?:is|was))?#{WS}+(?:near|around|by|along))#{WS}+\z/i
     # Right after a place: "was crowded", "is my favorite place", but not "is a park ranger".
@@ -1764,6 +1782,50 @@ module Vicary
         classify_tags(words(name)).include?("LANDMARK")
       end
 
+      # Whether `token` is a capitalised everyday word many people bear as a surname.
+      def an_everyday_surname?(token, small: true)
+        word = fold(token)
+        upper?(token[0, 1]) && !upper?(token) &&
+          (EVERYDAY_SURNAMES.include?(word) || EVERYDAY_PLACE_SURNAMES.include?(word) ||
+            (small && SMALL_WORD_SURNAMES.include?(word)))
+      end
+
+      # Whether the title at `index` makes the word after it a surname: "Mr. Long", but
+      # not across a sentence end ("my Coach. Long days", "saw the Dr. He was nice"). A
+      # full name always counts: "Dr. Will Smith".
+      def titles_an_everyday_surname?(tokens, index, before)
+        title = tokens[index]
+        word = tokens[index + 1]
+        bare = strip(title.downcase, ".,")
+        return false if title.end_with?(".") && !TITLE_ABBREVIATIONS.include?(bare)
+        return an_everyday_surname?(word) if index + 2 < tokens.length && !stop?(tokens[index + 2])
+        return false if index.zero? && NOUN_TITLES.include?(bare) && DETERMINER_BEFORE.match?(before)
+
+        an_everyday_surname?(word, small: !title.end_with?(".") || bare != "dr")
+      end
+
+      # Whether `title` ends a phrase instead of opening a name: "the dr. may", or the
+      # street in "Oak Hill Dr. Young people" and "on Maple Dr. Back then".
+      def titles_a_noun?(title, before)
+        bare = strip(title.downcase, ".,")
+        return true if NOUN_TITLES.include?(bare) && DETERMINER_BEFORE.match?(before)
+
+        street = bare == "dr" ? STREET_BEFORE.match(before) : nil
+        !street.nil? && (!street[1].nil? || !stop?(street[2]))
+      end
+
+      # The everyday-word surname right after `run`: "Young" in "Emma Young won".
+      def everyday_surname_after(text, finish, run, given_name)
+        word = NEXT_WORD_RE.match(text, finish)&.[](1)
+        return nil if word.nil? || (upper?(run.last) && run.last.length > 2) || run.last.match?(/['’]s?\z/)
+
+        head = fold(run.last)
+        listed = given_name&.call(head) ? true : false
+        return nil unless an_everyday_surname?(word, small: listed)
+
+        listed || !a_common_lower_case_word?(head) ? word : nil
+      end
+
       # Drop stoplisted tokens, splitting the span where one sits inside it.
       #
       # "MY BEST FRIEND DESHAWN PRITCHARD WOULD NEVER" is one match, because in
@@ -1774,12 +1836,13 @@ module Vicary
       # The exception is an honorific introducing a name. "Mrs" and "Dr" are in
       # the stoplist so that a bare "Mrs." cannot become a candidate on its own,
       # but "Mrs. Okonkwo" has to stay whole: masking only the surname leaves the
-      # relationship and the surname's position in the text.
+      # relationship and the surname's position in the text. The word it introduces
+      # may be an everyday one: "Mr. Long", "Coach Young".
       #
       # `phonetic` is `phonetic_function_words` for the document: spellings read
       # as stop words here. Except a particle *inside* a run — "Maria de Cruz"
       # keeps its `de` however the rest of the document spells "the".
-      def trim(tokens, phonetic = Set.new)
+      def trim(tokens, phonetic = Set.new, before = "")
         runs = []
         current = []
         honorific_set = Lists.active&.honorific_set || HONORIFIC_SET
@@ -1787,11 +1850,13 @@ module Vicary
           introduces_a_name =
             honorific_set.include?(strip(token.downcase, ".,")) &&
             index + 1 < tokens.length &&
-            !stop?(tokens[index + 1])
+            (!stop?(tokens[index + 1]) || titles_an_everyday_surname?(tokens, index, before))
+          introduced = index.positive? && honorific_set.include?(strip(tokens[index - 1].downcase, ".,")) &&
+                       titles_an_everyday_surname?(tokens, index - 1, before)
           spelled_stop = !phonetic.empty? && phonetic.include?(fold(token)) &&
                          !(index.positive? && index < tokens.length - 1 &&
                            PARTICLES.include?(token))
-          if (stop?(token) || spelled_stop) && !introduces_a_name
+          if (stop?(token) || spelled_stop) && !introduces_a_name && !introduced
             unless current.empty?
               runs << current
               current = []
@@ -2834,6 +2899,21 @@ module Vicary
           (LANDMARK_PERSON_AFTER.match?(text, candidate.end) && !LANDMARK_OBJECT_BEFORE.match?(before))
       end
 
+      # `candidate`, or only its head where its last word is no surname: "Lincoln High",
+      # "China August". `keeps` says which names stay readable on their own.
+      def without_an_everyday_ending(text, candidate, keeps, given_name = nil, settlement = nil)
+        head, space, last = candidate.text.rpartition(" ")
+        return candidate if space.empty? || !an_everyday_surname?(last) || keeps.call(candidate.text)
+
+        parts = surname_tokens(head)
+        return candidate if (Lists.active&.honorific_set || HONORIFIC_SET).include?(parts.first)
+        return candidate unless keeps.call(head) || settlement&.call(head)
+        return candidate if in_a_person_frame?(text, candidate) ||
+                            (EVERYDAY_SURNAMES.include?(fold(last)) && given_name&.call(parts.last))
+
+        Candidate.new(head, candidate.start, candidate.start + head.length, classify(words(head), settlement))
+      end
+
       # Whether a landmark-shaped `name` ("Priya Park", "Mr. Lake") is a person here.
       def landmark_shaped_person?(text, name, mentions, given_name = nil, known = nil)
         parts = surname_tokens(name)
@@ -3478,7 +3558,9 @@ module Vicary
           word = m[1]
           start = m.begin(0)
           stop = start + m[0].length
-          next if word.length < 2 || stop?(word.downcase) || protected_span.call(start, stop)
+          everyday = an_everyday_surname?(word.capitalize, small: false) &&
+                     !titles_a_noun?(words(m[0]).first, text[[start - 40, 0].max...start])
+          next if word.length < 2 || (stop?(word.downcase) && !everyday) || protected_span.call(start, stop)
 
           out << Candidate.new(m[0], start, stop, classify(words(m[0]), settlement))
         end
@@ -3733,7 +3815,7 @@ module Vicary
           tokens = words(span)
           # A long all-caps run means the capitalisation told us nothing, so the
           # stoplist is carrying the whole decision.
-          trim(tokens, phonetic).each do |run|
+          trim(tokens, phonetic, text[[m.begin(0) - 8, 0].max...m.begin(0)]).each do |run|
             next if run.empty?
 
             joined = run.join(" ")
@@ -3744,6 +3826,16 @@ module Vicary
             start = m.begin(0) + offset
             next if is_protected.call(start, start + joined.length)
             next if letter_not_a_name?(text, start, start + joined.length)
+
+            surname = everyday_surname_after(text, start + joined.length, run, given_name)
+            # "Milky Way", "Car-Free Day": a place or date word is no evidence of a
+            # name, so an unlisted head is judged alone and takes the word after.
+            if surname && (EVERYDAY_SURNAMES.include?(fold(surname)) || given_name&.call(fold(run.last)))
+              run += [surname]
+              joined = "#{joined} #{surname}"
+              surname = nil
+            end
+            head_end = start + joined.length
 
             in_a_heading = !lower_cased.empty? &&
                            in_a_heading_unrelated?(text, start, start + joined.length, headings)
@@ -3779,7 +3871,9 @@ module Vicary
                # ...except a sentence-initial subject of a verb a person does,
                # which is masked unless a title, a genre word or the sources
                # vouch for it.
-               !subject_of_a_clause?(run, start, start + joined.length, text, starts, emphasis)
+               !subject_of_a_clause?(run, start,
+                                     start + joined.length + (surname ? surname.length + 1 : 0),
+                                     text, starts, emphasis)
               next
             end
 
@@ -3794,6 +3888,10 @@ module Vicary
               next
             end
 
+            if surname && start + joined.length == head_end
+              run += [surname]
+              joined = "#{joined} #{surname}"
+            end
             # A *trailing* apostrophe is the closing quote, not part of the name.
             # The candidate pattern treats `'` as a name character so O'Brien
             # survives, which also means "words like 'Terrence'" arrives as
@@ -3994,7 +4092,14 @@ module Vicary
         literary = notability_tier &&
                    LiteraryEvidence.new(options[:literary_text] || text, notability_tier, literary_cue_window)
         lowered_keep = Set.new(keep.map(&:downcase))
-        candidates = find_candidates(text, options)
+        from_sources = options[:sources] && Sources::Document.new(options[:sources], text)
+        stays_readable = lambda do |name|
+          lowered_keep.include?(surname_tokens(name).join(" ")) || from_sources&.keeps?(name) ||
+            notable&.call(name)
+        end
+        candidates = find_candidates(text, options).map do |c|
+          without_an_everyday_ending(text, c, stays_readable, options[:given_name], settlement)
+        end
         source = options[:candidate_source]
         contributed = source ? check_contributions(text, source.call(text), source) : []
         candidates += contributed
@@ -4048,7 +4153,6 @@ module Vicary
         # `sort_by` is not stable, so the original position rides along as the
         # tiebreaker.
         ordered = candidates.each_with_index.sort_by { |c, i| [-c.start, i] }.map(&:first)
-        from_sources = options[:sources] && Sources::Document.new(options[:sources], text)
         # Native spans the keep list, the document's sources, the
         # landmark/settlement table, notability or surname corroboration kept; a
         # source span wholly inside one is a fragment of a kept name and is

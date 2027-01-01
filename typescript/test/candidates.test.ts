@@ -1629,3 +1629,27 @@ test("a one-word name whose full name is on the keep list stays", () => {
   assert.ok(!redact(text, none).includes("Lincoln"));
   assert.equal(redact(text, none, { keep: new Set(["Abraham Lincoln"]) }), text);
 });
+
+test("an everyday word after a name is its surname, and a kept or place name keeps its ending", () => {
+  const none = { firstName: "", lastName: "", schoolName: "" };
+  const masked = (text: string, options = {}) =>
+    redact(text, none, options).replace(/\{([A-Z]+)_\d+\}/g, "{$1}");
+  const essay = "In the novel by Charles Dickens, set in London, the story is full of kayaking, "
+    + "and the kayaking lasts. I saw Zorvath there.";
+  const cases: [string, string][] = [
+    ["I met Priya Young and Zorvath Long at camp.", "I met {NAME} and {NAME} at camp."],
+    ["I met Priya’s Good dog and James' Best friend.", "I met {NAME} Good dog and {NAME}' Best friend."],
+    ["I met Priya Good-hearted folk.", "I met {NAME} Good-hearted folk."],
+    ["I told Coach High.", "I told {NAME}."],
+    ["The Laughter Way is fun.", "The {NAME} Way is fun."],
+    ["We go to Akron High.", "We go to {LOCATION} High."],
+  ];
+  for (const [text, expected] of cases) assert.equal(masked(text), expected);
+  assert.equal(masked(`Zorvath Kayaking Day\n\n${essay}`).split("\n")[0], "{NAME} Kayaking Day");
+  const kept = "I like Priya Young and Jackson High.";
+  assert.equal(masked(kept, { keep: new Set(["Priya Young", "Jackson"]) }), kept);
+  assert.equal(masked(kept, { sources: ["Priya Young", "Jackson"] }), kept);
+  const coach = { notable: (name: string) => name.toLowerCase() === "coach", givenName: () => false };
+  assert.equal(maskCandidates("I met Coach High.", coach).text, "I met {NAME}.");
+  assert.equal(masked("We go to Akron High.", { keep: new Set(["Akron High"]) }), "We go to Akron High.");
+});

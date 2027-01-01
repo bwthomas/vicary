@@ -168,6 +168,9 @@ class PrimitivesTest < Minitest::Test
     assert_equal SPEC["suffixes"]["organization"], C::ORG_SUFFIXES.to_a.sort
     assert_equal SPEC["suffixes"]["landmark"], C::LANDMARK_SUFFIXES.to_a.sort
     assert_equal SPEC["suffixes"]["surname_landmark"], C::SURNAME_LANDMARKS.to_a.sort
+    assert_equal SPEC["suffixes"]["surname_everyday"], C::EVERYDAY_SURNAMES.to_a.sort
+    assert_equal SPEC["suffixes"]["surname_everyday_place"], C::EVERYDAY_PLACE_SURNAMES.to_a.sort
+    assert_equal SPEC["suffixes"]["surname_small_word"], C::SMALL_WORD_SURNAMES.to_a.sort
   end
 
   def test_the_specs_hand_typed_word_lists_are_this_builds_in_order

@@ -51,6 +51,9 @@ import {
   HONORIFICS,
   LANDMARK_SUFFIXES,
   SURNAME_LANDMARKS,
+  EVERYDAY_SURNAMES,
+  EVERYDAY_PLACE_SURNAMES,
+  SMALL_WORD_SURNAMES,
   LITERARY_CUES,
   LiteraryEvidence,
   LOWERCASE_MIN_TOKENS,
@@ -284,6 +287,9 @@ test("the spec's suffix lists are this build's suffix lists", () => {
   assert.deepEqual([...ORG_SUFFIXES].sort(), spec.suffixes.organization);
   assert.deepEqual([...LANDMARK_SUFFIXES].sort(), spec.suffixes.landmark);
   assert.deepEqual([...SURNAME_LANDMARKS].sort(), spec.suffixes.surname_landmark);
+  assert.deepEqual([...EVERYDAY_SURNAMES].sort(), spec.suffixes.surname_everyday);
+  assert.deepEqual([...EVERYDAY_PLACE_SURNAMES].sort(), spec.suffixes.surname_everyday_place);
+  assert.deepEqual([...SMALL_WORD_SURNAMES].sort(), spec.suffixes.surname_small_word);
 });
 
 test("the spec's hand-typed word lists are this build's, in order", () => {

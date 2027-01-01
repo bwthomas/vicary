@@ -288,6 +288,14 @@ _LANDMARK_CLUES = {
 }
 
 
+#: Every everyday word read as a surname; ``suffixes`` pins the three sets.
+_EVERYDAY = (
+    "young long short small best good low hard true back read call parent friend person "
+    "weeks million look day may house high way place french english irish march june "
+    "august do he her to see an so will still more just"
+).split()
+
+
 #: Texts every primitive is evaluated over. Chosen to exercise a named behaviour
 #: each, not for coverage of English: an all-caps sentence, a shout inside
 #: mixed-case prose, an opening quote, a hard-wrapped line that is not a heading,
@@ -473,6 +481,52 @@ PRIMITIVE_CORPUS: dict[str, str] = {
         "Park told us to stop. I love Marisol Creek State Park. We camped at\nMarisol Lake."
     ),
     **_LANDMARK_CLUES,
+    # An everyday word that is a surname right after a name or a title, one per word.
+    "everyday_surname_listed": " ".join(
+        f"I sat near Deshawn {w.capitalize()}." for w in _EVERYDAY),
+    "everyday_surname_unlisted": " ".join(
+        f"I sat near {a} {w.capitalize()}." for a, w in zip(_COINED, _EVERYDAY,
+            strict=False)),
+    "everyday_surname_titled": (
+        "Mr. Long yelled. Coach Young's whistle broke. Uncle Will came. MR. LONG LEFT. "
+        "Mr. New waved. We saw mr. long, mrs. day and mr. will. Then mr. and mrs. best came."
+    ),
+    "everyday_surname_starts": (
+        "Zorvath Young won. Quibild Day told me. Quibomar Day of fun. Plexesk May won."
+    ),
+    "everyday_surname_edges": (
+        "I met Deshawn Young's dog, 'Deshawn Best' and Deshawn Long-Smith. "
+        "I saw Deshawn. Young kids ran. "
+        "I met Marisol\nLong ago. I met Marisol  Small. I met DESHAWN Young and Deshawn YOUNG. "
+        "I met Deshawn's Good dog, Deshawn’s Young dog and Deshawn Good-hearted. "
+        "I met Deshawn Young Smith and J. Good. The College Work and Car-Free Day were fun."
+    ),
+    "everyday_surname_kept_head": (
+        "I like Neil Young. We go to Akron High. In Robinson August is hot. I told Akron High. "
+        "I met Akron Young. We saw the Milky Way. I met Marisol Day. I met Marisol Young. "
+        "I met Coach High."
+    ),
+    "everyday_surname_trimmed_heading": (
+        "Zorvath Kayaking Day\n\nIn the novel by Charles Dickens, set in London, "
+        "the story is full of kayaking, and the kayaking lasts. I saw Zorvath there."
+    ),
+    # A sentence end, a date and a contraction each end the name before the word.
+    "everyday_surname_boundaries": (
+        "I want to be a Coach. Long days are normal. We told the Officer. Her car was blue. "
+        "I went to see the Dr. He was nice. I asked the Dr. Will you come? Dr. Long and "
+        "Mr. Will and Mx. Best came. Coach Young won. I emailed Deshawn March 3 and "
+        "Deshawn May 12th, and Deshawn March won. I asked Deshawn He's coming."
+    ),
+    # A noun title or a street before the word, a full name after "Dr.", a year.
+    "everyday_surname_noun_titles": (
+        "He is a Dr. Young people trust him. I saw the Prof. He was nice. We live on Maple "
+        "Dr. Back then it was quiet. Dr. Will Smith and Dr. An Tran came with my Dr. He "
+        "Zhang. The Rev. Long won. I saw Deshawn March, 2024 and Deshawn May, 12, too."
+    ),
+    "everyday_surname_lowercase_noun_titles": (
+        "the dr. may let us in. my dr. call was short. we like dr. long and mr. best."
+    ),
+    "everyday_surname_heading": "Deshawn Will Win\n\nI will win, and Deshawn knows I will.",
     # ...and the control: one spelling is a coincidence, not a register, so the
     # lowercase "mai nguyen" in otherwise lowercase prose is reached as before.
     "phonetic_one_spelling": (
@@ -507,6 +561,9 @@ PRIMITIVE_TOKEN_LISTS: dict[str, list[str]] = {
     # had no example of this shape for the detector's whole life, which is how
     # 383 real settlements leaked. See `precedence` below.
     "settlement_with_landmark_suffix": ["Allen", "Park"],
+    "title_and_everyday_surname": ["Mr.", "Long", "Best"],
+    "title_and_other_stop_word": ["Mr.", "New", "Okonkwo"],
+    "title_and_all_caps_word": ["MR.", "LONG"],
     "settlement_with_org_suffix": ["Falls", "Church"],
 }
 
@@ -781,6 +838,7 @@ PRIMITIVE_PHONETIC: frozenset[str] = frozenset({"ai", "de", "den"})
 #:   ``settlements``, otherwise ``"not_notable"`` — checked in that order
 #: * ``is_notable(name)`` -> ``tier(name) != "not_notable"``
 PRIMITIVE_FULL_NAMES: tuple[str, ...] = (
+    "neil young",
     "j. r. r. tolkien", "narciso rodriguez", "richard wright", "t.s. eliot",
     "vincent van gogh",
 )
@@ -1610,6 +1668,9 @@ def build_primitives_document() -> dict[str, Any]:
             "organization": sorted(nc._ORG_SUFFIXES),
             "landmark": sorted(nc._LANDMARK_SUFFIXES),
             "surname_landmark": sorted(nc._SURNAME_LANDMARKS),
+            "surname_everyday": sorted(nc._EVERYDAY_SURNAMES),
+            "surname_everyday_place": sorted(nc._EVERYDAY_PLACE_SURNAMES),
+            "surname_small_word": sorted(nc._SMALL_WORD_SURNAMES),
         },
         # The three remaining hand-typed lists, and the last data in candidate
         # generation a port could get wrong while staying green. Measured on this
